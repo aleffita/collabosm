@@ -88,10 +88,10 @@ LANGS = ("en", "zh", "ja")
 # The WebUI shows this when someone chats with no card up, so it follows the
 # language the shell was set to (a cookie the shell writes).
 NO_LIVE_SESSION = {
-    "en": "No instance is running: pick a recipe in the right column and wait for "
+    "en": "No instance is running: pick a recipe in the Control Panel tab and wait for "
           "Ready before sending.",
-    "zh": "没有在跑的实例：在右栏选一个配方，等它变成“已就绪”再发消息",
-    "ja": "稼働中のインスタンスがありません。右の列でレシピを選び、「準備完了」に"
+    "zh": "没有在跑的实例：在“控制面板”标签页选一个配方，等它变成“已就绪”再发消息",
+    "ja": "稼働中のインスタンスがありません。「コントロール」タブでレシピを選び、「準備完了」に"
           "なってから送信してください。",
 }
 

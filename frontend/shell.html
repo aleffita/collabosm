@@ -73,18 +73,37 @@
 
   /* ---- header -------------------------------------------------------- */
   header {
-    flex: none; height: 52px; display: flex; align-items: center; gap: 12px;
+    flex: none; height: 52px; display: flex; align-items: center; gap: 10px;
     padding: 0 12px 0 16px; border-bottom: 1px solid var(--line); background: var(--bg);
   }
-  .brand { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 650; letter-spacing: -.01em; }
+  .brand { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 650; letter-spacing: -.01em; flex: none; }
   .mark { width: 20px; height: 20px; border-radius: 6px; background: var(--fg); display: grid; place-items: center; flex: none; }
   .mark::after { content: ""; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--bg); }
+  .tabs {
+    display: inline-flex; align-items: center; gap: 2px; padding: 2px; flex: none;
+    border: 1px solid var(--line-strong); border-radius: 10px; background: var(--soft);
+  }
+  .tabs button {
+    position: relative; display: inline-flex; align-items: center; gap: 6px;
+    height: 28px; padding: 0 11px; border: 0; border-radius: 7px;
+    background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 550; cursor: pointer;
+    transition: color .15s, background .15s;
+  }
+  .tabs button:hover { color: var(--fg); }
+  .tabs button[aria-selected="true"] { background: var(--inv-bg); color: var(--inv-fg); }
+  .tabs .ico { width: 14px; height: 14px; }
+  .tab-dot {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--fg); flex: none;
+  }
+  .tabs button[aria-selected="true"] .tab-dot { background: var(--inv-fg); }
   .closed { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 14px; padding: 0 16px; text-align: center; color: var(--muted); font-size: 14px; }
   .status {
-    display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 42vw; height: 28px;
+    display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 34vw; height: 28px;
     padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 12.5px;
+    background: transparent; cursor: pointer; transition: border-color .15s;
   }
+  .status:hover { border-color: var(--fg); }
   .status span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--faint); flex: none; }
   .dot.on { background: var(--fg); border-color: var(--fg); }
@@ -149,24 +168,40 @@
     box-shadow: var(--shadow); pointer-events: none; overflow-wrap: anywhere;
   }
 
-  /* ---- layout -------------------------------------------------------- */
-  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--rail); }
-  main.collapsed { grid-template-columns: minmax(0, 1fr) 0; }
-  main.collapsed #rail { display: none; }
+  /* ---- layout (full-page tabs: Chat & Control Panel) ----------------- */
+  main { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+  .tab-pane { flex: 1; min-height: 0; width: 100%; height: 100%; }
+  #panel-chat { display: flex; }
   iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--page); color-scheme: var(--page-scheme); }
   #rail {
-    min-width: 0; overflow-x: hidden; overflow-y: auto; border-left: 1px solid var(--line);
+    flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto;
     background: var(--bg); overscroll-behavior: contain; scrollbar-width: thin;
-    scrollbar-color: var(--line) transparent;
-    /* the scrollbar's width is kept whether or not it shows, so a fold opening past
-       the bottom does not narrow the column and reflow everything in it */
+    scrollbar-color: var(--line-strong) transparent;
     scrollbar-gutter: stable;
   }
-  section { padding: 18px 20px 20px; border-bottom: 1px solid var(--line); }
-  section:last-child { border-bottom: 0; }
+  .ctrl-wrap {
+    max-width: 1240px; margin: 0 auto; padding: 20px 24px 48px;
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  .ctrl-card {
+    border: 1px solid var(--line-strong); border-radius: 14px; background: var(--raise);
+    overflow: hidden;
+  }
+  section { padding: 20px 22px 22px; border-bottom: 0; }
+  .status-layout {
+    display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 20px; align-items: start;
+  }
+  .status-side { display: flex; flex-direction: column; gap: 16px; }
+  .status-side .blk { margin-top: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+  .gpus-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: stretch;
+  }
+  .ops-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start;
+  }
   #toast {
-    position: sticky; top: 0; z-index: 3; margin: 0; padding: 11px 20px;
-    background: var(--inv-bg); color: var(--inv-fg); font-size: 12.5px;
+    position: sticky; top: 0; z-index: 6; margin: 0; padding: 11px 24px;
+    background: var(--inv-bg); color: var(--inv-fg); font-size: 12.5px; text-align: center;
   }
 
   /* ---- status: session, note, machine, compute units ------------------ */
@@ -272,8 +307,12 @@
   .guide + .fine { margin-top: 4px; }
 
   /* ---- GPUs ------------------------------------------------------------ */
-  .gpu { padding: 14px; border: 1px solid var(--line-strong); border-radius: 12px; }
-  .gpu + .gpu { margin-top: 10px; }
+  .gpu {
+    display: flex; flex-direction: column;
+    padding: 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg);
+  }
+  .gpu .btn { margin-top: auto; }
+  .gpu .gpu-body { margin-bottom: 14px; }
   .gpu.sel { border-color: var(--fg); }
   .gpu .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .gpu .top b { font-size: 14px; font-weight: 650; }
@@ -332,17 +371,25 @@
   summary::after { content: "+"; font-family: var(--mono); }
   details[open] summary::after { content: "\2212"; }
   details pre, pre.log {
-    margin: 10px 0 0; padding: 10px 12px; max-height: 200px; overflow: auto; border-radius: 10px;
-    background: var(--soft); color: var(--muted); font: 11px/1.6 var(--mono);
+    margin: 10px 0 0; padding: 12px 14px; max-height: 280px; overflow: auto; border-radius: 10px;
+    background: var(--soft); color: var(--muted); font: 11.5px/1.6 var(--mono);
     white-space: pre-wrap; word-break: break-all;
   }
   pre.log { margin: 0; }
 
-  @media (max-width: 900px) {
-    main, main.collapsed { grid-template-columns: minmax(0, 1fr); }
-    #rail { position: fixed; top: 52px; right: 0; bottom: 0; z-index: 4; width: min(var(--rail), 100vw); box-shadow: var(--shadow); }
+  @media (max-width: 960px) {
+    .status-layout { grid-template-columns: minmax(0, 1fr); }
+    .ops-grid { grid-template-columns: minmax(0, 1fr); }
+    .ctrl-wrap { padding: 14px 14px 36px; gap: 12px; }
     .brand span:last-child { display: none; }
-    .status { max-width: 34vw; }
+    .status { max-width: 28vw; }
+  }
+  @media (max-width: 780px) {
+    .gpus-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 600px) {
+    .status { display: none; }
+    .tabs button { padding: 0 9px; font-size: 12px; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -352,7 +399,18 @@
 <body>
 <header>
   <div class="brand"><span class="mark" aria-hidden="true"></span><span>collabosm</span></div>
-  <div class="status" id="status"><i class="dot" id="dot" aria-hidden="true"></i><span id="status-text"></span></div>
+  <nav class="tabs" id="tabs" role="tablist">
+    <button type="button" role="tab" id="tab-chat" data-tab="chat" aria-controls="panel-chat" aria-selected="false">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      <span id="tab-chat-label">Chat</span>
+    </button>
+    <button type="button" role="tab" id="tab-control" data-tab="control" aria-controls="rail" aria-selected="true">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg>
+      <span id="tab-control-label">Control Panel</span>
+      <i class="tab-dot" id="tab-control-dot" hidden aria-hidden="true"></i>
+    </button>
+  </nav>
+  <button type="button" class="status" id="status" data-tab="control"><i class="dot" id="dot" aria-hidden="true"></i><span id="status-text"></span></button>
   <span class="tag solid" id="rehearsal" hidden></span>
   <span class="spacer"></span>
   <div class="seg" id="langs" role="group">
@@ -364,25 +422,28 @@
     <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect width="10" height="10" rx="2" fill="currentColor"/></svg>
     <span id="stop-label"></span>
   </button>
-  <button type="button" class="icon-btn" id="toggle">
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M10 2.5v11"/></svg>
-  </button>
   <button type="button" class="icon-btn" id="quit" data-act="quit">
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M8 1.75v5.5"/><path d="M4.6 3.9a5.25 5.25 0 1 0 6.8 0"/></svg>
   </button>
 </header>
 <main id="main">
-  <iframe id="ui" src="/?embed=1" title="collabosm chat" allow="clipboard-write; clipboard-read"></iframe>
-  <aside id="rail">
+  <div class="tab-pane" id="panel-chat" role="tabpanel" aria-labelledby="tab-chat" hidden>
+    <iframe id="ui" src="/?embed=1" title="collabosm chat" allow="clipboard-write; clipboard-read"></iframe>
+  </div>
+  <div class="tab-pane" id="rail" role="tabpanel" aria-labelledby="tab-control">
     <p id="toast" role="status" aria-live="polite" hidden></p>
-    <section class="fold" id="f-colab"></section>
-    <section id="s-status"></section>
-    <section class="fold" id="f-gpus"></section>
-    <section class="fold" id="f-speed"></section>
-    <section class="fold" id="f-tunnel"></section>
-    <section class="fold" id="f-conn"></section>
-    <section class="fold" id="f-log"></section>
-  </aside>
+    <div class="ctrl-wrap">
+      <section class="ctrl-card fold" id="f-colab"></section>
+      <section class="ctrl-card" id="s-status"></section>
+      <section class="ctrl-card fold" id="f-gpus"></section>
+      <div class="ops-grid">
+        <section class="ctrl-card fold" id="f-speed"></section>
+        <section class="ctrl-card fold" id="f-tunnel"></section>
+        <section class="ctrl-card fold" id="f-conn"></section>
+        <section class="ctrl-card fold" id="f-log"></section>
+      </div>
+    </div>
+  </div>
 </main>
 <div id="tip" role="tooltip" hidden></div>
 <script>
@@ -404,8 +465,10 @@ const I18N = {
     'hdr.loading': 'Reading the control plane…',
     'hdr.unreachable': 'Control plane unreachable',
     'badge.rehearsal': 'Rehearsal · nothing billed',
-    'btn.stop': 'Stop', 'btn.detach': 'Detach',
-    'toggle.hide': 'Hide panel (Ctrl/⌘ B)', 'toggle.show': 'Show panel (Ctrl/⌘ B)',
+    'btn.stop': 'Stop', 'btn.detach': 'Detach', 'btn.open_chat': 'Open Chat',
+    'tabs.label': 'Views',
+    'tab.chat': 'Chat', 'tab.control': 'Control Panel',
+    'tab.chat.tip': 'Switch to Chat (Ctrl/⌘ B)', 'tab.control.tip': 'Switch to Control Panel (Ctrl/⌘ B)',
     'quit.label': 'Quit collabosm',
     'quit.confirm': 'Quit collabosm? Start it again from its desktop shortcut.',
     'quit.confirm.gpu': 'A GPU is still running. Quitting collabosm does not stop it: it keeps billing until Colab takes it back, about 20 minutes after it was last used. Quit anyway?',
@@ -665,8 +728,10 @@ const I18N = {
     'hdr.loading': '正在读取控制面…',
     'hdr.unreachable': '控制面不可达',
     'badge.rehearsal': '演练 · 不计费',
-    'btn.stop': '停机', 'btn.detach': '断开',
-    'toggle.hide': '收起面板（Ctrl/⌘ B）', 'toggle.show': '展开面板（Ctrl/⌘ B）',
+    'btn.stop': '停机', 'btn.detach': '断开', 'btn.open_chat': '打开对话',
+    'tabs.label': '视图',
+    'tab.chat': '对话', 'tab.control': '控制面板',
+    'tab.chat.tip': '切换到对话（Ctrl/⌘ B）', 'tab.control.tip': '切换到控制面板（Ctrl/⌘ B）',
     'quit.label': '退出 collabosm',
     'quit.confirm': '要退出 collabosm 吗？之后可以用桌面快捷方式再打开。',
     'quit.confirm.gpu': '还有一台 GPU 在运行。退出 collabosm 不会停掉它：它会继续计费，直到它闲置约 20 分钟后被 Colab 收回。仍要退出吗？',
@@ -915,7 +980,7 @@ const I18N = {
     'code.probe_failed': '问不到 Colab 哪些会话在跑（colab sessions 没有响应）。',
     'code.placeholder': '这个配方还不能运行。',
     'code.superseded': '查找期间已经停机或重新启动，没有接管任何东西。',
-    'code.colab_setup': '请先完成 Colab 设置（右栏顶部的 Colab 区）。',
+    'code.colab_setup': '请先完成 Colab 设置（控制面板顶部的 Colab 区）。',
     'code.colab_busy': 'Colab 设置正在进行，请稍后再试。',
     'code.colab_stop_first': '有机器正在计费。请先停机再断开——没有登录就无法从这里停掉它。',
     'code.colab_disconnected': '正在退出 Google 登录…',
@@ -925,8 +990,10 @@ const I18N = {
     'hdr.loading': 'コントロールプレーンを読み込み中…',
     'hdr.unreachable': 'コントロールプレーンに接続できません',
     'badge.rehearsal': 'リハーサル・課金なし',
-    'btn.stop': '停止', 'btn.detach': '切断',
-    'toggle.hide': 'パネルを閉じる（Ctrl/⌘ B）', 'toggle.show': 'パネルを開く（Ctrl/⌘ B）',
+    'btn.stop': '停止', 'btn.detach': '切断', 'btn.open_chat': 'チャットを開く',
+    'tabs.label': 'ビュー',
+    'tab.chat': 'チャット', 'tab.control': 'コントロール',
+    'tab.chat.tip': 'チャットに切り替え（Ctrl/⌘ B）', 'tab.control.tip': 'コントロールパネルに切り替え（Ctrl/⌘ B）',
     'quit.label': 'collabosm を終了',
     'quit.confirm': 'collabosm を終了しますか？デスクトップのショートカットからまた起動できます。',
     'quit.confirm.gpu': 'GPU がまだ動いています。collabosm を終了しても GPU は止まらず、最後に使ってから約 20 分後に Colab が回収するまで課金が続きます。それでも終了しますか？',
@@ -1243,6 +1310,7 @@ const ICONS = {
   user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
   logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -1257,6 +1325,7 @@ function saveJSON(key, value) {
 }
 
 let lang = pickLang();
+let activeTab = pickTab(); // 'chat' | 'control'
 let st = null;          // the last /control/status
 let down = null;        // why the control plane could not be read, when it could not
 let pending = false;    // a POST is in flight: every action waits for it (Start bills)
@@ -1282,6 +1351,12 @@ function pickLang() {
   if (saved && I18N[saved]) return saved;
   const nav = String(navigator.language || '').toLowerCase();
   return nav.startsWith('zh') ? 'zh' : nav.startsWith('ja') ? 'ja' : 'en';
+}
+
+function pickTab() {
+  let saved = null;
+  try { saved = localStorage.getItem('collabosm.tab'); } catch (e) { /* storage blocked */ }
+  return saved === 'chat' || saved === 'control' ? saved : 'control';
 }
 
 function t(key, args, fallback) {
@@ -1413,10 +1488,11 @@ function factValue(k, f) {
 function isOpen(id) {
   if (id in folds) return !!folds[id];
   const s = st ? st.stage : 'idle';
-  if (id === 'colab') return true;      // open on the first launch; the viewer's choice after that
-  if (id === 'gpus') return ['idle', 'stopped', 'failed'].includes(s) || !!(st && st.confirm);
-  if (id === 'log') return s === 'failed';
-  if (id === 'tunnel') return !!(st && st.tunnel && st.tunnel.state === 'down');
+  if (id === 'colab') return colabStep() < 3;
+  if (id === 'gpus') return true;
+  if (id === 'speed') return s === 'ready' || s === 'attached';
+  if (id === 'tunnel') return s === 'ready' || s === 'attached' || !!(st && st.tunnel && st.tunnel.state === 'down');
+  if (id === 'log') return s === 'failed' || BUSY.includes(s);
   return false;
 }
 
@@ -1575,10 +1651,17 @@ function renderHeader() {
     b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
   }
   $('langs').setAttribute('aria-label', t('lang.label'));
-  const collapsed = $('main').classList.contains('collapsed');
-  $('toggle').title = t(collapsed ? 'toggle.show' : 'toggle.hide');
-  $('toggle').setAttribute('aria-label', $('toggle').title);
-  $('toggle').setAttribute('aria-expanded', String(!collapsed));
+  $('tabs').setAttribute('aria-label', t('tabs.label'));
+  $('tab-chat-label').textContent = t('tab.chat');
+  $('tab-control-label').textContent = t('tab.control');
+  $('tab-chat').title = t('tab.chat.tip');
+  $('tab-control').title = t('tab.control.tip');
+  $('tab-chat').setAttribute('aria-selected', String(activeTab === 'chat'));
+  $('tab-control').setAttribute('aria-selected', String(activeTab === 'control'));
+  const needsCtrl = !!(st && (st.confirm || colabStep() < 3 || (st.tunnel && st.tunnel.state === 'down') || st.stage === 'failed'));
+  $('tab-control-dot').hidden = !needsCtrl;
+  $('panel-chat').hidden = activeTab !== 'chat';
+  $('rail').hidden = activeTab !== 'control';
   $('quit').title = t('quit.label');
   $('quit').setAttribute('aria-label', $('quit').title);
   $('quit').disabled = pending;
@@ -1676,27 +1759,31 @@ function moneyHTML() {
 function statusHTML() {
   const s = st.stage, moving = BUSY.includes(s) && s !== 'stopping', live = s === 'ready' || s === 'attached';
   const rec = currentRecipe();
-  let h = '<div class="state"><b>' + esc(t('stage.' + s, null, s)) + '</b>'
+  let left = '<div class="state"><b>' + esc(t('stage.' + s, null, s)) + '</b>'
     + (s === 'ready' && st.adopted ? '<span class="tag solid" data-t="adopted" tabindex="0">' + esc(t('tag.adopted')) + '</span>' : '')
     + (moving ? '<span class="pct" data-v="pct"></span>' : '') + '</div>';
   if (live || moving) {
     const model = st.live_model || (rec && rec.model);
-    if (model) h += '<div class="who">' + esc(model) + (rec && s !== 'attached' ? ' · ' + esc(rec.card) : '') + '</div>';
+    if (model) left += '<div class="who">' + esc(model) + (rec && s !== 'attached' ? ' · ' + esc(rec.card) : '') + '</div>';
   }
-  if (moving) h += stepsHTML(s) + '<div class="bar"><i data-w="bar"></i></div>';
-  if (live) h += sessionChips();
-  h += '<p class="note" data-v="note"></p>';
-  if (s === 'attached') h += '<p class="fine">' + esc(t('attached.body')) + '</p>';
-  if (st.confirm) h += confirmHTML(st.confirm);
-  if (s === 'ready' || st.machine) h += machineHTML();
-  h += moneyHTML();
+  if (moving) left += stepsHTML(s) + '<div class="bar"><i data-w="bar"></i></div>';
+  if (live) left += sessionChips();
+  left += '<p class="note" data-v="note"></p>';
+  if (s === 'attached') left += '<p class="fine">' + esc(t('attached.body')) + '</p>';
+  if (st.confirm) left += confirmHTML(st.confirm);
   const acts = [], ep = st.endpoint || {};
+  if (live) acts.push('<button type="button" class="btn primary" data-tab="chat">' + ico('chat') + esc(t('btn.open_chat')) + '</button>');
   // a tunnel that stopped answering, or a ready box whose key never arrived
   if (s === 'ready' && ((st.link && st.link.ok === false) || (!ep.key && !ep.key_pending))) {
     acts.push(btn('couple', t('btn.couple'), 'primary', 'refresh'));
   }
   if (['idle', 'stopped', 'failed'].includes(s) && oursLive(st) && !st.coupling) acts.push(btn('couple', t('btn.adopt'), '', 'login'));
-  return h + acts.join('');
+  if (acts.length) left += '<div class="btns2">' + acts.join('') + '</div>';
+
+  let right = '';
+  if (s === 'ready' || st.machine) right += machineHTML();
+  right += moneyHTML();
+  return '<div class="status-layout"><div class="status-main">' + left + '</div><div class="status-side">' + right + '</div></div>';
 }
 
 // ---- GPUs --------------------------------------------------------------------- //
@@ -1723,7 +1810,7 @@ function gpuHTML(g, locked) {
   const running = !!r && st.stage === 'ready' && st.selected === r.id;
   const rate = (g.facts || {}).cu_per_hour || {};
   const how = (f) => t(f && f.measured ? 'how.measured' : 'how.estimate');
-  let h = '<article class="gpu' + (r && st.selected === r.id ? ' sel' : '') + '">'
+  let h = '<article class="gpu' + (r && st.selected === r.id ? ' sel' : '') + '"><div class="gpu-body">'
     + '<div class="top"><b>' + esc(g.card) + '</b>'
     + (running ? '<span class="tag solid">' + esc(t('tag.current')) + '</span>' : '') + '</div>'
     + '<div class="chips">'
@@ -1748,7 +1835,7 @@ function gpuHTML(g, locked) {
     if (r.gate === 'hf' && !st.hf) h += '<p class="fine">' + esc(t('recipe.gated')) + '</p>';
   }
   const can = !!r && r.runnable && !locked;
-  h += '<button type="button" class="btn' + (running ? ' primary' : '') + '" data-act="pick" data-r="'
+  h += '</div><button type="button" class="btn' + (running ? ' primary' : '') + '" data-act="pick" data-r="'
     + esc(r ? r.id : '') + '"' + (can && !pending ? '' : ' disabled') + '>'
     + ico(running ? 'check' : 'play')
     + esc(t(running ? 'recipe.running' : (r && r.runnable ? 'recipe.pick' : 'recipe.na'))) + '</button>';
@@ -1760,8 +1847,8 @@ function gpusHTML() {
   const locked = BUSY.includes(s) || s === 'ready' || s === 'attached' || !!st.confirm || !!st.downing
     || !colabReady();
   const need = colabReady() || s === 'ready' || s === 'attached' ? ''
-    : '<p class="fine">' + esc(t('gpus.need_colab')) + '</p>';
-  return need + (st.gpus || []).map((g) => gpuHTML(g, locked)).join('');
+    : '<p class="fine" style="margin:0 0 12px">' + esc(t('gpus.need_colab')) + '</p>';
+  return need + '<div class="gpus-grid">' + (st.gpus || []).map((g) => gpuHTML(g, locked)).join('') + '</div>';
 }
 
 // ---- speed ------------------------------------------------------------------- //
@@ -2137,6 +2224,8 @@ function setLang(l) {
 }
 
 document.addEventListener('click', async (e) => {
+  const tb = e.target.closest('[data-tab]');
+  if (tb) return setTab(tb.dataset.tab);
   const lb = e.target.closest('[data-lang]');
   if (lb) return setLang(lb.dataset.lang);
   const b = e.target.closest('[data-act]');
@@ -2206,6 +2295,8 @@ document.addEventListener('click', async (e) => {
       folds.colab = true;
       saveFolds();
       render();
+    } else if (r && r.code === 'confirm_required') {
+      $('rail').scrollTo({ top: 0, behavior: 'smooth' });
     }
     say(r);
   } else if (act === 'go' && st && st.confirm) {
@@ -2229,15 +2320,20 @@ document.addEventListener('toggle', (e) => {
   if (d.open) openDetails.add(d.dataset.d); else openDetails.delete(d.dataset.d);
 }, true);
 
-function toggleRail(force) {
-  const m = $('main');
-  m.classList.toggle('collapsed', force === undefined ? !m.classList.contains('collapsed') : force);
+function setTab(tab) {
+  if (tab !== 'chat' && tab !== 'control') return;
+  activeTab = tab;
+  try { localStorage.setItem('collabosm.tab', tab); } catch (e) { /* storage blocked */ }
   hideTip();
   renderHeader();
 }
-$('toggle').addEventListener('click', () => toggleRail());
 addEventListener('keydown', (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleRail(); }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
+    e.preventDefault();
+    setTab(activeTab === 'chat' ? 'control' : 'chat');
+  }
+  if (e.altKey && e.key === '1') { e.preventDefault(); setTab('chat'); }
+  if (e.altKey && e.key === '2') { e.preventDefault(); setTab('control'); }
   if (e.key === 'Escape') hideTip();
 });
 
@@ -2266,7 +2362,7 @@ $('ui').addEventListener('load', () => {
   syncTheme();
 });
 
-if (innerWidth < 900) $('main').classList.add('collapsed');
+setTab(activeTab);
 setLang(lang);
 refresh();
 const poller = setInterval(refresh, 1500);
