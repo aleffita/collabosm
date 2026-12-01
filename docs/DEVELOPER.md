@@ -101,6 +101,9 @@ pair that cannot fit is not.
 | `a100-80g-hm/glm53-flash-maya-l` | A100-80G High-RAM, 6.77 CU/h (measured) | GLM-5.3-Flash Maya-L, 156.3 GB GGUF, IQ3_S gate/up with IQ4_XS/Q5_K down | unmeasured 128K configuration; prior 32K VM model trial passed | Source-pinned Project Maya v1.0.30, model-revision-pinned 4-shard download, text-only 128K context, FP16 KV, 2,048 MiB non-expert reserve. Historical **32K configuration**: zero-cache 11,515-token prefill 1,084.1 t/s and 256-token decode 16.2 t/s (one sample); setup 76.8 min, first load ~8 min. No `/v1/responses`; not a Codex Responses endpoint. Conservative first-run estimate 110 min; 128K and full collabosm provision/tunnel path not yet GPU-tested. |
 | `a100-40g/qwen38-27b` (**default**) | A100-40G, 5.37 CU/h (Colab's figure) | Qwen3.8-27B 4.00 bpw self-calibrated (head 5, vision 6 bits), 16.4 GB | unmeasured (speeds measured with Q8 KV, `docs/MEASURED.md`) | two 409,600-token conversations decoding together (YaRN 1.5625, cache 819,200, `CONCURRENCY 2`), Q4 KV, gcs 8192, MTP ndt 4, vision, no n-gram table; ~33 GiB of 39 estimated |
 | `a100-40g/qwen38-fn-strata` | A100-40G, 5.37 CU/h (Colab's figure) | Qwen3.8-Flash-Next GGUF IQ3_S 3.50 bpw (ISTA-DASLab GSQ-RCO), 83.6 GB, on Strata | verified | Official Strata v0.1.41 source build; A100-SXM4-40GB trial used CUDA 13.0.88, 262,144 context, int8 KV, GPU vision, MTP spec 4. Tested prefill samples 1,321-2,567 t/s (12.9K-110.9K input); decode 87.6-93.0 t/s in two 512-token probes. Historical v0.1.24 decode reference is +41-49% lower, but not same-box/text/context A/B; no general prefill improvement established. Chat, vision, tools, and stateless full-history Responses smoke checks passed; concurrency and full context limit not stress-tested. Conservative ready estimate 40 min; trial was ~29 min from assignment. |
+| `a100-40g/qwen38-fn-orca` | A100-40G, 5.37 CU/h (Colab's figure) | Qwen3.8-Flash-Next Uncensored GGUF IQ3_XXS 3.44 bpw (OrcaRouter, gated), 85.2 GB, on a source-built Strata 0.2.23 | unmeasured | Strata's documented OrcaRouter path (docs/ORCA.md), automated by `scripts/strata-orca.sh`: gated download with the controller's Hugging Face login (a file for the start, deleted after the download, never in a log or `collabosm.env`), `iq_pack --compat-bf16` packing, the DFlash2 drafter at Strata's own pins (lossless; the target verifies every draft), `--ple-io mmap` with the page-cache warmer, `--mmap-experts --resident-budget-gib` for the 83 GiB box (the 49.8 GiB arena does not fit it), exact routing pinned (`STRATA_ROUTE_TAIL_SKIP=0`, `STRATA_PREFILL_CPU_SHARE=0`). 131K context (Strata's IQ3 RAM rule). Never run on a Colab card. |
+| `a100-80g-hm/qwen38-fn-orca` | A100-80G High-RAM, 6.77 CU/h (measured) | the same Orca IQ3_XXS pack | unmeasured | The full documented configuration: the arena fits the 167 GiB RAM, no budget cap, native 262K context, DFlash2 on. Never run on a Colab card. |
+| `l4/qwen38-fn-orca`, `t4-hm/qwen38-fn-orca` | L4 1.71 / T4 High-RAM 1.41 CU/h (user-measured 2026 rates) | the same pack, small-card budgets (20/24 GiB), 32K context, drafter off | unmeasured | EXPERIMENTS: the cards run Strata (sm_89 / sm_75), their RAM holds only a slice of the experts. Expect the slowest boxes in the registry; the first runs are measurements, not shifts. |
 
 The 40 GB card is requested by sending no shape at all (Colab's default is the standard 40 GB shape
 in every draw we logged); `shape=hm` is sent only for High-RAM.
@@ -170,8 +173,48 @@ by bootstrap.sh and serve.sh):
   limit. YaRN is not enabled in this recipe. Strata's own `GET /metrics` has more than
   `/v1/status`: the expert hit rate and a minute of hardware history.
 
-### Project Maya recipe (experimental)
+### OrcaRouter recipes (the gated uncensored pack)
 
+`engine: strata-orca` is the fourth engine path: `orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF`
+(IQ3_XXS, two shards, 85.2 GB, revision `98eb3357afd966c25cadd082c7f830eafde7aa52`) on a
+source-built Strata at tag `v0.2.23` (commit `3cc9d598dcf98b7e7efd3cc706d818c97fceb292`), through
+Strata's documented OrcaRouter procedure (docs/ORCA.md). `scripts/strata-orca.sh` is the adapter,
+sourced by bootstrap.sh and serve.sh beside strata.sh; it reuses strata.sh's
+`strata_build_preflight` (a driver-compatible nvcc or a closed start, before any download).
+
+- **The gate.** `model.gate: "hf"` marks a gated Hugging Face repository. `provision.py up` reads
+  the controller's own login (the `HF_TOKEN` / `HUGGING_FACE_HUB_TOKEN` environment, else the
+  `hf` CLI's token file) and refuses, before drawing a box, when there is none. When there is,
+  the token travels as an uploaded file (`/content/.hf-token`, contents API, never a command
+  line), bootstrap.sh reads it into its own environment for the downloads and deletes it when
+  they finish: it is never in `collabosm.env`, a log, or the rail. `frontend/control.py` checks
+  the same login before the confirmation, and the rail marks gated recipes.
+- **The order of work.** gated weights first (a refused download costs seconds), then the
+  checkout, then `tools/iq_pack.py --compat-bf16` (the quantized HC/small-attention/PLE
+  projections expand to BF16; experts and the 28.8 GB PLE table keep their bytes), then the
+  DFlash2 drafter fetched from `incoai/Qwen3.8-Flash-Next-DFlash2` at the pinned revision and
+  packed with Strata's own `dflash2_pack.py` (the public drafter needs no token; the finished
+  pack must be the pinned 522,458,112 bytes), then `setup.sh --build` for the engine, then the
+  hand-written run config -- docs/ORCA.md's shape, `--native`/`--ple-gguf` at shard 1 (Orca's
+  PLE table lives there), `--expert-profile terminal/data/expert-profile.bin --expert-cache
+  auto`, `--ple-io mmap`, and `STRATA_ROUTE_TAIL_SKIP=0` + `STRATA_PREFILL_CPU_SHARE=0` in its
+  env: every routed expert is computed, the answers are the model's exact ones.
+- **The RAM budget.** the full arena wants ~49.8 GiB of free RAM (Strata's figure). The
+  A100-40G standard (83 GiB) gets `--mmap-experts --resident-budget-gib 36`: the hottest 36 GiB
+  of GPU-uncached experts (by the shipped profile) in RAM, the rest through the OS file cache.
+  The 80G-High-RAM recipe leaves the budget unset (the arena fits). L4 and T4-HM are the same
+  pack at 20/24 GiB budgets, 32K, drafter off -- experiments, marked unmeasured, with
+  user-measured 2026 CU rates.
+- **The drafter is lossless by construction:** the DFlash2 block drafter drafts from hidden
+  states and the target model verifies every token, so the abliterated fine-tune answers
+  exactly as it would without it; its acceptance on this fine-tune is simply unmeasured.
+  `STRATA_DRAFTING=off` drops it (the engine then drafts by text lookup only).
+- **Never run end to end on a Colab card.** The path is built and offline-tested (registry,
+  env surface, config writer, secret flow through a stubbed CLI); every speed, VRAM and RAM
+  fact in the registry is an estimate. A first run is a measurement: `scripts/bench_speed.py`
+  after it reaches Ready.
+
+### Project Maya recipe (experimental)
 `a100-80g-hm/glm53-flash-maya-l` is a separate `engine: maya` path, not an ExLlama pack or the
 Qwen Strata recipe. `scripts/maya.sh` is shipped in the provisioning kit and sourced by
 `bootstrap.sh` and `serve.sh`. It checks for at least 180 GiB free model-disk space and 70 GiB
@@ -204,6 +247,7 @@ authorized GPU start.
 | `recipes.json` | **the recipe registry**: cards, models, and the launch settings for each pair, every number marked measured or not |
 | `scripts/recipe.py` | resolves a recipe id into the environment `up` launches with (`list`, `show`, `env`, `vmenv`, `check`) |
 | `scripts/maya.sh` | VM-only pinned Project Maya source/model setup, resource preflight, text-only config check and keyed server launch for the A100-80G Maya-L recipe |
+| `scripts/strata-orca.sh` | VM-only adapter for the gated OrcaRouter GGUF on a source-built Strata: pinned checkout, gated download, `iq_pack --compat-bf16`, DFlash2 pack, hand-written run config, keyed server launch, PLE page-cache warmer |
 | `scripts/restore.py` | **the session restore script.** Re-attaches an orphaned VM from server truth, or creates one and actually requests the recipe's shape. Refuses/stops a box below the recipe's VRAM before spending anything. |
 | `scripts/colab_keepalive.py` | tells Colab the box is in use (the frontend calls it only while it is): the keep-alive ping, and with `--heartbeat` scripts/heartbeat.py on the kernel -- kernel use is what holds a box; the ping alone did not. Also refreshes the CLI's session record from the live assignment, and re-registers it when the CLI drops it |
 | `scripts/heartbeat.py` | runs on the VM, in the kernel, every 10 min while the box is in use and once on the tunnel's first miss: one JSON line of GPU/RAM/disk, the model server (process, /health, activity) and the tunnel (cloudflared running, the public address from the box itself), appended to /content/heartbeat.jsonl and kept on the laptop in ~/.collabosm/heartbeat.jsonl |

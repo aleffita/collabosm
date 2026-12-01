@@ -409,6 +409,10 @@ stand-in, see [docs/DEVELOPER.md](docs/DEVELOPER.md).)
 | A100-80G High-RAM | Qwen3.8-Flash-Next | tested | 6.77 (Colab's own rate) | $0.68 | ~11 min |
 | A100-80G High-RAM | GLM-5.3-Flash Maya-L, text-only | experimental; direct model trial passed, full recipe not yet tested | 6.77 (Colab's own rate) | $0.68 | ~110 min estimate |
 | A100-40G | Qwen3.8-Flash-Next, on Strata v0.1.41 | tested | 5.37 (Colab's figure) | $0.54 | ~40 min estimate |
+| A100-40G | Qwen3.8-Flash-Next Uncensored (gated), on Strata v0.2.23 | new; never run on a Colab card | 5.37 (Colab's figure) | $0.54 | ~50 min estimate |
+| A100-80G High-RAM | Qwen3.8-Flash-Next Uncensored (gated), on Strata v0.2.23 | new; never run on a Colab card | 6.77 (Colab's own rate) | $0.68 | ~45 min estimate |
+| L4 | Qwen3.8-Flash-Next Uncensored (gated), small-card budget | experiment | 1.71 (measured elsewhere) | $0.17 | ~60 min estimate |
+| T4-16GB High-RAM | Qwen3.8-Flash-Next Uncensored (gated), small-card budget | experiment | 1.41 (measured elsewhere) | $0.14 | ~75 min estimate |
 
 - Compute units are Colab's currency: about $0.10 each when bought pay-as-you-go.
 - Loading counts too: about 1.8 compute units for the tested Qwen 80G recipe, but roughly 12–13
@@ -469,6 +473,17 @@ What you get:
     84 GB model revision is unchanged. The trial reached Ready about 29 minutes after A100
     assignment; the UI uses a conservative 40-minute estimate because Colab scheduling and source
     builds vary. The previous ~20-minute estimate described the prebuilt v0.1.24 path and is stale.
+- **Qwen3.8-Flash-Next Uncensored on the A100s (gated model, new)**
+  - The uncensored OrcaRouter build of the same architecture (IQ3_XXS GGUF, 85 GB), on a newer
+    Strata engine built from source on the GPU. Its 128,000-token (A100-40G) or 262,000-token
+    (A100-80G High-RAM) conversations are exact: every expert the model routes to is computed,
+    never skipped.
+  - **This one needs a Hugging Face account**: the model is gated, so accept its terms on its
+    page and sign in once on this computer (`hf auth login` in a terminal). collabosm passes that
+    login to the rented machine for the download and deletes it from there when the weights are
+    in; it stays on your computer.
+  - No speed has been measured on a Colab card yet. The L4 and T4 versions are cheap experiments
+    on small memory: expect slow answers; start them to measure, not to work.
 
 ### C. The command line
 
@@ -489,7 +504,10 @@ python scripts/recipe.py list             # every GPU + model combination
   it. Your Google sign-in stays on your computer (`.config/colab-cli/token.json` in your home
   folder); **Disconnect** cancels it at Google and deletes it.
 - The model is downloaded from Hugging Face onto the rented machine, always the same fixed version,
-  and runs there with [ExLlamaV3](https://github.com/turboderp-org/exllamav3).
+  and runs there with [ExLlamaV3](https://github.com/turboderp-org/exllamav3). A few models are
+  gated: for those, collabosm lends your Hugging Face login to the rented machine just for the
+  download and deletes it from the machine afterwards. It is never shown, logged, or sent anywhere
+  else.
 - The rented machine answers through an encrypted Cloudflare tunnel that needs a secret key.
   collabosm keeps that key and adds it for you, so it never reaches your browser. The address you
   use, `127.0.0.1:3020`, stays the same even though the tunnel changes with every GPU.

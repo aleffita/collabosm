@@ -28,6 +28,22 @@ set -uo pipefail
 : "${MTP:=1}"
 : "${NGRAM:=auto}"
 : "${RECIPE:=}"
+: "${MODEL_GATE:=none}"
+
+# A gated Hugging Face repo: the token provision.py uploaded for this start only.
+# Sourced into this shell's environment (exported, so the downloads below see it)
+# and removed as soon as the weights are in place. It is never written into
+# /content/collabosm.env and never printed; a gated download with no token fails
+# fast with huggingface_hub's own 401, before the big transfer.
+if [ "$MODEL_GATE" = "hf" ]; then
+  if [ -f /content/.hf-token ]; then
+    HF_TOKEN=$(cat /content/.hf-token)
+    export HF_TOKEN
+    say "hugging face: signed in from /content/.hf-token (gated repo)"
+  else
+    say "!! MODEL_GATE=hf but /content/.hf-token is missing: a gated download will fail"
+  fi
+fi
 
 MODEL_REPO=${MODEL_REPO:-turboderp/Qwen3.8-Flash-Next-exl3}
 MODEL_REVISION=${MODEL_REVISION:-55a732e0c4c3d4614bc42b68493bb930d9b02c0a}
@@ -64,6 +80,13 @@ if [ "${ENGINE:-exl3}" = "maya" ]; then
 elif [ "${ENGINE:-exl3}" = "strata" ]; then
   . /content/strata.sh
   strata_install || fail "Strata install (see the lines above)"
+elif [ "${ENGINE:-exl3}" = "strata-orca" ]; then
+  # the OrcaRouter GGUF on a source-built Strata (strata-orca.sh): the same
+  # runtime rules as strata.sh, the manual packing path of Strata's docs/ORCA.md
+  . /content/strata.sh
+  . /content/strata-feed-engine.sh
+  . /content/strata-orca.sh
+  strata_orca_install || fail "Strata-Orca install (see the lines above)"
 else
 # ------------------------------------ ExLlamaV3: the runtime, then the weights
 
@@ -126,14 +149,26 @@ fi
 [ -f "$MODEL_DIR/config.json" ] || fail "no config.json in $MODEL_DIR - the pack is incomplete"
 fi   # ExLlamaV3 / Strata
 
+# The gated token has done its job: every download of this bootstrap is behind
+# us, and the key must not outlive the start it was meant for. It was never
+# written into /content/collabosm.env, so this is the whole of it on the box.
+if [ "$MODEL_GATE" = "hf" ] && [ -f /content/.hf-token ]; then
+  rm -f /content/.hf-token
+  say "removed /content/.hf-token"
+fi
+
 # ------------------------------------------------------------------ the env
 # Everything serve.sh (and a later restart of it) launches with: the recipe's
 # settings as up.sh resolved them, overrides included.
 status "stage=env"
-fixed="RECIPE MODEL_ID MODEL_DIR MODEL_REPO MODEL_REVISION CACHE_SIZE CACHE_QUANT CPU_CACHE_GB
+fixed="RECIPE MODEL_ID MODEL_DIR MODEL_REPO MODEL_REVISION MODEL_GATE CACHE_SIZE CACHE_QUANT CPU_CACHE_GB
        RECURRENT_CACHE_GB NDT GCS PORT VISION YARN_FACTOR CONCURRENCY MTP NGRAM
        MAYA_DIR MAYA_DATA_DIR MAYA_MODEL_DIR MAYA_REPO MAYA_COMMIT MAYA_MODEL MAYA_MODEL_REPO
-       MAYA_MODEL_REVISION MAYA_CONTEXT MAYA_RESERVE_MB MAYA_GPU MAYA_MIN_DISK_GIB MAYA_MIN_VRAM_GIB MAYA_ENGINE"
+       MAYA_MODEL_REVISION MAYA_CONTEXT MAYA_RESERVE_MB MAYA_GPU MAYA_MIN_DISK_GIB MAYA_MIN_VRAM_GIB MAYA_ENGINE
+       STRATA_DIR STRATA_REPO STRATA_COMMIT STRATA_MODEL STRATA_CUDA STRATA_BUILD STRATA_VISION
+       STRATA_CONTEXT STRATA_KV STRATA_PLE_IO STRATA_RESIDENT_BUDGET_GIB STRATA_DRAFTING
+       STRATA_ENGINE_SOURCE STRATA_ENGINE_VARIANT
+       ORCA_DIR ORCA_REPO ORCA_REVISION ORCA_QUANT ORCA_MMPROJ_FILE ORCA_ARENA_GIB"
 {
   for k in $fixed; do printf '%s=%q\n' "$k" "${!k-}"; done
   # and whatever else the recipe carries (EXL3_VISION_PINNED, ...), as up.sh wrote it

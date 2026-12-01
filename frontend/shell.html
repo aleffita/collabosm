@@ -484,6 +484,7 @@ const I18N = {
     'confirm.unmeasured': 'This complete launch path has not been verified end to end. Treat any estimates separately from measured model-only results.',
     'confirm.chat_only': 'Chat Completions only: this model server does not provide /v1/responses (Codex Responses is unsupported).',
     'confirm.rate': 'This card’s CU rate is Colab’s published figure, not one read from the account.',
+    'confirm.gated': 'Gated Hugging Face model: the GPU receives this computer’s Hugging Face login for the download, and the key is deleted from the box when it ends.',
     'sec.gpus': 'GPUs', 'gpus.sum': '{n} cards · {r} recipes', 'gpus.running': 'running: {card}',
     'tip.rate': 'CU per hour — {how}', 'tip.gvram': 'GPU memory', 'tip.gram': 'Host RAM',
     'how.measured': 'measured', 'how.estimate': 'an estimate',
@@ -494,7 +495,12 @@ const I18N = {
     'fact.weights': 'Weights', 'fact.load_s': 'Load', 'fact.eta_min': 'Ready in',
     'fact.measured': 'Measured: {src}', 'fact.estimate': 'Not measured: {src}',
     'fact.none': 'Not recorded for this recipe yet',
+    'fact.drafter': 'Drafter', 'fact.exact_routing': 'Expert routing', 'fact.ple_io': 'PLE table', 'fact.host_ram': 'Host RAM',
+    'fact.packing': 'Packing', 'fact.engine_version': 'Engine', 'fact.responses_api': 'Responses', 'fact.quantization': 'Quant mix',
+    'fact.expert_reserve_mib': 'Expert reserve', 'fact.benchmark_context': 'Measured at', 'fact.engine': 'Engine',
     'tag.current': 'Current', 'recipe.pick': 'Start', 'recipe.running': 'Running', 'recipe.na': 'Not runnable',
+    'recipe.gated': 'Hugging Face sign-in needed',
+    'tip.gated': 'This model is a gated Hugging Face repository: starting it hands the GPU the Hugging Face login from this computer (the `hf` login or $HF_TOKEN). Accept the model’s terms on its page, then sign in with `hf auth login`.',
     'vision.on': 'on', 'vision.off': 'off',
     'sec.speed': 'Speed', 'speed.live': 'live', 'speed.ref': 'reference',
     'tip.prefill': 'Prefill: prompt tokens processed per second',
@@ -653,6 +659,7 @@ const I18N = {
     'code.colab_busy': 'The Colab setup is busy; try again in a moment.',
     'code.colab_stop_first': 'A card is billing. Stop it before disconnecting — without the sign-in it could not be stopped from here.',
     'code.colab_disconnected': 'Signing out of Google…',
+    'code.hf_token': 'This model is gated on Hugging Face. Accept the terms on its page and sign in on this computer: `hf auth login` (or export HF_TOKEN).',
   },
   zh: {
     'hdr.loading': '正在读取控制面…',
@@ -738,6 +745,7 @@ const I18N = {
     'confirm.unmeasured': '完整启动流程尚未端到端验证。请区分估算数据与仅对模型本身的实测结果。',
     'confirm.chat_only': '仅支持 Chat Completions：此模型服务没有 /v1/responses（不支持 Codex Responses）。',
     'confirm.rate': '这张卡的 CU 费率是 Colab 公布的数字，不是从账户读出来的。',
+    'confirm.gated': 'Hugging Face 受限模型：下载时 GPU 会使用本机的 Hugging Face 登录，任务结束后密钥即从云端删除。',
     'sec.gpus': '可用 GPU', 'gpus.sum': '{n} 张卡 · {r} 个配方', 'gpus.running': '运行中：{card}',
     'tip.rate': '每小时 CU —— {how}', 'tip.gvram': '显存', 'tip.gram': '内存',
     'how.measured': '实测', 'how.estimate': '估算',
@@ -748,7 +756,12 @@ const I18N = {
     'fact.weights': '权重', 'fact.load_s': '载入', 'fact.eta_min': '就绪用时',
     'fact.measured': '实测：{src}', 'fact.estimate': '未实测：{src}',
     'fact.none': '这个配方还没有记录这一项',
+    'fact.drafter': '草稿模型', 'fact.exact_routing': '专家路由', 'fact.ple_io': 'PLE 表', 'fact.host_ram': '主机内存',
+    'fact.packing': '打包', 'fact.engine_version': '引擎', 'fact.responses_api': 'Responses', 'fact.quantization': '量化组合',
+    'fact.expert_reserve_mib': '专家预留', 'fact.benchmark_context': '实测上下文', 'fact.engine': '引擎',
     'tag.current': '当前', 'recipe.pick': '启动', 'recipe.running': '运行中', 'recipe.na': '不可运行',
+    'recipe.gated': '需要 Hugging Face 登录',
+    'tip.gated': '该模型是 Hugging Face 的受限仓库：启动时会把本机的 Hugging Face 登录（`hf` 登录或 $HF_TOKEN）交给 GPU 使用。请先在模型页面接受条款，再运行 `hf auth login`。',
     'vision.on': '开', 'vision.off': '关',
     'sec.speed': '速度', 'speed.live': '实测', 'speed.ref': '参考',
     'tip.prefill': 'Prefill：每秒处理的提示词 token',
@@ -906,6 +919,7 @@ const I18N = {
     'code.colab_busy': 'Colab 设置正在进行，请稍后再试。',
     'code.colab_stop_first': '有机器正在计费。请先停机再断开——没有登录就无法从这里停掉它。',
     'code.colab_disconnected': '正在退出 Google 登录…',
+    'code.hf_token': '这个模型在 Hugging Face 上是受限仓库。请先在模型页接受条款，再在本机登录：`hf auth login`（或设置 HF_TOKEN）。',
   },
   ja: {
     'hdr.loading': 'コントロールプレーンを読み込み中…',
@@ -991,6 +1005,7 @@ const I18N = {
     'confirm.unmeasured': '起動手順全体はまだエンドツーエンドで検証されていません。推定値とモデル単体の実測値を区別してください。',
     'confirm.chat_only': 'Chat Completions のみ対応：このモデルサーバーに /v1/responses はありません（Codex Responses 非対応）。',
     'confirm.rate': 'このカードの CU レートは Colab の公表値で、アカウントから読んだ値ではありません。',
+    'confirm.gated': 'Hugging Face の制限付きモデル：ダウンロード中のみこの PC の Hugging Face ログインを GPU に渡し、終わるとボックスから削除します。',
     'sec.gpus': '利用可能な GPU', 'gpus.sum': '{n} 枚 · レシピ {r} 件', 'gpus.running': '稼働中：{card}',
     'tip.rate': '1 時間あたりの CU —— {how}', 'tip.gvram': 'VRAM', 'tip.gram': 'メモリ',
     'how.measured': '実測', 'how.estimate': '見積もり',
@@ -1001,7 +1016,12 @@ const I18N = {
     'fact.weights': '重み', 'fact.load_s': 'ロード', 'fact.eta_min': '準備完了まで',
     'fact.measured': '実測：{src}', 'fact.estimate': '未実測：{src}',
     'fact.none': 'このレシピにはまだ記録がありません',
+    'fact.drafter': 'ドラフター', 'fact.exact_routing': 'エキスパートルーティング', 'fact.ple_io': 'PLE テーブル', 'fact.host_ram': 'ホスト RAM',
+    'fact.packing': 'パック', 'fact.engine_version': 'エンジン', 'fact.responses_api': 'Responses', 'fact.quantization': '量子化構成',
+    'fact.expert_reserve_mib': 'エキスパート予約', 'fact.benchmark_context': '計測コンテキスト', 'fact.engine': 'エンジン',
     'tag.current': '選択中', 'recipe.pick': '起動', 'recipe.running': '稼働中', 'recipe.na': '実行不可',
+    'recipe.gated': 'Hugging Face ログインが必要',
+    'tip.gated': 'このモデルは Hugging Face の制限付きリポジトリです：起動すると、この PC の Hugging Face ログイン（`hf` ログインまたは $HF_TOKEN）が GPU に渡されます。モデルページで規約に同意し、`hf auth login` を実行してください。',
     'vision.on': 'オン', 'vision.off': 'オフ',
     'sec.speed': '速度', 'speed.live': '実測', 'speed.ref': '参考値',
     'tip.prefill': 'Prefill：1 秒あたりに処理するプロンプトトークン',
@@ -1159,6 +1179,7 @@ const I18N = {
     'code.colab_busy': 'Colab の設定を処理中です。少し待ってからもう一度お試しください。',
     'code.colab_stop_first': '課金中のカードがあります。切断する前に停止してください。ログインがないと、ここから停止できなくなります。',
     'code.colab_disconnected': 'Google からログアウトしています…',
+    'code.hf_token': 'このモデルは Hugging Face の制限付きリポジトリです。モデルページで利用規約に同意し、この PC で `hf auth login`（または HF_TOKEN）でログインしてください。',
   },
 };
 const HTML_LANG = { en: 'en', zh: 'zh-CN', ja: 'ja' };
@@ -1169,6 +1190,11 @@ const QUIET = ['confirm_required', 'started', 'cancelled', 'stopping', 'coupling
                'colab_installing', 'colab_authorizing', 'colab_checking', 'colab_cancelled'];
 // the recipe facts a card shows, in this order (the registry may carry more)
 const FACT_ORDER = ['prefill_tps', 'decode_tps', 'context', 'vision', 'concurrency', 'vram_mib', 'weights', 'eta_min'];
+// the rows the cards show only for the engines that have them (the registry may carry more);
+// their labels are the fact key itself, so a new engine adds a row without touching this file
+const EXTRA_FACTS = {
+  'strata-orca': ['drafter', 'exact_routing'],
+};
 
 // Icons: 24-unit strokes, drawn in currentColor so they follow the colour block.
 const ICONS = {
@@ -1585,6 +1611,7 @@ function confirmHTML(w) {
     + (unmeasured ? '<li class="warn">' + esc(t('confirm.unmeasured')) + '</li>' : '')
     + (w.chat_only ? '<li class="warn">' + esc(t('confirm.chat_only')) + '</li>' : '')
     + (w.rate_measured === false ? '<li class="warn">' + esc(t('confirm.rate')) + '</li>' : '')
+    + (w.gated ? '<li>' + esc(t('confirm.gated')) + '</li>' : '')
     + '<li>' + esc(t('confirm.load', { need: num(w.cu_estimate, 1) })) + '</li>'
     + '<li>' + esc(t('confirm.stops', { idle: num(w.idle_stop_min, 0), max: num(w.max_session_h, 0) })) + '</li>'
     + '<li>' + esc(w.balance_real
@@ -1676,7 +1703,8 @@ function statusHTML() {
 function factsHTML(r) {
   if (!r) return '';
   // every card lists the same rows in the same order; a fact a recipe lacks reads "—"
-  const rows = FACT_ORDER.map((k) => {
+  const keys = FACT_ORDER.concat((EXTRA_FACTS[(r.env && r.env.ENGINE) || ''] || []).filter((k) => fact(r, k)));
+  const rows = keys.map((k) => {
     const f = fact(r, k);
     if (!f) {
       return '<li class="est" data-tip="' + esc(t('fact.none')) + '" tabindex="0">' + ico('dashed', 'est')
@@ -1711,12 +1739,13 @@ function gpuHTML(g, locked) {
       + (r ? ' title="' + esc(r.model + ' · ' + (r.quant || '') + ' — ' + t('status.' + r.status, null, r.status)) + '"' : '')
       + '>'
       + list.map((x) => '<option value="' + esc(x.id) + '"' + (r && x.id === r.id ? ' selected' : '') + '>'
-        + esc(x.model + ' · ' + (x.short || x.quant || '')) + '</option>').join('')
+        + esc(x.model + ' · ' + (x.short || x.quant || '') + (x.gate === 'hf' ? ' · 🔒' : '')) + '</option>').join('')
       + '</select>' + ico('chevron', 'r') + '</label>';
   }
   if (r) {
     h += factsHTML(r) + benchmarkContextHTML(r);
     if ((fact(r, 'responses_api') || {}).v === false) h += '<p class="fine">' + esc(t('confirm.chat_only')) + '</p>';
+    if (r.gate === 'hf' && !st.hf) h += '<p class="fine">' + esc(t('recipe.gated')) + '</p>';
   }
   const can = !!r && r.runnable && !locked;
   h += '<button type="button" class="btn' + (running ? ' primary' : '') + '" data-act="pick" data-r="'

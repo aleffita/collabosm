@@ -67,6 +67,10 @@ least `{}`, and must not carry another site's `Origin` header; a command-line cl
 
 - A recipe is a card plus a model. They are listed under `recipes` in the status, or by
   `python scripts/recipe.py list`.
+- Some recipes are gated: a `model.gate` of `hf` means its weights sit behind Hugging Face terms.
+  Starting one needs a Hugging Face login on this computer (`hf auth login`, or `HF_TOKEN`);
+  collabosm reads it, hands the GPU that one file for the download, and deletes it from the box
+  when the weights are in. Never print, log or commit it (rule 3 covers it too).
 - A start moves `stage` through `requesting` → `uploading` → `bootstrapping` → `loading` → `ready`.
   Most recipes take about 6 to 11 minutes; the source-built A100-40G Strata v0.1.41 recipe has a
   conservative 40-minute estimate (about 29 minutes from assignment in its trial). The experimental
@@ -74,7 +78,9 @@ least `{}`, and must not carry another site's `Origin` header; a command-line cl
   GPU/model trial passed at the previous 32K setting. It now configures 128K context and a
   2,048 MiB non-expert reserve, shrinking the automatically sized expert VRAM cache. Neither the
   new 128K setting nor the collabosm launch/tunnel path is GPU-verified; do not reuse the old speed
-  measurements as 128K results.
+  measurements as 128K results. The four OrcaRouter recipes (the gated uncensored IQ3_XXS pack on
+  a source-built Strata v0.2.23) have never run on a Colab card: 45 to 75 minute estimates, every
+  speed figure is an estimate, and a first run is a measurement, not a shift.
 - When something goes wrong, `note` and `log_tail` in the status say what.
 
 ## Use the model

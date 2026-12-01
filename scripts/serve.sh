@@ -48,6 +48,15 @@ if [ "${ENGINE:-exl3}" = "maya" ]; then
   say "starting Maya for ${RECIPE:-no recipe} (${MAYA_MODEL:-Maya-L}, context ${MAYA_CONTEXT:-32768})"
   maya_start || { status "stage=serve_failed"; exit 1; }
   PROC="$MAYA_PROC"
+elif [ "${ENGINE:-exl3}" = "strata-orca" ]; then
+  # the OrcaRouter GGUF on a source-built Strata (strata-orca.sh): same port, key, tunnel below
+  . /content/strata.sh
+  . /content/strata-feed-engine.sh
+  . /content/strata-orca.sh
+  say "starting Strata-Orca for ${RECIPE:-no recipe} (${MODEL_ID:-?}: ${ORCA_QUANT:-?}, context ${STRATA_CONTEXT:-?}, kv ${STRATA_KV:-int8}, drafting ${STRATA_DRAFTING:-dflash2}, ple ${STRATA_PLE_IO:-mmap}, budget ${STRATA_RESIDENT_BUDGET_GIB:-full})"
+  strata_orca_start || { status "stage=serve_failed"; exit 1; }
+  PROC="$STRATA_ORCA_PROC"
+  ORCA_WARM=1
 elif [ "${ENGINE:-exl3}" = "strata" ]; then
   # Strata's own server (strata.sh): same port, same key, same tunnel below
   . /content/strata.sh
@@ -73,6 +82,7 @@ done
 [[ "${code:-}" == "200" ]] || { say "!! never became healthy"; tail -80 "$LOG"; status "stage=serve_timeout"; exit 1; }
 nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv,noheader | sed 's/^/  /'
 [ "${ENGINE:-exl3}" = "strata" ] && strata_warm   # its n-gram table into RAM (strata.sh)
+[ "${ORCA_WARM:-}" = "1" ] && strata_orca_warm    # the Orca PLE shard into the page cache (strata-orca.sh)
 
 [[ -x /content/cloudflared ]] || curl -fsSL -o /content/cloudflared \
   https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \

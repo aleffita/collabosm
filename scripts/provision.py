@@ -51,7 +51,8 @@ import recipe as registry  # noqa: E402
 # what serve.sh launches on the VM, and what it reads its state with; api_server.py
 # above all -- the kit once shipped without it, and a fresh clone waited 50 paid
 # minutes for a /health that nothing could answer
-KIT = ("api_server.py", "bootstrap.sh", "serve.sh", "strata.sh", "maya.sh", "status.py", "probe_gpu.py")
+KIT = ("api_server.py", "bootstrap.sh", "serve.sh", "strata.sh", "strata-orca.sh", "strata-feed-engine.sh", "maya.sh",
+       "status.py", "probe_gpu.py")
 
 # Runs on the VM. A re-attached box still has the last run's STATUS and endpoint.json:
 # they go first, so nothing can take the old service for the new one. serve.sh is
@@ -147,6 +148,38 @@ def _recipe(cmd: str, rid: str) -> tuple[int, str]:
     return rc, buf.getvalue()
 
 
+def _wsl_path(win_path: str) -> str:
+    """C:\\Users\\me -> /mnt/c/Users/me: a Windows home, seen from inside WSL.
+    (The CLI's interpreter runs natively on Linux and macOS, and inside WSL on
+    Windows; the token file lives on the Windows side of that boundary.)"""
+    p = os.path.abspath(win_path).replace("\\", "/")
+    m = re.match(r"^([A-Za-z]):/(.*)$", p)
+    return "/mnt/%s/%s" % (m.group(1).lower(), m.group(2)) if m else p
+
+
+def hf_token() -> tuple[str | None, str]:
+    """The Hugging Face token for this machine: (token, where) -- (None, why-not) when there is none.
+    A gated repo (orcarouter's GGUFs among them) needs one; the recipe's facts say which repos do.
+    Read from the environment first (HF_TOKEN / HUGGING_FACE_HUB_TOKEN), then from the `hf` CLI's
+    own login (HF_HOME or ~/.cache/huggingface/token) -- the same order huggingface_hub uses.
+    It is read here, on the controller, at start time only: nothing is kept, nothing is printed.
+    The `where` is a kind, never a path, so no home directory reaches a log."""
+    for var in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN"):
+        v = (os.environ.get(var) or "").strip()
+        if v:
+            return v, "environment"
+    home = (os.environ.get("HF_HOME") or os.path.join(os.path.expanduser("~"), ".cache", "huggingface")).strip()
+    path = os.path.join(home, "token")
+    if os.name == "nt":
+        path = _wsl_path(path)      # provision.py may run under WSL while the login sits on Windows
+    try:
+        with open(path, encoding="utf-8") as fh:
+            v = fh.read().strip()
+        return (v, "local login") if v else (None, "the local token file is empty")
+    except OSError:
+        return None, "no local Hugging Face login (run `hf auth login`, or set HF_TOKEN)"
+
+
 def _lf_copy(path: str, work: str) -> str:
     """The file as the VM needs it: a Windows editor's CRLF would break bash there
     (.gitattributes keeps a checkout LF; this keeps an edited file LF too)."""
@@ -202,18 +235,34 @@ def cmd_up(a) -> int:
                E.get("STRATA_MODEL") or "?", E.get("STRATA_CONTEXT") or "?", E.get("STRATA_KV") or "?",
                E.get("STRATA_VISION") or "none", E.get("STRATA_CUDA") or "?",
                ", engine " + E["STRATA_ENGINE_ARGS"] if E.get("STRATA_ENGINE_ARGS") else ""))
+    elif E.get("ENGINE") == "strata-orca":
+        say("  Strata-Orca %s @ %s: %s, context=%s kv=%s drafting=%s ple=%s budget=%sGB vision=%s, CUDA %s%s"
+            % (E.get("STRATA_REPO", "?").rsplit("/", 2)[-2], E.get("STRATA_COMMIT", "?")[:12],
+               E.get("ORCA_QUANT") or "?", E.get("STRATA_CONTEXT") or "?", E.get("STRATA_KV") or "?",
+               E.get("STRATA_DRAFTING") or "dflash2", E.get("STRATA_PLE_IO") or "?",
+               E.get("STRATA_RESIDENT_BUDGET_GIB") or "auto", E.get("STRATA_VISION") or "none",
+               E.get("STRATA_CUDA") or "?",
+               ", engine " + E["STRATA_ENGINE_ARGS"] if E.get("STRATA_ENGINE_ARGS") else ""))
     else:
         say("  cache=%s cq=%s ccs=%sGB rcs=%sGB ndt=%s gcs=%s vision=%s yarn=%s"
             % (E.get("CACHE_SIZE") or "?", E.get("CACHE_QUANT") or "?", E.get("CPU_CACHE_GB") or "0",
                E.get("RECURRENT_CACHE_GB") or "?", E.get("NDT") or "?", E.get("GCS") or "?",
                E.get("VISION") or "0", E.get("YARN_FACTOR") or "0"))
 
+    # ---- 0b. a gated repo needs the controller's Hugging Face login BEFORE a box is drawn
+    if E.get("MODEL_GATE") == "hf":
+        tok, where = hf_token()
+        if not tok:
+            say("!! %s downloads %s, a gated Hugging Face repo, and %s" % (rid, E.get("MODEL_REPO"), where))
+            say("   accept the model's terms and sign in on this machine: `hf auth login` (or export HF_TOKEN), then start again")
+            return 2
+
     # ---- 1. the box
     say("restoring/creating the %s box, shape %s (session: %s)" % (E["ACCELERATOR"], E["SHAPE"], session))
     restore_args = [cli_python(), os.path.join(HERE, "restore.py"), "-n", session,
                     "--accelerator", E["ACCELERATOR"], "--shape", E["SHAPE"],
                     "--min-vram-gib", E["MIN_VRAM_GIB"]]
-    if E.get("STRATA_BUILD") == "1":
+    if E.get("ENGINE") == "strata" and E.get("STRATA_BUILD") == "1":
         # This pairing is specifically the 40 GiB card, not the high-memory A100.
         restore_args.extend(["--max-vram-gib", "45"])
     rc = stream(restore_args)
@@ -232,6 +281,31 @@ def cmd_up(a) -> int:
                 say("  FAIL %s (upload) - refusing to continue" % f)
                 return 1
             say("  ok   %s" % f)
+
+        # ---- 2b. the Hugging Face token, only for a recipe that needs one
+        # (cmd_up already proved one exists on this machine). The token travels as a
+        # file (colab upload, contents API), never in an exec command line -- `colab
+        # exec` output passes through the frontend's log, and a token there is a
+        # token in the rail. On the VM it lands at /content/.hf-token (chmod 600),
+        # which bootstrap.sh reads into its own environment only and deletes when
+        # the download is done; it is never written into collabosm.env.
+        if E.get("MODEL_GATE") == "hf":
+            tok, where = hf_token()
+            if not tok:                      # signed out between the check and here: stop, the box is young
+                say("!! the Hugging Face login vanished while starting (%s) - refusing to download a gated repo" % where)
+                return 2
+            say("  ok   huggingface token (%s)" % where)
+            tok_file = os.path.join(work, ".hf-token")
+            with open(tok_file, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(tok)
+            rc, _ = colab(["upload", "-s", session, tok_file, "/content/.hf-token"], timeout=60)
+            try:
+                os.remove(tok_file)
+            except OSError:
+                pass
+            if rc != 0:
+                say("!! could not upload the Hugging Face token - refusing to continue")
+                return 1
 
         # ---- 3. bootstrap it
         say("bootstrapping (runtime=%s)" % E["RUNTIME"])

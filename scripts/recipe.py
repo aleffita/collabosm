@@ -37,16 +37,27 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 REGISTRY = os.environ.get("RECIPES_FILE") or os.path.join(HERE, os.pardir, "recipes.json")
 STATUSES = ("verified", "unmeasured", "placeholder")
-# what serves the model on the box: our ExLlamaV3 API, Strata, or Project Maya
-ENGINES = ("exl3", "strata", "maya")
+# what serves the model on the box: our ExLlamaV3 API, Strata, Project Maya, or
+# Strata's documented OrcaRouter path (strata-orca.sh: a source build plus the
+# manual iq_pack --compat-bf16 packing and a hand-written run config)
+ENGINES = ("exl3", "strata", "maya", "strata-orca")
 DEFAULT = "a100-40g/qwen38-27b"
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
+# model.gate: what stands between a download and the weights. "hf" = a gated
+# Hugging Face repository: provision.py reads the controller's own login, uploads
+# it to the box for the start, and bootstrap.sh deletes it after the downloads.
+GATES = ("none", "hf")
+DRAFTINGS = ("dflash2", "mtp", "off")          # what a recipe may ask for
+ORCA_DRAFTINGS = ("dflash2", "off")            # what the Orca path serves: no draft layer in the pack
 # What the VM keeps besides the recipe's own keys, when the caller sets them: they are
 # read by bootstrap.sh, serve.sh and api_server.py, and a setting that stops at the
 # laptop (`THINKING_DEFAULT=1 bash scripts/up.sh`) silently does nothing.
 VM_EXTRA = ("RUNTIME", "PORT", "TUNNEL_TOKEN", "PUBLIC_URL", "THINKING_DEFAULT",
             "MAX_NEW_TOKENS", "IMAGE_URLS", "MAX_IMAGE_BYTES", "MAX_IMAGES",
-            "HF_HUB_DISABLE_XET")
+            "HF_HUB_DISABLE_XET", "HF_ENDPOINT",
+            "STRATA_CONTEXT", "STRATA_KV", "STRATA_PLE_IO", "STRATA_RESIDENT_BUDGET_GIB",
+            "STRATA_DRAFTING", "STRATA_ENGINE_ARGS", "STRATA_VISION",
+            "STRATA_ENGINE_SOURCE", "STRATA_ENGINE_VARIANT")
 
 
 def load(path: str = REGISTRY) -> dict:
@@ -79,6 +90,48 @@ def validate(reg: dict) -> list:
             out.append("model %s: short is over 24 characters" % m.get("id"))
         if m.get("engine", "exl3") not in ENGINES:
             out.append("model %s: engine must be one of %s" % (m.get("id"), "/".join(ENGINES)))
+        if m.get("gate", "none") not in GATES:
+            out.append("model %s: gate must be one of %s" % (m.get("id"), "/".join(GATES)))
+        if m.get("engine") == "strata-orca":
+            # Strata's documented OrcaRouter path (docs/ORCA.md): a source-built
+            # engine at a pinned tag, the gated IQ3_XXS GGUF at a pinned revision,
+            # and the --compat-bf16 pack the manual config points at.
+            o = m.get("orca") or {}
+            if not re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+", str(o.get("repo", ""))):
+                out.append("model %s: orca.repo missing or malformed" % m.get("id"))
+            if not re.fullmatch(r"[0-9a-f]{40}", str(o.get("commit", ""))):
+                out.append("model %s: orca.commit must be a pinned 40-character commit" % m.get("id"))
+            if not re.fullmatch(r"[A-Z0-9_]+", str(o.get("quant", ""))):
+                out.append("model %s: orca.quant missing or malformed" % m.get("id"))
+            if o.get("vision_file") is not None and not re.fullmatch(r"[\w.\-]+\.gguf", str(o["vision_file"])):
+                out.append("model %s: orca.vision_file must be a bare .gguf file name" % m.get("id"))
+            if not re.fullmatch(r"/[^\s]+", str(o.get("dir", ""))):
+                out.append("model %s: orca.dir missing or malformed" % m.get("id"))
+            arena = o.get("arena_gib")
+            if isinstance(arena, bool) or not isinstance(arena, (int, float)) or arena <= 0:
+                out.append("model %s: orca.arena_gib must be a positive number" % m.get("id"))
+            drafter = o.get("drafter", "dflash2")
+            if drafter not in ORCA_DRAFTINGS:
+                out.append("model %s: orca.drafter must be one of %s (the Orca pack carries no MTP layer)"
+                           % (m.get("id"), "/".join(ORCA_DRAFTINGS)))
+            if m.get("gate") != "hf":
+                out.append("model %s: the Orca GGUF repository is gated: gate must be hf" % m.get("id"))
+            if not re.fullmatch(r"[0-9a-f]{40}", str(m.get("revision", ""))):
+                out.append("model %s: Orca model revision must be a pinned 40-character commit" % m.get("id"))
+            if m.get("engine") == "strata-orca" and o.get("drafter") == "dflash2":
+                # The drafter is fetched and packed by Strata's own tools at their
+                # pinned pins (terminal/strata_control/drafting.py, verified 2026-11-30);
+                # the recipe names them so a silent upstream change stays visible.
+                d = o.get("dflash2") or {}
+                if not re.fullmatch(r"[\w.-]+/[\w.-]+", str(d.get("repo", ""))):
+                    out.append("model %s: orca.dflash2.repo missing or malformed" % m.get("id"))
+                if not re.fullmatch(r"[0-9a-f]{40}", str(d.get("revision", ""))):
+                    out.append("model %s: orca.dflash2.revision must be a pinned 40-character commit" % m.get("id"))
+                for key in ("size", "sha256"):
+                    if not str(d.get(key, "")):
+                        out.append("model %s: orca.dflash2.%s missing" % (m.get("id"), key))
+                if not re.fullmatch(r"[0-9a-f]{64}", str(d.get("sha256", ""))):
+                    out.append("model %s: orca.dflash2.sha256 must be 64 hex characters" % m.get("id"))
         if m.get("engine") == "strata":
             # Pin Strata source builds separately from the legacy prebuilt path. The
             # default prebuilt recipes still require both their release URL and SHA-256.
@@ -135,6 +188,13 @@ def validate(reg: dict) -> list:
         # bootstrap.sh keeps one pack per directory (its .collabosm-revision marker)
         if m.get("dir") in dirs:
             out.append("models %s and %s share %s" % (dirs[m["dir"]], m.get("id"), m["dir"]))
+        if m.get("engine") == "strata-orca":
+            # and one Strata checkout per directory: its .venv and engine build belong
+            # to one commit, and two Orca recipes share the engine, never the weights
+            odir = (m.get("orca") or {}).get("dir")
+            if odir in dirs:
+                out.append("models %s and %s share the Strata checkout %s" % (dirs[odir], m.get("id"), odir))
+            dirs.setdefault(odir, m.get("id"))
         dirs.setdefault(m.get("dir"), m.get("id"))
     seen = set()
     for r in reg.get("recipes") or []:
@@ -181,12 +241,37 @@ def launch_env(reg: dict, rid: str) -> dict:
     env = {
         "RECIPE": r["id"],
         "ACCELERATOR": g["accelerator"], "SHAPE": g["shape"], "MIN_VRAM_GIB": g["min_vram_gib"],
-        "MODEL_REPO": m["repo"], "MODEL_REVISION": m["revision"], "MODEL_DIR": m["dir"],
-        "MODEL_ID": m["served_id"],
+        "MODEL_REPO": m["repo"], "MODEL_REVISION": m["revision"],
+        # the Orca pack lives under MODEL_DIR/models (strata-orca.sh), like the GSQ recipe
+        "MODEL_DIR": m["dir"],
+        "MODEL_ID": m["served_id"], "MODEL_GATE": m.get("gate", "none"),
         "MTP": 1 if m.get("mtp") else 0, "NGRAM": 1 if m.get("ngram") else 0,
         "ENGINE": m.get("engine", "exl3"),
     }
-    if m.get("engine") == "strata":
+    if m.get("engine") == "strata-orca":
+        # docs/ORCA.md's manual path, automated: the engine is a source build at the
+        # pinned tag, the weights are the gated IQ3_XXS GGUF, and the run config is
+        # written by scripts/strata-orca.sh from these values. The context, KV mode
+        # and RAM budget are the recipe's own env (they differ per card).
+        o = m["orca"]
+        env.update({
+            "STRATA_REPO": o["repo"], "STRATA_COMMIT": o["commit"],
+            "STRATA_DIR": o["dir"], "STRATA_CUDA": o.get("cuda", "auto"), "STRATA_BUILD": "1",
+            # feed: try the signed feed's ready-made engine first (no compile); build: always compile
+            "STRATA_ENGINE_SOURCE": o.get("engine_source", "feed"),
+            "ORCA_REPO": m["repo"], "ORCA_REVISION": m["revision"], "ORCA_QUANT": o["quant"],
+            "ORCA_DIR": m["dir"], "ORCA_ARENA_GIB": o["arena_gib"],
+            "STRATA_DRAFTING": o.get("drafter", "dflash2"),
+            # the image reader: the CPU encoder for a recipe that wants images (a
+            # recipe's env can say gpu or none); none when the model has no tower
+            "STRATA_VISION": "cpu" if m.get("vision") else "none",
+            "ORCA_MMPROJ_FILE": o.get("vision_file", "") if m.get("vision") else "",
+        })
+        d = (o.get("dflash2") or {})
+        if o.get("drafter", "dflash2") == "dflash2":
+            env.update({"ORCA_DF2_REPO": d["repo"], "ORCA_DF2_REVISION": d["revision"],
+                        "ORCA_DF2_SIZE": d["size"], "ORCA_DF2_SHA256": d["sha256"]})
+    elif m.get("engine") == "strata":
         s = m["strata"]
         env.update({"STRATA_REPO": s["repo"], "STRATA_COMMIT": s["commit"],
                     "STRATA_PREBUILT_URL": s.get("release", ""), "STRATA_SHA256": s.get("sha256", ""),
@@ -240,7 +325,7 @@ def flat(reg: dict) -> list:
             "vram_gb": g["vram_gb"], "ram_gb": g.get("ram_gb"),
             "model_id": m["id"], "model": m["name"], "params": m.get("params"),
             "quant": m.get("quant"), "short": m.get("short") or (m.get("quant") or "").split(",")[0],
-            "served_id": m["served_id"],
+            "served_id": m["served_id"], "gate": m.get("gate", "none"),
             "eta_min": r.get("eta_min"), "env": launch_env(reg, r["id"]),
             "facts": facts(reg, r["id"]), "why": r.get("why") or {},
         })

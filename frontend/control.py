@@ -289,6 +289,20 @@ def _http_json(url: str, key: str | None = None, timeout: float = 10.0):
         return 0, None, None
 
 
+def hf_token_present() -> bool:
+    """Does this machine hold a Hugging Face login for gated repos? The same rule
+    scripts/provision.py uses to hand the token to the box: the environment first,
+    then the `hf` CLI's token file. Checked for its answer only -- the token's
+    value never crosses into this process's state, a log, or the page."""
+    try:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "scripts"))
+        import provision as prov
+        tok, _where = prov.hf_token()
+        return bool(tok)
+    except Exception:                                   # noqa: BLE001 - a missing reader is a missing login
+        return False
+
+
 def _needs_sign_in(out: str) -> bool:
     """The Colab CLI stopped to ask for a sign-in (no token, or a dead one): with no
     terminal to answer it, the command failed -- and the Colab guide should know."""
@@ -647,6 +661,9 @@ class Control:
         st["tunnel"] = _tunnel_view(st)
         st["log_tail"] = list(self.log)[-12:]
         st["colab"] = self.colab.snapshot()
+        # a bool, never the token: the gated recipes' Start asks for a Hugging Face
+        # login and the card marks the recipes that need one
+        st["hf"] = hf_token_present()
         return st
 
     def select(self, recipe_id: str, confirm: bool = False) -> dict:
@@ -674,6 +691,10 @@ class Control:
                 return {"ok": False, "code": "stale_ledger"}
             if not recipe["runnable"]:
                 return {"ok": False, "code": "placeholder", "recipe": recipe["id"]}
+            if recipe.get("gate") == "hf" and not hf_token_present():
+                # a gated repo (orcarouter's GGUFs): up would refuse at the download;
+                # say it before the confirmation, not after the warning
+                return {"ok": False, "code": "hf_token", "recipe": recipe["id"]}
             if colab["stage"] != "connected":
                 # no CLI, or no sign-in: `up` would fail at its first Colab call
                 return {"ok": False, "code": "colab_setup", "stage": colab["stage"]}
@@ -686,6 +707,7 @@ class Control:
             warn = {"recipe": recipe["id"], "card": recipe["card"], "model": recipe["model"],
                     "status": recipe["status"],
                     "chat_only": (recipe["facts"].get("responses_api") or {}).get("v") is False,
+                    "gated": recipe.get("gate") == "hf",
                     "rate_measured": bool((recipe["facts"].get("cu_per_hour") or {}).get("measured")),
                     "cu_per_hour": recipe["cu_per_hour"],
                     "usd_per_hour": round(recipe["cu_per_hour"] * 0.0999, 2),
