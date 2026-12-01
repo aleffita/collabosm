@@ -211,7 +211,7 @@
     "min_vram_gib": 70,
     "gpu": 0,
     "vision": false,
-    "context": 131072,
+    "context": 614224,
     "reserve_mb": 2048
    }
   },
@@ -260,15 +260,15 @@
    "status": "unmeasured",
    "eta_min": 6,
    "env": {
-    "CACHE_SIZE": 819200,
+    "CACHE_SIZE": 614224,
     "CACHE_QUANT": 4,
     "CPU_CACHE_GB": 16,
     "RECURRENT_CACHE_GB": 16,
     "NDT": 4,
     "GCS": 8192,
     "VISION": 1,
-    "YARN_FACTOR": 1.5625,
-    "CONCURRENCY": 2
+    "YARN_FACTOR": 2.34375,
+    "CONCURRENCY": 1
    },
    "facts": {
     "weights": {
@@ -298,9 +298,9 @@
      "src": "billing to READY in 5 min 51 s on 2026-09-27, 43.6 s of it a warm-up since cut to ~8K tokens"
     },
     "context": {
-     "v": 409600,
+     "v": 614224,
      "measured": false,
-     "src": "per conversation: YaRN 1.5625 over the native 262,144 (the model card documents YaRN up to 1M); the 819,200-token cache holds two such conversations, decoding together; quality past 262K not measured"
+     "src": "614K floor (selectable up to 1M via Launch Studio): YaRN x2.34375 over native 262,144 with Q4 KV cache."
     },
     "vision": {
      "v": true,
@@ -326,7 +326,7 @@
    "status": "verified",
    "eta_min": 11,
    "env": {
-    "CACHE_SIZE": 500224,
+    "CACHE_SIZE": 614224,
     "CACHE_QUANT": 4,
     "CPU_CACHE_GB": 32,
     "RECURRENT_CACHE_GB": 24,
@@ -334,7 +334,7 @@
     "GCS": 8192,
     "VISION": 1,
     "EXL3_VISION_PINNED": 1,
-    "YARN_FACTOR": 2,
+    "YARN_FACTOR": 2.34375,
     "CONCURRENCY": 1
    },
    "facts": {
@@ -398,8 +398,9 @@
    "status": "verified",
    "eta_min": 40,
    "env": {
-    "STRATA_CONTEXT": 262144,
-    "STRATA_KV": "int8"
+    "STRATA_CONTEXT": 614224,
+    "STRATA_KV": "k8v4",
+    "STRATA_ENGINE_ARGS": "--kv-resident 20480 --rope-scaling yarn --rope-scale 2.34375 --yarn-orig-ctx 262144"
    },
    "facts": {
     "weights": {
@@ -437,9 +438,9 @@
      "src": "2026-10-09 trial (docs/MEASURED.md): nvidia-smi reported NVIDIA A100-SXM4-40GB, 40,163 MiB in use, 40,960 MiB total; point-in-time reading during the v0.1.41 run."
     },
     "context": {
-     "v": 262144,
-     "measured": true,
-     "src": "v0.1.41 runtime config sets --max-context 262144; benchmark prompts reached 110,921 actual input tokens, so the full configured window was not stress-tested."
+     "v": 614224,
+     "measured": false,
+     "src": "614K floor (selectable up to 1M) with YaRN x2.34375, k8v4 KV and --kv-resident 20480."
     },
     "vision": {
      "v": true,
@@ -515,9 +516,9 @@
      "src": "Conservative UI estimate for first setup through first model load. Trial took 76.8 min for setup/download/build plus about 8 min for initial load (~85 min total); Colab scheduling and transfer/build vary."
     },
     "context": {
-     "v": 131072,
+     "v": 614224,
      "measured": false,
-     "src": "Requested recipe context; Maya-L model native cap is 1,048,576 tokens. The 128K configuration has not been run or quality-tested."
+     "src": "614K floor (native cap 1,048,576; selectable up to 1M in Launch Studio). Historical speed measurements were at 32K."
     },
     "benchmark_context": {
      "v": 32768,
@@ -560,10 +561,16 @@
    "eta_min": 28,
    "env": {
     "STRATA_CONTEXT": 614224,
-    "STRATA_KV": "int8",
+    "STRATA_KV": "k8v4",
     "STRATA_PLE_IO": "mmap",
     "STRATA_RESIDENT_BUDGET_GIB": 36,
-    "STRATA_DRAFTING": "dflash2"
+    "STRATA_DRAFTING": "dflash2",
+    "STRATA_KV_RESIDENT": 20480,
+    "STRATA_ROPE_SCALING": "yarn",
+    "STRATA_ROPE_SCALE": 2.34375,
+    "STRATA_YARN_ORIG_CTX": 262144,
+    "STRATA_KV_PREFETCH": 1,
+    "STRATA_QSA_ROWS": 1
    },
    "why": {
     "en": "The uncensored Flash-Next on the cheaper A100-40G. The 40G card's 83 GiB RAM cannot hold the full 49.8 GiB expert arena beside the PLE table, so the RAM copy of the GPU-uncached experts is capped at 36 GiB (the hottest, by Strata's expert profile) and the rest read through the OS file cache. 131K context (the engine's IQ3 cap below 90 GiB RAM); 262K is a documented risk on this box. Never run on a Colab card: the launch path is built, the numbers are not measured.",
@@ -622,9 +629,9 @@
      "src": "the expert cache sizes itself to the free VRAM (--expert-cache auto); the GSQ IQ3_S recipe fills the card (40,163 MiB in use) at 262K, and this pack's KV at 131K int8 is smaller."
     },
     "context": {
-     "v": 131072,
+     "v": 614224,
      "measured": false,
-     "src": "Strata's IQ3 context rule: 128K below 90 GiB of RAM (upstream setup cuts IQ3_XXS/IQ3_S to 128K there); the 262K native window needs the RAM the 83 GiB box cannot give beside the arena."
+     "src": "614K floor (selectable up to 1M): YaRN x2.34375 + k8v4 KV streamed from pinned RAM (--kv-resident 20480 = ~191 MiB VRAM)."
     },
     "host_ram": {
      "v": "36 GiB expert budget + PLE page cache + ~10 GiB engine",
@@ -645,10 +652,16 @@
    "status": "unmeasured",
    "eta_min": 25,
    "env": {
-    "STRATA_CONTEXT": 614224,
-    "STRATA_KV": "int8",
+    "STRATA_CONTEXT": 1048576,
+    "STRATA_KV": "k8v4",
     "STRATA_PLE_IO": "mmap",
-    "STRATA_DRAFTING": "dflash2"
+    "STRATA_DRAFTING": "dflash2",
+    "STRATA_KV_RESIDENT": 32768,
+    "STRATA_ROPE_SCALING": "yarn",
+    "STRATA_ROPE_SCALE": 4,
+    "STRATA_YARN_ORIG_CTX": 262144,
+    "STRATA_KV_PREFETCH": 1,
+    "STRATA_QSA_ROWS": 1
    },
    "why": {
     "en": "The full documented Orca configuration: every expert resident in the 167 GiB RAM (the 49.8 GiB arena fits with room), the PLE table warm in the page cache, the native 262K window, exact routing pinned. The closest this project can get to OrcaRouter's own runbook.",
@@ -707,9 +720,9 @@
      "src": "expert cache auto-sized to the free VRAM after the KV and drafter; the GSQ IQ3_S recipe used 76,437 MiB of the card at a larger context. Estimate only."
     },
     "context": {
-     "v": 262144,
+     "v": 1048576,
      "measured": false,
-     "src": "the model's native window; Strata's 90 GiB-RAM rule for IQ3 is satisfied here. The GSQ recipe reached 110K actual prompt tokens on a 40G card; 262K is not stress-tested on this one."
+     "src": "Full 1M context (1,048,576 tokens): YaRN x4 + k8v4 KV streamed from 167 GiB RAM (--kv-resident 32768 = ~306 MiB VRAM)."
     },
     "host_ram": {
      "v": "49.8 GiB arena + ~30 GiB PLE page cache + ~10 GiB engine",
@@ -731,10 +744,16 @@
    "eta_min": 34,
    "env": {
     "STRATA_CONTEXT": 614224,
-    "STRATA_KV": "int8",
+    "STRATA_KV": "k8v4",
     "STRATA_PLE_IO": "mmap",
-    "STRATA_RESIDENT_BUDGET_GIB": 20,
-    "STRATA_DRAFTING": "dflash2"
+    "STRATA_RESIDENT_BUDGET_GIB": 22,
+    "STRATA_DRAFTING": "dflash2",
+    "STRATA_KV_RESIDENT": 8192,
+    "STRATA_ROPE_SCALING": "yarn",
+    "STRATA_ROPE_SCALE": 2.34375,
+    "STRATA_YARN_ORIG_CTX": 262144,
+    "STRATA_KV_PREFETCH": 1,
+    "STRATA_QSA_ROWS": 1
    },
    "why": {
     "en": "EXPERIMENT, cheap card. Strata's Turing/Ada kernels run on the L4, but its 53 GiB RAM holds only a 20 GiB slice of the expert arena (the rest reads from disk), and Colab's overlay disk is slow at the random reads an expert miss makes. Expect single-digit decode on cold prompts; the 32K context and the drafter off keep the RAM honest. No measurement on any Colab L4 exists: treat the first run as a test, not a shift.",
@@ -793,9 +812,9 @@
      "src": "22.5 GiB total; the expert cache takes what the KV and dense weights leave. Community 12 GB-card numbers are the nearest reference."
     },
     "context": {
-     "v": 32768,
+     "v": 614224,
      "measured": false,
-     "src": "a conservative window for 53 GiB of RAM; int8 KV at 32K is small, the experts' file reads dominate."
+     "src": "614K floor (selectable up to 1M): YaRN x2.34375 + k8v4 KV streamed (--kv-resident 8192 = ~77 MiB VRAM), freeing L4 VRAM for experts + DFlash2."
     },
     "host_ram": {
      "v": "20 GiB expert budget + PLE page cache + engine",
@@ -817,10 +836,17 @@
    "eta_min": 42,
    "env": {
     "STRATA_CONTEXT": 614224,
-    "STRATA_KV": "int8",
+    "STRATA_KV": "k8v4",
     "STRATA_PLE_IO": "mmap",
     "STRATA_RESIDENT_BUDGET_GIB": 24,
-    "STRATA_DRAFTING": "dflash2"
+    "STRATA_DRAFTING": "dflash2",
+    "STRATA_KV_RESIDENT": 4096,
+    "STRATA_ROPE_SCALING": "yarn",
+    "STRATA_ROPE_SCALE": 2.34375,
+    "STRATA_YARN_ORIG_CTX": 262144,
+    "STRATA_KV_PREFETCH": 1,
+    "STRATA_QSA_ROWS": 1,
+    "STRATA_BF16_TC": 1
    },
    "why": {
     "en": "EXPERIMENT, cheapest GPU. Strata's sm_75 kernels are default-on since 0.2.23 and community T4 boxes ran Flash-Next at 83+ GiB of RAM; the Colab T4 High-RAM has 51 GiB, so a 24 GiB expert slice plus disk reads is the honest mode, and the standard 12.7 GiB T4 is refused by design. A 2026 report had a T4 stall on 0.1.40 (resolved on newer engines); this recipe pins 0.2.23 and nothing here was re-tested on a Colab T4. Expect the slowest of the four; start it only to measure.",
@@ -879,9 +905,9 @@
      "src": "15 GiB total; the expert cache is a thin slice. The RTX 2080 Ti (same sm_75) is the nearest reference, at 11 GiB."
     },
     "context": {
-     "v": 32768,
+     "v": 614224,
      "measured": false,
-     "src": "conservative: 51 GiB of RAM beside the 24 GiB budget leaves little for the table and the engine."
+     "src": "614K floor (selectable up to 1M): YaRN x2.34375 + k8v4 KV streamed (--kv-resident 4096 = ~38 MiB VRAM) + Turing FP16 TC (STRATA_BF16_TC=1)."
     },
     "host_ram": {
      "v": "24 GiB expert budget + PLE page cache + engine",

@@ -234,16 +234,34 @@ strata_orca_write_config() {
   [ "$vision" = "none" ] || [ -z "${ORCA_MMPROJ_FILE:-}" ] || mmproj="$ORCA_DIR/models/$ORCA_MMPROJ_FILE"
   ORCA_CONFIG="$ORCA_DIR/strata-orca.json"
   # the engine flag names are the engine's own vocabulary (generate.cpp reads
-  # --max-context, --mmap-experts, --resident-budget-gib); setup's CLI spells the
-  # context --context, the config is the engine's
-  "$py" - "$STRATA_DIR" "$ORCA_CONFIG" "$ORCA_DIR/pack" "$first" "${STRATA_CONTEXT:?}" "${STRATA_KV:-int8}" \
+  # --max-context, --mmap-experts, --resident-budget-gib, --kv-resident, --rope-scaling);
+  # setup's CLI spells the context --context, the config is the engine's
+  "$py" - "$STRATA_DIR" "$ORCA_CONFIG" "$ORCA_DIR/pack" "$first" "${STRATA_CONTEXT:?}" "${STRATA_KV:-k8v4}" \
       "$STRATA_DRAFTING" "$ORCA_DIR/dflash2" "$mmproj" "$PORT" "$MODEL_ID" \
-      "${STRATA_RESIDENT_BUDGET_GIB:-}" "$STRATA_PLE_IO" <<'PY' || { say "!! could not write the run config"; return 1; }
+      "${STRATA_RESIDENT_BUDGET_GIB:-}" "$STRATA_PLE_IO" \
+      "${STRATA_KV_RESIDENT:-}" "${STRATA_ROPE_SCALING:-}" "${STRATA_ROPE_SCALE:-}" \
+      "${STRATA_YARN_ORIG_CTX:-262144}" "${STRATA_KV_PREFETCH:-1}" \
+      "${STRATA_QSA_ROWS:-1}" "${STRATA_BF16_TC:-}" "${STRATA_VISION:-cpu}" <<'PY' || { say "!! could not write the run config"; return 1; }
 import json, pathlib, sys
-root, cfg_path, pack, first, ctx, kv, drafting, df2dir, mmproj, port, model, budget, ple_io = sys.argv[1:]
+(root, cfg_path, pack, first, ctx, kv, drafting, df2dir, mmproj, port, model,
+ budget, ple_io, kv_res, rope_scaling, rope_scale, yarn_orig,
+ kv_prefetch, qsa_rows, bf16_tc, vision_mode) = sys.argv[1:]
+ctx_int = int(ctx)
+orig_int = int(yarn_orig or 262144)
 args = ["--pack", pack, "--native", first, "--ple-gguf", first,
         "--expert-profile", "terminal/data/expert-profile.bin", "--expert-cache", "auto",
-        "--ple-io", ple_io, "--prefill", "512", "--kv", kv, "--max-context", ctx]
+        "--ple-io", ple_io, "--prefill", "512", "--kv", kv, "--max-context", str(ctx_int)]
+if kv_res and int(kv_res) > 0:
+    args += ["--kv-resident", str(int(kv_res))]
+# Automatic YaRN whenever context exceeds the model's native 262,144 window
+if rope_scaling in ("yarn", "linear"):
+    scale = rope_scale or ("%.6g" % max(1.0, ctx_int / float(orig_int)))
+    args += ["--rope-scaling", rope_scaling, "--rope-scale", str(scale)]
+    if rope_scaling == "yarn":
+        args += ["--yarn-orig-ctx", str(orig_int)]
+elif not rope_scaling and ctx_int > orig_int:
+    scale = rope_scale or ("%.6g" % (ctx_int / float(orig_int)))
+    args += ["--rope-scaling", "yarn", "--rope-scale", str(scale), "--yarn-orig-ctx", str(orig_int)]
 if budget:
     args += ["--mmap-experts", "--resident-budget-gib", budget]
 if drafting == "dflash2":
@@ -273,6 +291,13 @@ try:
 except (OSError, ValueError):
     use_component = False
 exe = "component:strata-engine" if use_component else str(pathlib.Path(root) / "engine" / "strata")
+env_cfg = {"STRATA_ROUTE_TAIL_SKIP": "0", "STRATA_PREFILL_CPU_SHARE": "0"}
+if kv_prefetch == "1" and kv_res and int(kv_res) > 0:
+    env_cfg["STRATA_KV_PREFETCH"] = "1"
+if qsa_rows == "1":
+    env_cfg["STRATA_QSA_ROWS"] = "1"
+if bf16_tc in ("0", "1"):
+    env_cfg["STRATA_BF16_TC"] = bf16_tc
 cfg = {
     "exe": exe,
     "args": args,
@@ -282,19 +307,9 @@ cfg = {
     "log": str(pathlib.Path(cfg_path).with_suffix(".log")),
     "host": "127.0.0.1",
     "port": int(port),
-    "env": {"STRATA_ROUTE_TAIL_SKIP": "0", "STRATA_PREFILL_CPU_SHARE": "0"},
+    "env": env_cfg,
 }
 if drafting == "dflash2":
-    # the server's drafting step (strata_control/drafting.apply) runs at every start and
-    # owns the drafter's flags. Its file-fit path recognises the ORCA GGUF by itself
-    # (qwen4exp, the pack's hidden and vocabulary, more layers than the last tap) and
-    # rewrites the internal name to FILE_FITS_AS -- but FILE_FITS_AS strips to the empty
-    # set, so the SET_DEFAULTS table is never reached and the tuned selq4 pack (where =
-    # "resident") is not picked. Naming the MEASURED set "…-iq3_s" is the one way to that
-    # table: pack_path then chooses tuned > converted > stock, --mtp-draft-vocab follows
-    # (the engine refuses DFlash2 without its draft vocabulary), and the file still decides
-    # everything real. The advertised id is untouched: cfg["model_name"] is only the
-    # drafting table's key here; the served name travels as an alias (below).
     cfg["drafting"] = "dflash2"
     cfg["model_name"] = "qwen3.8-flash-next-iq3_s"
     if model and model != cfg["model_name"]:
@@ -303,7 +318,10 @@ if mmproj and pathlib.Path(mmproj).is_file():
     vision_exe = str(pathlib.Path(root) / "engine" / "strata-vision")
     if use_component and any((p / "strata-vision").is_file() for p in components.glob("engine/*")):
         vision_exe = "component:strata-vision"          # the reader of the package in use
-    cfg["vision"] = {"gpu": False, "mmproj": mmproj, "exe": vision_exe}
+    use_gpu_vision = (vision_mode == "gpu")
+    cfg["vision"] = {"gpu": use_gpu_vision, "mmproj": mmproj, "exe": vision_exe}
+    if use_gpu_vision:
+        cfg["vision"]["elastic"] = True
 pathlib.Path(cfg_path).write_text(json.dumps(cfg, indent=1))
 print("config args:", " ".join(args))
 PY
@@ -404,14 +422,14 @@ strata_orca_start() {
 
 STRATA_ORCA_PROC='serve/server.py --engine strata'
 
-# The PLE table (the second shard's 28.8 GB, read as a few rows per token) lives on Colab's
+# The PLE table (in shard 1 of the Orca GGUF, read as a few rows per token) lives on Colab's
 # overlay-backed disk: keep it in the page cache after every engine start, the loop strata.sh
 # runs for the GSQ recipe. With --ple-io mmap the table is mapped, so a buffered pass warms it;
 # the loop fires once a new engine has logged "session is up" (experts read, GPU cache filled).
 strata_orca_warm() {
   local table log cfg
-  table=$(ls "$ORCA_DIR"/models/*-"$ORCA_QUANT"-00002-of-*.gguf 2>/dev/null | head -1)
-  [ -n "$table" ] || { say "no second shard to warm under $ORCA_DIR/models"; return 0; }
+  table=$(ls "$ORCA_DIR"/models/*-"$ORCA_QUANT"-00001-of-*.gguf 2>/dev/null | head -1)
+  [ -n "$table" ] || { say "no PLE shard 1 to warm under $ORCA_DIR/models"; return 0; }
   cfg="${ORCA_CONFIG:-$ORCA_DIR/strata-orca.json}"
   log=$("$STRATA_DIR/terminal/.venv/bin/python" -c "import json,sys; print(json.load(open(sys.argv[1]))['log'])" "$cfg" 2>/dev/null)
   [ -n "$log" ] || { say "no engine log in $cfg: the PLE table stays on disk"; return 0; }

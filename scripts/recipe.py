@@ -55,9 +55,99 @@ ORCA_DRAFTINGS = ("dflash2", "off")            # what the Orca path serves: no d
 VM_EXTRA = ("RUNTIME", "PORT", "TUNNEL_TOKEN", "PUBLIC_URL", "THINKING_DEFAULT",
             "MAX_NEW_TOKENS", "IMAGE_URLS", "MAX_IMAGE_BYTES", "MAX_IMAGES",
             "HF_HUB_DISABLE_XET", "HF_ENDPOINT",
-            "STRATA_CONTEXT", "STRATA_KV", "STRATA_PLE_IO", "STRATA_RESIDENT_BUDGET_GIB",
-            "STRATA_DRAFTING", "STRATA_ENGINE_ARGS", "STRATA_VISION",
-            "STRATA_ENGINE_SOURCE", "STRATA_ENGINE_VARIANT")
+            "STRATA_CONTEXT", "STRATA_KV", "STRATA_KV_RESIDENT", "STRATA_PLE_IO",
+            "STRATA_RESIDENT_BUDGET_GIB", "STRATA_DRAFTING", "STRATA_ENGINE_ARGS",
+            "STRATA_VISION", "STRATA_ENGINE_SOURCE", "STRATA_ENGINE_VARIANT",
+            "STRATA_ROPE_SCALING", "STRATA_ROPE_SCALE", "STRATA_YARN_ORIG_CTX",
+            "STRATA_KV_PREFETCH", "STRATA_QSA_ROWS", "STRATA_BF16_TC",
+            "CACHE_SIZE", "CACHE_QUANT", "YARN_FACTOR", "VISION", "CONCURRENCY",
+            "MAYA_CONTEXT", "MAYA_RESERVE_MB")
+
+MIN_CONTEXT_FLOOR = 614224
+MAX_CONTEXT_CEIL = 1048576
+
+
+def normalize_overrides(recipe_row: dict, overrides: dict | None) -> dict:
+    """Turn high-level composable runtime knobs from the Control Plane UI into validated
+    VM environment variables for this recipe's engine."""
+    if not overrides or not isinstance(overrides, dict):
+        return {}
+    env = recipe_row.get("env") or {}
+    engine = env.get("ENGINE", "exl3")
+    native_ctx = int(recipe_row.get("native_ctx") or 262144)
+    out = {}
+
+    if overrides.get("context") is not None:
+        ctx = int(overrides["context"])
+        ctx = max(MIN_CONTEXT_FLOOR, min(MAX_CONTEXT_CEIL, ctx))
+        if engine in ("strata", "strata-orca"):
+            out["STRATA_CONTEXT"] = str(ctx)
+            if ctx > native_ctx:
+                scale = round(ctx / float(native_ctx), 6)
+                scale_s = ("%g" % scale)
+                out["STRATA_ROPE_SCALING"] = "yarn"
+                out["STRATA_ROPE_SCALE"] = scale_s
+                out["STRATA_YARN_ORIG_CTX"] = str(native_ctx)
+                if engine == "strata":
+                    extra = ["--rope-scaling", "yarn", "--rope-scale", scale_s,
+                             "--yarn-orig-ctx", str(native_ctx)]
+                    kv_r = overrides.get("kv_resident")
+                    if kv_r is not None and int(kv_r) > 0:
+                        extra += ["--kv-resident", str(int(kv_r))]
+                    out["STRATA_ENGINE_ARGS"] = " ".join(extra)
+        elif engine == "maya":
+            out["MAYA_CONTEXT"] = str(min(ctx, native_ctx))
+        else:  # exl3
+            out["CACHE_SIZE"] = str(ctx)
+            if ctx > native_ctx:
+                out["YARN_FACTOR"] = ("%g" % round(ctx / float(native_ctx), 5))
+
+    if overrides.get("kv") is not None:
+        kv = str(overrides["kv"]).strip().lower()
+        if engine in ("strata", "strata-orca") and kv in ("k8v4", "int8", "q4_0", "fp16"):
+            out["STRATA_KV"] = kv
+        elif engine == "exl3" and kv in ("4", "6", "8"):
+            out["CACHE_QUANT"] = kv
+
+    if overrides.get("kv_resident") is not None and engine in ("strata", "strata-orca"):
+        kvr = max(0, int(overrides["kv_resident"]))
+        out["STRATA_KV_RESIDENT"] = str(kvr) if kvr > 0 else ""
+
+    if overrides.get("drafting") is not None:
+        dr = str(overrides["drafting"]).strip().lower()
+        if engine == "strata-orca" and dr in ("dflash2", "off"):
+            out["STRATA_DRAFTING"] = dr
+        elif engine == "exl3" and dr in ("mtp", "off"):
+            out["NDT"] = "4" if dr == "mtp" else "0"
+
+    if overrides.get("vision") is not None:
+        vis = str(overrides["vision"]).strip().lower()
+        if engine in ("strata", "strata-orca") and vis in ("cpu", "gpu", "none"):
+            out["STRATA_VISION"] = vis
+        elif engine == "exl3" and vis in ("on", "off", "1", "0"):
+            out["VISION"] = "1" if vis in ("on", "1") else "0"
+
+    if overrides.get("ple_io") is not None and engine == "strata-orca":
+        pio = str(overrides["ple_io"]).strip().lower()
+        if pio in ("mmap", "direct", "ram"):
+            out["STRATA_PLE_IO"] = pio
+
+    if "resident_budget_gib" in overrides and engine == "strata-orca":
+        raw_b = overrides.get("resident_budget_gib")
+        if raw_b in ("", None, 0, "0"):
+            out["STRATA_RESIDENT_BUDGET_GIB"] = ""
+        else:
+            out["STRATA_RESIDENT_BUDGET_GIB"] = str(max(8, int(raw_b)))
+
+    if overrides.get("engine_source") is not None and engine == "strata-orca":
+        src = str(overrides["engine_source"]).strip().lower()
+        if src in ("feed", "build"):
+            out["STRATA_ENGINE_SOURCE"] = src
+
+    if overrides.get("bf16_tc") is not None and engine == "strata-orca":
+        out["STRATA_BF16_TC"] = "1" if str(overrides["bf16_tc"]) in ("1", "true", "True") else "0"
+
+    return out
 
 
 def load(path: str = REGISTRY) -> dict:
@@ -324,6 +414,9 @@ def flat(reg: dict) -> list:
             "shape": g["shape"], "cu_per_hour": g["cu_per_hour"],
             "vram_gb": g["vram_gb"], "ram_gb": g.get("ram_gb"),
             "model_id": m["id"], "model": m["name"], "params": m.get("params"),
+            "engine": m.get("engine", "exl3"), "native_ctx": m.get("native_ctx"),
+            "vision": bool(m.get("vision")), "bytes": m.get("bytes"),
+            "arena_gib": (m.get("orca") or {}).get("arena_gib"),
             "quant": m.get("quant"), "short": m.get("short") or (m.get("quant") or "").split(",")[0],
             "served_id": m["served_id"], "gate": m.get("gate", "none"),
             "eta_min": r.get("eta_min"), "env": launch_env(reg, r["id"]),

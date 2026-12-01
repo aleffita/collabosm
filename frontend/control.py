@@ -121,8 +121,9 @@ REGISTRY = registry.load()
 RECIPES = registry.flat(REGISTRY)
 GPUS = [{k: g.get(k) for k in ("id", "card", "accelerator", "shape", "vram_gb", "ram_gb",
                                "cu_per_hour", "facts")} for g in REGISTRY["gpus"]]
-MODELS = [{k: m.get(k) for k in ("id", "name", "params", "quant", "native_ctx", "vision",
-                                 "bytes")} for m in REGISTRY["models"]]
+MODELS = [{k: m.get(k) for k in ("id", "name", "short", "params", "quant", "engine", "gate",
+                                 "served_id", "native_ctx", "vision", "bytes", "mtp", "ngram")}
+          for m in REGISTRY["models"]]
 
 # --------------------------------------------------------------------------- #
 # the provisioning stages, and how the rail should pace them                   #
@@ -659,17 +660,25 @@ class Control:
         st["endpoint"]["key"] = bool(st["endpoint"].get("key"))
         st["local_key"] = self.local_key         # not the VM's: see _local_key
         st["tunnel"] = _tunnel_view(st)
-        st["log_tail"] = list(self.log)[-12:]
+        st["log_tail"] = list(self.log)[-200:]
         st["colab"] = self.colab.snapshot()
         # a bool, never the token: the gated recipes' Start asks for a Hugging Face
         # login and the card marks the recipes that need one
         st["hf"] = hf_token_present()
+        st["ledger"] = list(self.ledger.get("entries") or [])[-12:]
         return st
 
-    def select(self, recipe_id: str, confirm: bool = False) -> dict:
-        recipe = next((r for r in RECIPES if r["id"] == recipe_id), None)
-        if recipe is None:
+    def select(self, recipe_id: str, confirm: bool = False, overrides: dict | None = None) -> dict:
+        base_recipe = next((r for r in RECIPES if r["id"] == recipe_id), None)
+        if base_recipe is None:
             return {"ok": False, "code": "unknown_recipe"}
+        try:
+            env_overrides = registry.normalize_overrides(base_recipe, overrides)
+        except (TypeError, ValueError) as exc:
+            return {"ok": False, "code": "error", "err": "invalid runtime overrides: %s" % exc}
+        recipe = dict(base_recipe)
+        recipe["env"] = dict(base_recipe.get("env") or {}, **env_overrides)
+        recipe["overrides"] = env_overrides
         # judged on an answer: a Start pressed while the first look is still out waits
         colab = self.colab.settled(15)
         with self.lock:
@@ -704,8 +713,13 @@ class Control:
             if left < max(3.0, need):
                 return {"ok": False, "code": "budget", "cu_left": round(left, 1),
                         "cu_need": round(need, 1)}
+            eff_ctx = (recipe["env"].get("STRATA_CONTEXT") or recipe["env"].get("CACHE_SIZE")
+                       or recipe["env"].get("MAYA_CONTEXT"))
             warn = {"recipe": recipe["id"], "card": recipe["card"], "model": recipe["model"],
                     "status": recipe["status"],
+                    "overrides": overrides or {},
+                    "env_overrides": env_overrides,
+                    "context": int(eff_ctx) if eff_ctx and str(eff_ctx).isdigit() else None,
                     "chat_only": (recipe["facts"].get("responses_api") or {}).get("v") is False,
                     "gated": recipe.get("gate") == "hf",
                     "rate_measured": bool((recipe["facts"].get("cu_per_hour") or {}).get("measured")),
@@ -906,19 +920,28 @@ class Control:
         threading.Thread(target=self._run, args=(recipe,), daemon=True).start()
 
     def _up_argv(self, recipe: dict) -> list:
-        # only the id: provision.py resolves the card, the model and every flag from
-        # the same recipes.json, so the rail and a hand-run `up` cannot disagree. It
-        # runs with the Colab CLI's interpreter, wherever the guide found it (natively,
-        # or inside WSL): arguments, not environment, because nothing crosses into WSL
-        return self.colab.script_argv("provision.py", ["up", "--session", self.session,
-                                                       "--recipe", recipe["id"]])
+        # provision.py resolves the card, model and defaults from recipes.json;
+        # composable runtime overrides travel explicitly as --override KEY=VALUE so
+        # they cross cleanly into WSL too.
+        args = ["up", "--session", self.session, "--recipe", recipe["id"]]
+        for k, v in (recipe.get("overrides") or {}).items():
+            args += ["--override", "%s=%s" % (k, v)]
+        return self.colab.script_argv("provision.py", args)
 
     def _spawn(self, recipe: dict):
         if self.fake:
             argv = [sys.executable, os.path.join(self.root, "frontend", "fake_provision.py")]
+            env = dict(os.environ)
+            env["COLLABOSM_FAKE_RECIPE"] = str(recipe["id"])
+            env["COLLABOSM_FAKE_CARD_NAME"] = str(recipe.get("card") or "GPU")
+            env["COLLABOSM_FAKE_MODEL"] = str(recipe.get("served_id") or recipe.get("model") or "model")
+            eff_ctx = ((recipe.get("env") or {}).get("STRATA_CONTEXT")
+                       or (recipe.get("env") or {}).get("CACHE_SIZE")
+                       or (recipe.get("env") or {}).get("MAYA_CONTEXT") or "614224")
+            env["COLLABOSM_FAKE_CTX"] = str(eff_ctx)
             return subprocess.Popen(argv, cwd=self.root, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                                    errors="replace", bufsize=1)
+                                    errors="replace", bufsize=1, env=env)
         argv = self._up_argv(recipe)
         env = dict(os.environ)
         env["WSL_UTF8"] = "1"        # wsl.exe otherwise prints UTF-16 for its own messages

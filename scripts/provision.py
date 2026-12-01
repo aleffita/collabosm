@@ -212,7 +212,15 @@ def cmd_up(a) -> int:
         say("!! WAIT_MIN / COLLABOSM_POLL_S must be numbers")
         return 2
 
-    # ---- 0. the recipe: whatever the caller did not set comes from recipes.json
+    # ---- 0. explicit CLI overrides (composable runtime knobs from the Control Plane)
+    for item in (getattr(a, "override", None) or []):
+        k, sep, v = str(item).partition("=")
+        if not sep or not registry.ENV_NAME.match(k):
+            say("!! bad --override %r (expected UPPER_KEY=value)" % item)
+            return 2
+        E[k] = v
+
+    # ---- 0a. the recipe: whatever the caller did not set comes from recipes.json
     rc, _ = _recipe("env", rid)
     if rc != 0:
         say("!! recipe %s cannot run (see above; list them with: python scripts/recipe.py list)" % rid)
@@ -428,6 +436,8 @@ def main(argv: list) -> int:
     up = sub.add_parser("up", help="restore or create the box, then bootstrap and serve the recipe")
     up.add_argument("--recipe", help="recipe id (default $RECIPE, else %s)" % registry.DEFAULT)
     up.add_argument("--session", help="local session name (default $SESSION, else collabosm)")
+    up.add_argument("--override", action="append", default=[],
+                    help="runtime env override KEY=VALUE (repeatable; wins over recipes.json)")
     dn = sub.add_parser("down", help="stop the session")
     dn.add_argument("--session", help="default $SESSION, else collabosm")
     dn.add_argument("--endpoint", help="the session's endpoint, to put back a dropped record first")
