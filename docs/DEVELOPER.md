@@ -176,11 +176,47 @@ by bootstrap.sh and serve.sh):
 ### OrcaRouter recipes (the gated uncensored pack)
 
 `engine: strata-orca` is the fourth engine path: `orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF`
-(IQ3_XXS, two shards, 85.2 GB, revision `98eb3357afd966c25cadd082c7f830eafde7aa52`) on a
-source-built Strata at tag `v0.2.23` (commit `3cc9d598dcf98b7e7efd3cc706d818c97fceb292`), through
-Strata's documented OrcaRouter procedure (docs/ORCA.md). `scripts/strata-orca.sh` is the adapter,
-sourced by bootstrap.sh and serve.sh beside strata.sh; it reuses strata.sh's
-`strata_build_preflight` (a driver-compatible nvcc or a closed start, before any download).
+(IQ3_XXS, two shards, 85.2 GB, revision `98eb3357afd966c25cadd082c7f830eafde7aa52`) on Strata at
+tag `v0.2.23` (commit `3cc9d598dcf98b7e7efd3cc706d818c97fceb292`), through Strata's documented
+OrcaRouter procedure (docs/ORCA.md). `scripts/strata-orca.sh` is the adapter, sourced by
+bootstrap.sh and serve.sh beside strata.sh.
+
+**No compile, and no prep artifacts.** The engine is the ready-made package from Strata's signed
+update feed (`scripts/strata-feed-engine.sh`), and the drafter is Strata's own tuned DFlash2 pack,
+also from that feed. Nothing is built on the box and nothing has to be prepared in advance: there
+is no artifact repository, no prep job, and no dataset upload. The pinned source build stays as
+the fallback for a card the feed has no package for, and only that path checks for a toolchain.
+
+- **The feed package.** `strata-feed.json` (Ed25519, the online update feed) lists one engine
+  package per card family. `scripts/strata-feed-engine.sh` reads it with the checkout's own keys,
+  picks by *cubin* coverage of this card (machine code for `sm_XX`, or the same major with a lower
+  minor — CUDA's cubin rule), then version, then the newer-driver build. That is deliberately
+  stricter than `feed.engine_fit_reasons`, which lets the CUDA 13 package pass on an A100 through
+  its `compute_120` PTX entry; that PTX cannot lower to `sm_80`, so an A100 takes the **CUDA 12**
+  package (`sm_60/61/70/75/80/86/89/120`). T4 (`sm_75`) and L4 (`sm_89`) take CUDA 13.
+  It verifies the archive's size and SHA-256 against the signed feed, unpacks with the updater's
+  own `extract`, checks the manifest hash, the package signature and every file's SHA-256, applies
+  `engine_fit_reasons`, runs the binary's `--version`, installs it into `<STRATA_DIR>/components/
+  engine/<package>` (what a run config's `component:strata-engine` resolves against) and mirrors it
+  into `<STRATA_DIR>/engine/` with `"source": "prebuilt"` in `BUILD.json`. `setup.py`'s
+  `pip_cuda_libs` then brings cuBLAS and the CUDA runtime, the same wheels a `--prebuilt` setup
+  installs. `STRATA_ENGINE_VARIANT` pins a variant; `STRATA_ENGINE_SOURCE=build` skips the feed.
+  `scripts/test_feed_pick.py` holds the picker to the feed's real packages (sm_80 → cuda12,
+  sm_86/sm_75 → cuda13).
+- **The run config names the component.** `exe: "component:strata-engine"` and, for images,
+  `"component:strata-vision"`, with `STRATA_COMPONENTS_DIR=<checkout>/components` in the server's
+  environment: `with_component_engine` puts the package's folder first on `LD_LIBRARY_PATH`
+  (`package_lib_dirs`), `with_current_reader` re-points a stale reader path, and server.py resolves
+  a vision `exe` reference through the same store. A source build keeps plain paths.
+- **The drafter, from the feed.** `drafting_fetch.ensure_tuned` fetches
+  `qwen3.8-flash-next-dflash2.strata1.q4_0-selq4.pack` (324 MiB, Q4_0 selector codebooks — the
+  bytes the drafter was measured with) into `<ORCA_DIR>/dflash2/`, which is the `data_dir` the
+  engine's `pack_path` reads off `--pack`. The old route (pinned 1.2 GB safetensors + `dflash2_pack
+  --q4_0` + selector conversion) stays as the fallback. The run config also sets
+  `"drafting": "dflash2"` **and** `model_name: "qwen3.8-flash-next-iq3_s"`: the server's drafting
+  step keys its `SET_DEFAULTS` table on that name, and the tuned pack is only chosen by the entry
+  measured for that set. The advertised id is not lost — it rides as `aliases`, so `/v1/models` and
+  every response still say `qwen3.8-flash-next-uncensored-iq3_xxs`.
 
 - **The gate.** `model.gate: "hf"` marks a gated Hugging Face repository. `provision.py up` reads
   the controller's own login (the `HF_TOKEN` / `HUGGING_FACE_HUB_TOKEN` environment, else the
@@ -190,15 +226,13 @@ sourced by bootstrap.sh and serve.sh beside strata.sh; it reuses strata.sh's
   they finish: it is never in `collabosm.env`, a log, or the rail. `frontend/control.py` checks
   the same login before the confirmation, and the rail marks gated recipes.
 - **The order of work.** gated weights first (a refused download costs seconds), then the
-  checkout, then `tools/iq_pack.py --compat-bf16` (the quantized HC/small-attention/PLE
-  projections expand to BF16; experts and the 28.8 GB PLE table keep their bytes), then the
-  DFlash2 drafter fetched from `incoai/Qwen3.8-Flash-Next-DFlash2` at the pinned revision and
-  packed with Strata's own `dflash2_pack.py` (the public drafter needs no token; the finished
-  pack must be the pinned 522,458,112 bytes), then `setup.sh --build` for the engine, then the
-  hand-written run config -- docs/ORCA.md's shape, `--native`/`--ple-gguf` at shard 1 (Orca's
-  PLE table lives there), `--expert-profile terminal/data/expert-profile.bin --expert-cache
-  auto`, `--ple-io mmap`, and `STRATA_ROUTE_TAIL_SKIP=0` + `STRATA_PREFILL_CPU_SHARE=0` in its
-  env: every routed expert is computed, the answers are the model's exact ones.
+  checkout, then the drafter and `tools/iq_pack.py --compat-bf16` (the quantized
+  HC/small-attention/PLE projections expand to BF16; experts and the 28.8 GB PLE table keep their
+  bytes), then the engine (feed package; compile only as the fallback), then the hand-written run
+  config — docs/ORCA.md's shape, `--native`/`--ple-gguf` at shard 1 (Orca's PLE table lives
+  there), `--expert-profile terminal/data/expert-profile.bin --expert-cache auto`, `--ple-io
+  mmap`, and `STRATA_ROUTE_TAIL_SKIP=0` + `STRATA_PREFILL_CPU_SHARE=0` in its env: every routed
+  expert is computed, the answers are the model's exact ones.
 - **The RAM budget.** the full arena wants ~49.8 GiB of free RAM (Strata's figure). The
   A100-40G standard (83 GiB) gets `--mmap-experts --resident-budget-gib 36`: the hottest 36 GiB
   of GPU-uncached experts (by the shipped profile) in RAM, the rest through the OS file cache.
@@ -209,10 +243,13 @@ sourced by bootstrap.sh and serve.sh beside strata.sh; it reuses strata.sh's
   states and the target model verifies every token, so the abliterated fine-tune answers
   exactly as it would without it; its acceptance on this fine-tune is simply unmeasured.
   `STRATA_DRAFTING=off` drops it (the engine then drafts by text lookup only).
+- **Open items** that touch this path (the `/v1/models` capability row for a harness effort
+  selector, per-key limits) are in [OPEN-ITEMS.md](OPEN-ITEMS.md).
 - **Never run end to end on a Colab card.** The path is built and offline-tested (registry,
-  env surface, config writer, secret flow through a stubbed CLI); every speed, VRAM and RAM
-  fact in the registry is an estimate. A first run is a measurement: `scripts/bench_speed.py`
-  after it reaches Ready.
+  env surface, the feed picker against the live feed's real packages, the config writer's four
+  variants, the secret flow through a stubbed CLI); every speed, VRAM and RAM fact in the registry
+  is an estimate, and the engine download + verify has not run on a Colab card. A first run is a
+  measurement: `scripts/bench_speed.py` after it reaches Ready.
 
 ### Project Maya recipe (experimental)
 `a100-80g-hm/glm53-flash-maya-l` is a separate `engine: maya` path, not an ExLlama pack or the

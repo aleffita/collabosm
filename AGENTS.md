@@ -79,8 +79,9 @@ least `{}`, and must not carry another site's `Origin` header; a command-line cl
   2,048 MiB non-expert reserve, shrinking the automatically sized expert VRAM cache. Neither the
   new 128K setting nor the collabosm launch/tunnel path is GPU-verified; do not reuse the old speed
   measurements as 128K results. The four OrcaRouter recipes (the gated uncensored IQ3_XXS pack on
-  a source-built Strata v0.2.23) have never run on a Colab card: 45 to 75 minute estimates, every
-  speed figure is an estimate, and a first run is a measurement, not a shift.
+  Strata v0.2.23, whose engine is the ready-made signed package and not a compile) have never
+  run on a Colab card: 25 to 42 minute estimates, every speed figure is an estimate, and a
+  first run is a measurement, not a shift.
 - When something goes wrong, `note` and `log_tail` in the status say what.
 
 ## Use the model

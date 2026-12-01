@@ -409,10 +409,10 @@ stand-in, see [docs/DEVELOPER.md](docs/DEVELOPER.md).)
 | A100-80G High-RAM | Qwen3.8-Flash-Next | tested | 6.77 (Colab's own rate) | $0.68 | ~11 min |
 | A100-80G High-RAM | GLM-5.3-Flash Maya-L, text-only | experimental; direct model trial passed, full recipe not yet tested | 6.77 (Colab's own rate) | $0.68 | ~110 min estimate |
 | A100-40G | Qwen3.8-Flash-Next, on Strata v0.1.41 | tested | 5.37 (Colab's figure) | $0.54 | ~40 min estimate |
-| A100-40G | Qwen3.8-Flash-Next Uncensored (gated), on Strata v0.2.23 | new; never run on a Colab card | 5.37 (Colab's figure) | $0.54 | ~50 min estimate |
-| A100-80G High-RAM | Qwen3.8-Flash-Next Uncensored (gated), on Strata v0.2.23 | new; never run on a Colab card | 6.77 (Colab's own rate) | $0.68 | ~45 min estimate |
-| L4 | Qwen3.8-Flash-Next Uncensored (gated), small-card budget | experiment | 1.71 (measured elsewhere) | $0.17 | ~60 min estimate |
-| T4-16GB High-RAM | Qwen3.8-Flash-Next Uncensored (gated), small-card budget | experiment | 1.41 (measured elsewhere) | $0.14 | ~75 min estimate |
+| A100-40G | Qwen3.8-Flash-Next Uncensored (gated), on Strata v0.2.23's ready-made engine | new; never run on a Colab card | 5.37 (Colab's figure) | $0.54 | ~28 min estimate |
+| A100-80G High-RAM | Qwen3.8-Flash-Next Uncensored (gated), on Strata v0.2.23's ready-made engine | new; never run on a Colab card | 6.77 (Colab's own rate) | $0.68 | ~25 min estimate |
+| L4 | Qwen3.8-Flash-Next Uncensored (gated), small-card budget | experiment | 1.71 (measured elsewhere) | $0.17 | ~34 min estimate |
+| T4-16GB High-RAM | Qwen3.8-Flash-Next Uncensored (gated), small-card budget | experiment | 1.41 (measured elsewhere) | $0.14 | ~42 min estimate |
 
 - Compute units are Colab's currency: about $0.10 each when bought pay-as-you-go.
 - Loading counts too: about 1.8 compute units for the tested Qwen 80G recipe, but roughly 12–13

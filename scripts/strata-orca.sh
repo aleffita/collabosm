@@ -316,9 +316,9 @@ strata_orca_install() {
   case "${STRATA_CUDA}" in auto|12|13) ;; *) say "!! STRATA_CUDA must be auto, 12 or 13"; return 1 ;; esac
   case "${STRATA_DRAFTING}" in dflash2|off) ;; *) say "!! STRATA_DRAFTING must be dflash2 or off"; return 1 ;; esac
   case "${STRATA_PLE_IO}" in mmap|direct|ram) ;; *) say "!! STRATA_PLE_IO must be mmap, direct or ram"; return 1 ;; esac
-  [ "${STRATA_BUILD:-1}" = "1" ] || { say "!! the Orca recipe is source-build only"; return 1; }
-  command -v g++ >/dev/null 2>&1 || { say "!! source-build needs g++ already installed (will not apt-install build tools)"; return 1; }
-  strata_build_preflight || return 1          # from strata.sh: a driver-compatible nvcc, or refuse
+  case "${STRATA_BUILD:-1}" in 0|1) ;; *) say "!! STRATA_BUILD must be 0 or 1"; return 1 ;; esac
+  # (the toolchain is checked where a compile happens, step 5: a ready-made engine
+  # needs no g++ and no nvcc, and Colab's image has neither in the boot path)
   mkdir -p "$ORCA_DIR"
 
   # 1. the gated weights, before anything expensive
@@ -373,6 +373,12 @@ strata_orca_install() {
     fi
   fi
   if [ "$engine_ok" != 1 ]; then
+    # the fallback: a compile in this box. It needs a toolchain the image must already
+    # have (Colab ships neither; this is the path for a card the feed has no package for).
+    [ "${STRATA_BUILD:-1}" = "1" ] || {
+      say "!! no ready-made engine for this card and STRATA_BUILD=0: nothing to serve"; return 1; }
+    command -v g++ >/dev/null 2>&1 || { say "!! source-build needs g++ already installed (will not apt-install build tools)"; return 1; }
+    strata_build_preflight || return 1        # from strata.sh: a driver-compatible nvcc, or refuse
     ( cd "$STRATA_DIR" && STRATA_CUDA="${STRATA_CUDA}" bash setup.sh --family qwen \
         --model IQ3_XXS --gguf-dir "$ORCA_DIR/models" "${vision_args[@]}" \
         --context 4096 --gpu 0 --build --yes --no-start ) \

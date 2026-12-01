@@ -1,899 +1,899 @@
 {
-  "schema": 1,
-  "updated": "2026-10-10",
-  "about": "Which GPU runs which model, and how. scripts/recipe.py turns a recipe id into the environment scripts/up.sh launches with; the frontend lists what is here. Every number carries {v, measured, src}: measured means read on that card, anything else is an estimate and says so.",
-  "gpus": [
-    {
-      "id": "a100-40g",
-      "card": "A100-40G",
-      "accelerator": "A100",
-      "shape": "st",
-      "vram_gb": 40,
-      "ram_gb": 83,
-      "min_vram_gib": 36,
-      "cu_per_hour": 5.37,
-      "facts": {
-        "cu_per_hour": {
-          "v": 5.37,
-          "measured": false,
-          "src": "Colab UI figure, never read from ccu-info"
-        },
-        "vram": {
-          "v": 39,
-          "unit": "GiB",
-          "measured": true,
-          "src": "a 40 GB draw probes at ~39 GiB (scripts/restore.py)"
-        },
-        "ram": {
-          "v": 83,
-          "unit": "GiB",
-          "measured": false,
-          "src": "Colab's standard A100 shape; not probed here"
-        }
-      }
+ "schema": 1,
+ "updated": "2026-10-10",
+ "about": "Which GPU runs which model, and how. scripts/recipe.py turns a recipe id into the environment scripts/up.sh launches with; the frontend lists what is here. Every number carries {v, measured, src}: measured means read on that card, anything else is an estimate and says so.",
+ "gpus": [
+  {
+   "id": "a100-40g",
+   "card": "A100-40G",
+   "accelerator": "A100",
+   "shape": "st",
+   "vram_gb": 40,
+   "ram_gb": 83,
+   "min_vram_gib": 36,
+   "cu_per_hour": 5.37,
+   "facts": {
+    "cu_per_hour": {
+     "v": 5.37,
+     "measured": false,
+     "src": "Colab UI figure, never read from ccu-info"
     },
-    {
-      "id": "a100-80g-hm",
-      "card": "A100-80G High-RAM",
-      "accelerator": "A100",
-      "shape": "hm",
-      "vram_gb": 80,
-      "ram_gb": 167,
-      "min_vram_gib": 70,
-      "cu_per_hour": 6.77,
-      "facts": {
-        "cu_per_hour": {
-          "v": 6.77,
-          "measured": true,
-          "src": "Colab /tun/m/ccu-info consumptionRateHourly with this box as the account's only assignment, 2026-10-10"
-        },
-        "vram": {
-          "v": 79.3,
-          "unit": "GiB",
-          "measured": true,
-          "src": "restore.py probe, docs/MEASURED.md"
-        },
-        "ram": {
-          "v": 167.1,
-          "unit": "GiB",
-          "measured": true,
-          "src": "A100-SXM4-80GB High-RAM assignment probe, 2026-10-10"
-        }
-      }
+    "vram": {
+     "v": 39,
+     "unit": "GiB",
+     "measured": true,
+     "src": "a 40 GB draw probes at ~39 GiB (scripts/restore.py)"
     },
-    {
-      "id": "l4",
-      "card": "L4",
-      "accelerator": "L4",
-      "shape": "st",
-      "vram_gb": 24,
-      "ram_gb": 53,
-      "min_vram_gib": 20,
-      "cu_per_hour": 1.71,
-      "facts": {
-        "cu_per_hour": {
-          "v": 1.71,
-          "measured": false,
-          "src": "2026-02 user-measured Colab rate (qiita instance table); the account's own ccu-info figure wins: the app reads it live"
-        },
-        "vram": {
-          "v": 22.5,
-          "unit": "GiB",
-          "measured": false,
-          "src": "multiple 2026 Colab reports (23,034 MiB total)"
-        },
-        "ram": {
-          "v": 53.0,
-          "unit": "GiB",
-          "measured": false,
-          "src": "2026 Colab L4 runtime reports (53.0 GiB, 12 vCPU)"
-        }
-      }
-    },
-    {
-      "id": "t4-hm",
-      "card": "T4-16GB High-RAM",
-      "accelerator": "T4",
-      "shape": "hm",
-      "vram_gb": 16,
-      "ram_gb": 51,
-      "min_vram_gib": 13,
-      "cu_per_hour": 1.41,
-      "facts": {
-        "cu_per_hour": {
-          "v": 1.41,
-          "measured": false,
-          "src": "2026-02 user-measured Colab rate (qiita instance table); the account's own ccu-info figure wins"
-        },
-        "vram": {
-          "v": 15.0,
-          "unit": "GiB",
-          "measured": false,
-          "src": "Colab T4 reports (15,360 MiB)"
-        },
-        "ram": {
-          "v": 51.0,
-          "unit": "GiB",
-          "measured": false,
-          "src": "Colab T4 High-RAM reports (51.0 GiB); the standard T4's 12.7 GiB cannot hold any expert tier"
-        }
-      }
+    "ram": {
+     "v": 83,
+     "unit": "GiB",
+     "measured": false,
+     "src": "Colab's standard A100 shape; not probed here"
     }
-  ],
-  "models": [
-    {
-      "id": "qwen38-fn",
-      "name": "Qwen3.8-Flash-Next",
-      "short": "EXL3 4-bit",
-      "params": "125B-A6B MoE",
-      "quant": "EXL3 4.05 bpw",
-      "repo": "turboderp/Qwen3.8-Flash-Next-exl3",
-      "branch": "4.05bpw_h6_ng6",
-      "revision": "55a732e0c4c3d4614bc42b68493bb930d9b02c0a",
-      "dir": "/content/exl3",
-      "served_id": "qwen3.8-flash-next-exl3",
-      "bytes": 107463600896,
-      "native_ctx": 262144,
-      "vision": true,
-      "mtp": true,
-      "ngram": true,
-      "recurrent": true
+   }
+  },
+  {
+   "id": "a100-80g-hm",
+   "card": "A100-80G High-RAM",
+   "accelerator": "A100",
+   "shape": "hm",
+   "vram_gb": 80,
+   "ram_gb": 167,
+   "min_vram_gib": 70,
+   "cu_per_hour": 6.77,
+   "facts": {
+    "cu_per_hour": {
+     "v": 6.77,
+     "measured": true,
+     "src": "Colab /tun/m/ccu-info consumptionRateHourly with this box as the account's only assignment, 2026-10-10"
     },
-    {
-      "id": "qwen38-27b",
-      "name": "Qwen3.8-27B",
-      "short": "EXL3 4-bit",
-      "params": "27B dense, hybrid DeltaNet",
-      "quant": "EXL3 4.00 bpw, self-calibrated (head 5, vision 6 bits)",
-      "repo": "turboderp/Qwen3.8-27B-exl3",
-      "branch": "SC_4.00bpw_H5_V6",
-      "revision": "516bf129059031c6da9416768ea6b7a1be00a8fc",
-      "dir": "/content/models/qwen38-27b",
-      "served_id": "qwen3.8-27b-exl3",
-      "bytes": 16384243706,
-      "native_ctx": 262144,
-      "vision": true,
-      "mtp": true,
-      "ngram": false,
-      "recurrent": true
+    "vram": {
+     "v": 79.3,
+     "unit": "GiB",
+     "measured": true,
+     "src": "restore.py probe, docs/MEASURED.md"
     },
-    {
-      "id": "qwen38-fn-strata",
-      "name": "Qwen3.8-Flash-Next",
-      "short": "Strata 3.5-bit",
-      "params": "125B-A6B MoE",
-      "quant": "GGUF IQ3_S, 3.50 bpw (ISTA-DASLab GSQ-RCO), on Strata",
-      "engine": "strata",
-      "repo": "ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF",
-      "branch": "main",
-      "revision": "2a55d75962e22f7a4a1d9963ab6eae3678537831",
-      "dir": "/content/strata-data",
-      "served_id": "qwen3.8-flash-next-iq3_s",
-      "bytes": 83600000000,
-      "native_ctx": 262144,
-      "vision": true,
-      "mtp": true,
-      "ngram": true,
-      "recurrent": true,
-      "strata": {
-        "repo": "https://github.com/Niko1221/Strata",
-        "commit": "fb58e0dbc8399662c0e47c76578c6e878b14f6cf",
-        "build": true,
-        "cuda": "auto",
-        "quant": "IQ3_S",
-        "dir": "/content/strata-v0.1.41"
-      }
-    },
-    {
-      "id": "glm53-flash-maya-l",
-      "name": "GLM-5.3-Flash",
-      "short": "Maya-L GGUF",
-      "params": "321B MoE",
-      "quant": "Maya-L routed GGUF; IQ3_S gate/up, IQ4_XS down, Q5_K sensitive, Q6 attention",
-      "engine": "maya",
-      "repo": "peasantsmith/GLM-5.3-Flash-Maya-GGUF",
-      "branch": "Maya-L",
-      "revision": "f16ee4ba50d8fd2bb726ea1862ca6ca14ba188da",
-      "dir": "/content/Maya-data/models",
-      "served_id": "glm-5.3-flash",
-      "native_ctx": 1048576,
-      "vision": false,
-      "mtp": false,
-      "ngram": false,
-      "recurrent": false,
-      "maya": {
-        "repo": "https://github.com/mw00/project-maya.git",
-        "commit": "c189f7ac8114ca039e9643314d1fead014fc6ff5",
-        "model": "Maya-L",
-        "data_dir": "/content/Maya-data",
-        "model_dir": "/content/Maya-data/models",
-        "min_disk_gib": 180,
-        "min_vram_gib": 70,
-        "gpu": 0,
-        "vision": false,
-        "context": 131072,
-        "reserve_mb": 2048
-      }
-    },
-    {
-      "id": "qwen38-fn-orca",
-      "name": "Qwen3.8-Flash-Next Uncensored",
-      "short": "Orca IQ3_XXS GGUF",
-      "params": "125B-A6B MoE",
-      "quant": "GGUF IQ3_XXS 3.44 bpw (OrcaRouter, abliterated)",
-      "engine": "strata-orca",
-      "gate": "hf",
-      "repo": "orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF",
-      "revision": "98eb3357afd966c25cadd082c7f830eafde7aa52",
-      "dir": "/content/orca",
-      "served_id": "qwen3.8-flash-next-uncensored-iq3_xxs",
-      "bytes": 85202668032,
-      "native_ctx": 262144,
-      "vision": true,
-      "mtp": false,
-      "ngram": true,
-      "recurrent": true,
-      "orca": {
-        "repo": "https://github.com/Niko1221/Strata",
-        "commit": "3cc9d598dcf98b7e7efd3cc706d818c97fceb292",
-        "quant": "IQ3_XXS",
-        "dir": "/content/strata-orca",
-        "cuda": "auto",
-        "arena_gib": 49.8,
-        "vision_file": "mmproj-Qwen3.8-Flash-Next-Uncensored-F16.gguf",
-        "drafter": "dflash2",
-        "dflash2": {
-          "repo": "incoai/Qwen3.8-Flash-Next-DFlash2",
-          "revision": "a22a1744e85c17364dcc54a6a420af7135d4c7f6",
-          "file": "model.safetensors",
-          "size": 1206140008,
-          "sha256": "d6723f2a359eaf33ec0c95f22ae8edda896774020c552296a85e1913b4d3186f"
-        }
-      }
+    "ram": {
+     "v": 167.1,
+     "unit": "GiB",
+     "measured": true,
+     "src": "A100-SXM4-80GB High-RAM assignment probe, 2026-10-10"
     }
-  ],
-  "recipes": [
-    {
-      "id": "a100-40g/qwen38-27b",
-      "gpu": "a100-40g",
-      "model": "qwen38-27b",
-      "status": "unmeasured",
-      "eta_min": 6,
-      "env": {
-        "CACHE_SIZE": 819200,
-        "CACHE_QUANT": 4,
-        "CPU_CACHE_GB": 16,
-        "RECURRENT_CACHE_GB": 16,
-        "NDT": 4,
-        "GCS": 8192,
-        "VISION": 1,
-        "YARN_FACTOR": 1.5625,
-        "CONCURRENCY": 2
-      },
-      "facts": {
-        "weights": {
-          "v": 15.26,
-          "unit": "GiB",
-          "measured": true,
-          "src": "16,384,243,706 B at branch SC_4.00bpw_H5_V6 (Hugging Face tree), embeddings, 6-bit vision tower and 4-bit MTP layer included; the pack's own plot puts this quant at KL 0.0062 vs ~0.015 for the plain 3.50 bpw it replaces"
-        },
-        "vram_mib": {
-          "v": 33500,
-          "measured": false,
-          "src": "derived: 17.1 GiB measured outside the KV on 2026-09-27 (26,746 MiB in all with Q8 KV at 262K) + Q4 KV for 819,200 tokens at 19,584 B each (16 attention layers + the MTP layer) = 14.9 GiB + the second recurrent state slot for two-way decode, 728 MiB (48 GDN layers x 48 heads x 128 x 128 fp32 x 5 for ndt 4, plus conv state); not yet loaded this way"
-        },
-        "prefill_tps": {
-          "v": 2544,
-          "measured": true,
-          "src": "32,551-token cold prompt, second of a pair, on the A100-40G 2026-09-27 with Q8 KV (4K: 2,935; 119K: 1,435)"
-        },
-        "decode_tps": {
-          "v": 50.4,
-          "measured": true,
-          "src": "512 tokens at 32K context, MTP ndt 4, on the A100-40G 2026-09-27 with Q8 KV (short context: 62.9; ~128K: ~44); Q4 reads half the KV per token, so long contexts should come out a little faster"
-        },
-        "eta_min": {
-          "v": 6,
-          "measured": true,
-          "src": "billing to READY in 5 min 51 s on 2026-09-27, 43.6 s of it a warm-up since cut to ~8K tokens"
-        },
-        "context": {
-          "v": 409600,
-          "measured": false,
-          "src": "per conversation: YaRN 1.5625 over the native 262,144 (the model card documents YaRN up to 1M); the 819,200-token cache holds two such conversations, decoding together; quality past 262K not measured"
-        },
-        "vision": {
-          "v": true,
-          "measured": false,
-          "src": "the tower is quantized to 6 bits inside the shards (needs ExLlamaV3 >= 1.4.4; 1.5.1 here); never loaded"
-        },
-        "concurrency": {
-          "v": 2,
-          "measured": false,
-          "src": "two jobs per engine step: -ambs 2 gives the second recurrent state slot, and api_server's one conductor thread drives the Generator for both; 2 x 409,600 positions fit the 819,200-token cache; a third request waits its turn; not yet run on this card"
-        },
-        "host_ram": {
-          "v": "ccs 16 + rcs 16 GiB",
-          "measured": false,
-          "src": "36.7 of 83.5 GiB in use on 2026-09-27; rcs is 16, not 8: a GDN checkpoint here is ~150 MB (48 layers x 48 heads x 128 x 128 fp32), one every ~2048 tokens, so an 86K-token Codex prompt leaves ~42 of them (~6 GB)"
-        }
-      }
+   }
+  },
+  {
+   "id": "l4",
+   "card": "L4",
+   "accelerator": "L4",
+   "shape": "st",
+   "vram_gb": 24,
+   "ram_gb": 53,
+   "min_vram_gib": 20,
+   "cu_per_hour": 1.71,
+   "facts": {
+    "cu_per_hour": {
+     "v": 1.71,
+     "measured": false,
+     "src": "2026-02 user-measured Colab rate (qiita instance table); the account's own ccu-info figure wins: the app reads it live"
     },
-    {
-      "id": "a100-80g/qwen38-fn",
-      "gpu": "a100-80g-hm",
-      "model": "qwen38-fn",
-      "status": "verified",
-      "eta_min": 11,
-      "env": {
-        "CACHE_SIZE": 500224,
-        "CACHE_QUANT": 4,
-        "CPU_CACHE_GB": 32,
-        "RECURRENT_CACHE_GB": 24,
-        "NDT": 4,
-        "GCS": 8192,
-        "VISION": 1,
-        "EXL3_VISION_PINNED": 1,
-        "YARN_FACTOR": 2,
-        "CONCURRENCY": 1
-      },
-      "facts": {
-        "weights": {
-          "v": 100.1,
-          "unit": "GiB",
-          "measured": true,
-          "src": "107,463,600,896 B at branch 4.05bpw_h6_ng6 (Hugging Face tree): the 4.05 bpw weights with the 36.36 GiB n-gram table (host RAM, -ngr) and the 6-bit vision tower (561 MB)"
-        },
-        "prefill_tps": {
-          "v": 3882,
-          "measured": true,
-          "src": "gcs sweep at 8192, docs/MEASURED.md (2,806 at gcs 2048)"
-        },
-        "decode_tps": {
-          "v": 97.4,
-          "measured": true,
-          "src": "MTP ndt 4 at a 30K context, docs/MEASURED.md"
-        },
-        "load_s": {
-          "v": 259.5,
-          "measured": true,
-          "src": "serve.sh at cache 500224, docs/MEASURED.md"
-        },
-        "eta_min": {
-          "v": 11,
-          "measured": true,
-          "src": "download 280 s + load 259.5 s + install, docs/MEASURED.md"
-        },
-        "vram_mib": {
-          "v": 76437,
-          "measured": true,
-          "src": "after load at cache 500224, gcs 4096, vision off; with gcs 8192 and the tower together: not measured"
-        },
-        "context": {
-          "v": 614224,
-          "measured": false,
-          "src": "the KV fits (measured); positions past the native 262,144 come from YaRN x2 (rope_parameters + max_position_embeddings 524288, which is how exllamav3 derives the factor); quality there not measured"
-        },
-        "vision": {
-          "v": true,
-          "measured": false,
-          "src": "the pack carries vision_k6.safetensors (561 MB); its weights sit in pinned host RAM (EXL3_VISION_PINNED) so the tower costs no VRAM for weights; image encoding speed not measured"
-        },
-        "concurrency": {
-          "v": 10,
-          "measured": true,
-          "src": "one job per engine step (CONCURRENCY 1); how many live jobs would fit is computed in docs/CONCURRENCY.md, never exercised"
-        },
-        "host_ram": {
-          "v": "ngr 36.4 + ccs 32 + rcs 24 GiB",
-          "measured": false,
-          "src": "the verified run used -ccs 16 -rcs 16"
-        }
-      }
+    "vram": {
+     "v": 22.5,
+     "unit": "GiB",
+     "measured": false,
+     "src": "multiple 2026 Colab reports (23,034 MiB total)"
     },
-    {
-      "id": "a100-40g/qwen38-fn-strata",
-      "gpu": "a100-40g",
-      "model": "qwen38-fn-strata",
-      "status": "verified",
-      "eta_min": 40,
-      "env": {
-        "STRATA_CONTEXT": 262144,
-        "STRATA_KV": "int8"
-      },
-      "facts": {
-        "weights": {
-          "v": 77.9,
-          "unit": "GiB",
-          "measured": true,
-          "src": "83.6 GB on Hugging Face: two IQ3_S shards (3.50 bpw on average; GSQ-RCO picks each tensor's type, the experts mixing Q2_0 and IQ4_NL by layer) with the 28.8 GB n-gram table; ISTA-DASLab, Apache-2.0. Their benchmarks put it level with BF16 (AIME25, GPQA-Diamond, LiveCodeBench v6: 93.26 vs 93.12)"
-        },
-        "engine_version": {
-          "v": "0.1.41",
-          "measured": true,
-          "src": "2026-10-10 A100-SXM4-40GB trial: official source commit fb58e0dbc8399662c0e47c76578c6e878b14f6cf; CUDA 13 source build with driver 580.82.07; engine SHA-256 81c5e113c48292a723d2cb4ff2613d7be4a79ee559f32292cd6ff07670e10271 (see docs/MEASURED.md). Existing GGUF revision 2a55d75962e22f7a4a1d9963ab6eae3678537831 was reused; engine-only update."
-        },
-        "prefill_tps": {
-          "v": 1320.9,
-          "unit": "tokens/s",
-          "measured": true,
-          "src": "Strata 0.1.41 latest041-v2 on A100-SXM4-40GB, one request per text slice: 12,878 input tokens 1,320.9 t/s; 26,816 1,492.8 and 26,451 1,591.8; 52,323 1,951.0 and 56,363 2,332.8; 110,921 2,515.8 and 110,072 2,566.9. First 12,160-token sample at 2,438.5 was excluded from headline due overlap with aborted run. KV prompt-cache count was zero; Strata row/expert cache state was not controlled. These are observed samples, not an average or n=3; no matched same-box 0.1.24 comparison."
-        },
-        "decode_tps": {
-          "v": 87.6,
-          "unit": "tokens/s",
-          "measured": true,
-          "src": "Strata 0.1.41 A100-SXM4-40GB, two 512-token output probes: 87.6 t/s after 2,900 input tokens and 93.0 t/s after 21,672 input tokens. One sample per context. Historical 0.1.24 short-context 58.8 t/s was from a different run/VM, not a paired speed comparison."
-        },
-        "eta_min": {
-          "v": 40,
-          "unit": "min",
-          "measured": false,
-          "src": "Conservative UI estimate. The source-build trial reached READY about 29 minutes after A100 assignment; source compilation, downloads, and Colab scheduling vary."
-        },
-        "vram_mib": {
-          "v": 40163,
-          "measured": true,
-          "src": "2026-10-09 trial (docs/MEASURED.md): nvidia-smi reported NVIDIA A100-SXM4-40GB, 40,163 MiB in use, 40,960 MiB total; point-in-time reading during the v0.1.41 run."
-        },
-        "context": {
-          "v": 262144,
-          "measured": true,
-          "src": "v0.1.41 runtime config sets --max-context 262144; benchmark prompts reached 110,921 actual input tokens, so the full configured window was not stress-tested."
-        },
-        "vision": {
-          "v": true,
-          "measured": true,
-          "src": "v0.1.41 trial (docs/MEASURED.md) passed an end-to-end 256x128 red-left/blue-right image fixture: response identified Left Red / Right Blue with no contradictory answer. This validates that simple fixture only, not the earlier 640x400/general image benchmark."
-        },
-        "responses_api": {
-          "v": true,
-          "measured": true,
-          "src": "v0.1.41 smoke validated non-streaming /responses completion and strict streamed PONG response; response-ID continuation/stateful operations were not tested."
-        },
-        "concurrency": {
-          "v": "not measured",
-          "measured": false,
-          "src": "Trial validated single-request API paths only; no concurrent-load test was run."
-        },
-        "host_ram": {
-          "v": "57,458 MiB used; 28,018 MiB available",
-          "measured": true,
-          "src": "2026-10-09 trial (docs/MEASURED.md) free -m snapshot: 85,477 MiB total, 57,458 MiB used, 28,018 MiB available; includes OS cache/accounting, not engine-only RSS."
-        },
-        "tools_api": {
-          "v": true,
-          "measured": true,
-          "src": "v0.1.41 extra-smoke-v2 validated a function tool probe and full function-call roundtrip (report_answer returned exact text 42)."
-        }
-      }
-    },
-    {
-      "id": "a100-80g-hm/glm53-flash-maya-l",
-      "gpu": "a100-80g-hm",
-      "model": "glm53-flash-maya-l",
-      "status": "unmeasured",
-      "eta_min": 110,
-      "env": {},
-      "why": {
-        "en": "Pinned Project Maya and Maya-L were measured directly; the CollabOSM launch/tunnel path is built but has not had a paid end-to-end run. Chat-only, text-only; no Responses API.",
-        "zh": "固定版本 Project Maya 与 Maya-L 已直接实测；CollabOSM 启动和隧道流程已接入，但尚未付费端到端复测。仅支持文本聊天，不支持 Responses API。"
-      },
-      "facts": {
-        "weights": {
-          "v": 145.6,
-          "unit": "GiB",
-          "measured": true,
-          "src": "Four Maya-L GGUF shards totalled 156.319 GB decimal (145.6 GiB); HF main resolved to revision f16ee4ba50d8fd2bb726ea1862ca6ca14ba188da before the 2026-10-10 trial download, whose files passed upstream SHA-256 checks."
-        },
-        "engine_version": {
-          "v": "1.0.30",
-          "measured": true,
-          "src": "Project Maya release v1.0.30, source commit c189f7ac8114ca039e9643314d1fead014fc6ff5; trial on 2026-10-10."
-        },
-        "prefill_tps": {
-          "v": 1084.1,
-          "unit": "tokens/s",
-          "measured": true,
-          "src": "Historical 32K configuration, default 700 MiB reserve: A100-SXM4-80GB High-RAM, one 11,515-token text prompt; prompt cache was zero. Observed sample, not a median; not a measurement of 128K."
-        },
-        "decode_tps": {
-          "v": 16.2,
-          "unit": "tokens/s",
-          "measured": true,
-          "src": "Historical 32K configuration, default 700 MiB reserve: A100-SXM4-80GB High-RAM, 256-token text generation. Observed sample, not a median; not a measurement of 128K."
-        },
-        "vram_mib": {
-          "v": 81169,
-          "measured": true,
-          "src": "Historical 32K configuration, default 700 MiB reserve: nvidia-smi point-in-time reading immediately after the 11,515-in/256-out text sample on A100-SXM4-80GB; 81,920 MiB total, 2026-10-10; not a measurement of 128K."
-        },
-        "eta_min": {
-          "v": 110,
-          "unit": "min",
-          "measured": false,
-          "src": "Conservative UI estimate for first setup through first model load. Trial took 76.8 min for setup/download/build plus about 8 min for initial load (~85 min total); Colab scheduling and transfer/build vary."
-        },
-        "context": {
-          "v": 131072,
-          "measured": false,
-          "src": "Requested recipe context; Maya-L model native cap is 1,048,576 tokens. The 128K configuration has not been run or quality-tested."
-        },
-        "benchmark_context": {
-          "v": 32768,
-          "measured": true,
-          "src": "Original 32K configuration used for the 2026-10-10 speed and VRAM measurements; these historical measurements are not measurements of the 128K configuration."
-        },
-        "expert_reserve_mib": {
-          "v": 2048,
-          "measured": false,
-          "src": "Requested STRATA_GLM_RESERVE_MB setting increases non-expert VRAM reserve from the upstream default 700 MiB, reducing the automatically sized expert cache; effect at 128K is untested."
-        },
-        "vision": {
-          "v": false,
-          "measured": true,
-          "src": "Trial used text-only mode (`--no-vision`); image inputs are unsupported by this recipe."
-        },
-        "responses_api": {
-          "v": false,
-          "measured": true,
-          "src": "Pinned Project Maya v1.0.30 `serve/server.py` route inspection: chat completions are exposed; no `/v1/responses` route is implemented."
-        },
-        "quantization": {
-          "v": "IQ3_S gate/up; IQ4_XS down; Q5_K sensitive tensors; Q6 attention",
-          "measured": true,
-          "src": "Four-shard Maya-L quant layout used in the 2026-10-10 trial; Maya-S and Maya-M are not substitutes for this measured profile."
-        },
-        "host_ram": {
-          "v": 167.1,
-          "unit": "GiB",
-          "measured": true,
-          "src": "A100-SXM4-80GB High-RAM assignment probe, 2026-10-10."
-        }
-      }
-    },
-    {
-      "id": "a100-40g/qwen38-fn-orca",
-      "gpu": "a100-40g",
-      "model": "qwen38-fn-orca",
-      "status": "unmeasured",
-      "eta_min": 50,
-      "env": {
-        "STRATA_CONTEXT": 614224,
-        "STRATA_KV": "int8",
-        "STRATA_PLE_IO": "mmap",
-        "STRATA_RESIDENT_BUDGET_GIB": 36,
-        "STRATA_DRAFTING": "dflash2"
-      },
-      "why": {
-        "en": "The uncensored Flash-Next on the cheaper A100-40G. The 40G card's 83 GiB RAM cannot hold the full 49.8 GiB expert arena beside the PLE table, so the RAM copy of the GPU-uncached experts is capped at 36 GiB (the hottest, by Strata's expert profile) and the rest read through the OS file cache. 131K context (the engine's IQ3 cap below 90 GiB RAM); 262K is a documented risk on this box. Never run on a Colab card: the launch path is built, the numbers are not measured.",
-        "pt": "O Flash-Next sem censura no A100-40G mais barato. Os 83 GiB de RAM do card não seguram a arena completa de 49,8 GiB de experts junto da tabela PLE, então a cópia em RAM dos experts fora da VRAM é limitada a 36 GiB (os mais quentes, pelo perfil de experts do Strata) e o resto é lido pelo cache de arquivos do SO. Contexto de 131K (o teto do motor para IQ3 abaixo de 90 GiB de RAM); 262K é risco documentado nessa máquina. Nunca rodou em um card Colab: o caminho de partida está pronto, os números não são medidos."
-      },
-      "facts": {
-        "weights": {
-          "v": 79.4,
-          "measured": true,
-          "src": "85.202 GB across two shards (Hugging Face tree, revision 98eb3357): IQ3_XXS 3.44 bpw with the 28.8 GB PLE n-gram table inside shard 1; the mmproj F16 adds 0.91 GB. OrcaRouter (Continuum AI), Apache-2.0, abliterated from Qwen3.8-Flash-Next.",
-          "unit": "GiB"
-        },
-        "engine_version": {
-          "v": "0.2.23 (Strata tag v0.2.23)",
-          "measured": true,
-          "src": "pinned commit 3cc9d598dcf98b7e7efd3cc706d818c97fceb292; the documented OrcaRouter path (docs/ORCA.md) verified against this tag on 2026-11-30: iq_pack --compat-bf16, DFlash2 drafter tools, serve/server.py all present. Source build, no prebuilt archive."
-        },
-        "packing": {
-          "v": "iq_pack --compat-bf16",
-          "measured": false,
-          "src": "Strata docs/ORCA.md: the quantized hyper-connection, small-attention and PLE projections are expanded to BF16 (460 tensors, 1.39 GiB, on the RTX 5090 check); experts and the PLE table keep their bytes. The pack is built on the box at bootstrap and survives a session only as long as the disk does."
-        },
-        "drafter": {
-          "v": "DFlash2 (incoai, Apache-2.0) @ a22a1744",
-          "measured": false,
-          "src": "the block drafter from the ORIGINAL Qwen3.8-Flash-Next; the target model verifies every draft, so the abliterated fine-tune's answers are unchanged by it (lossless spec decode). Its VRAM cost is 715 MiB (Q4_0-selector pack) against the MTP layer's 1,082 MiB; acceptance on this fine-tune is not measured. --drafting off drops it."
-        },
-        "exact_routing": {
-          "v": "tail skip off, CPU expert share off",
-          "measured": false,
-          "src": "STRATA_ROUTE_TAIL_SKIP=0 (the 0.2.17+ default, pinned in the run config) and STRATA_PREFILL_CPU_SHARE=0: every routed expert is computed, the answers are the exact model's, not the cached-subset approximation."
-        },
-        "ple_io": {
-          "v": "mmap",
-          "measured": false,
-          "src": "the 28.8 GB PLE table mapped through the OS page cache: Colab's overlay loop device caches its backing file (dio=0), and strata_orca_warm keeps it warm after each engine start (the GSQ recipe's measured lesson: ~2,500 O_DIRECT reads/s on that disk is 240-410 t/s prefill; page-cache reads are 905-1,376)."
-        },
-        "vision": {
-          "v": "cpu reader + F16 mmproj",
-          "measured": false,
-          "src": "the repo carries mmproj-Qwen3.8-Flash-Next-Uncensored-F16.gguf (0.91 GB); the CPU image reader costs no VRAM. Never loaded on a Colab box: untested end to end."
-        },
-        "concurrency": {
-          "v": "not measured",
-          "measured": false,
-          "src": "single-request path only; no concurrent-load test."
-        },
-        "responses_api": {
-          "v": "expected",
-          "measured": false,
-          "src": "the Strata-derived serve/server.py carries the Responses API in (docs/DETAILS.md #451); the Orca run config has not been smoke-tested through collabosm's tunnel yet."
-        },
-        "vram_mib": {
-          "v": "not measured",
-          "measured": false,
-          "src": "the expert cache sizes itself to the free VRAM (--expert-cache auto); the GSQ IQ3_S recipe fills the card (40,163 MiB in use) at 262K, and this pack's KV at 131K int8 is smaller."
-        },
-        "context": {
-          "v": 131072,
-          "measured": false,
-          "src": "Strata's IQ3 context rule: 128K below 90 GiB of RAM (upstream setup cuts IQ3_XXS/IQ3_S to 128K there); the 262K native window needs the RAM the 83 GiB box cannot give beside the arena."
-        },
-        "host_ram": {
-          "v": "36 GiB expert budget + PLE page cache + ~10 GiB engine",
-          "measured": false,
-          "src": "the arena is capped by --resident-budget-gib 36; the PLE table lives in reclaimable page cache; Strata's own headroom rule leaves 4 GiB free. An estimate: never loaded."
-        },
-        "eta_min": {
-          "v": 50,
-          "measured": false,
-          "src": "estimate: the 85 GB download (Xet, ~5-8 min), the pack (~2-5 min), the drafter (~1 min), the source build (~15-25 min on 12 cores), the first load (~5-10 min). Not measured."
-        }
-      }
-    },
-    {
-      "id": "a100-80g-hm/qwen38-fn-orca",
-      "gpu": "a100-80g-hm",
-      "model": "qwen38-fn-orca",
-      "status": "unmeasured",
-      "eta_min": 45,
-      "env": {
-        "STRATA_CONTEXT": 614224,
-        "STRATA_KV": "int8",
-        "STRATA_PLE_IO": "mmap",
-        "STRATA_DRAFTING": "dflash2"
-      },
-      "why": {
-        "en": "The full documented Orca configuration: every expert resident in the 167 GiB RAM (the 49.8 GiB arena fits with room), the PLE table warm in the page cache, the native 262K window, exact routing pinned. The closest this project can get to OrcaRouter's own runbook.",
-        "pt": "A configuração Orca completa e documentada: todos os experts residentes nos 167 GiB de RAM (a arena de 49,8 GiB cabe com folga), a tabela PLE quente no page cache, a janela nativa de 262K, roteamento exato fixado. O mais perto que este projeto chega do runbook do OrcaRouter."
-      },
-      "facts": {
-        "weights": {
-          "v": 79.4,
-          "measured": true,
-          "src": "85.202 GB across two shards (Hugging Face tree, revision 98eb3357): IQ3_XXS 3.44 bpw with the 28.8 GB PLE n-gram table inside shard 1; the mmproj F16 adds 0.91 GB. OrcaRouter (Continuum AI), Apache-2.0, abliterated from Qwen3.8-Flash-Next.",
-          "unit": "GiB"
-        },
-        "engine_version": {
-          "v": "0.2.23 (Strata tag v0.2.23)",
-          "measured": true,
-          "src": "pinned commit 3cc9d598dcf98b7e7efd3cc706d818c97fceb292; the documented OrcaRouter path (docs/ORCA.md) verified against this tag on 2026-11-30: iq_pack --compat-bf16, DFlash2 drafter tools, serve/server.py all present. Source build, no prebuilt archive."
-        },
-        "packing": {
-          "v": "iq_pack --compat-bf16",
-          "measured": false,
-          "src": "Strata docs/ORCA.md: the quantized hyper-connection, small-attention and PLE projections are expanded to BF16 (460 tensors, 1.39 GiB, on the RTX 5090 check); experts and the PLE table keep their bytes. The pack is built on the box at bootstrap and survives a session only as long as the disk does."
-        },
-        "drafter": {
-          "v": "DFlash2 (incoai, Apache-2.0) @ a22a1744",
-          "measured": false,
-          "src": "the block drafter from the ORIGINAL Qwen3.8-Flash-Next; the target model verifies every draft, so the abliterated fine-tune's answers are unchanged by it (lossless spec decode). Its VRAM cost is 715 MiB (Q4_0-selector pack) against the MTP layer's 1,082 MiB; acceptance on this fine-tune is not measured. --drafting off drops it."
-        },
-        "exact_routing": {
-          "v": "tail skip off, CPU expert share off",
-          "measured": false,
-          "src": "STRATA_ROUTE_TAIL_SKIP=0 (the 0.2.17+ default, pinned in the run config) and STRATA_PREFILL_CPU_SHARE=0: every routed expert is computed, the answers are the exact model's, not the cached-subset approximation."
-        },
-        "ple_io": {
-          "v": "mmap",
-          "measured": false,
-          "src": "the 28.8 GB PLE table mapped through the OS page cache: Colab's overlay loop device caches its backing file (dio=0), and strata_orca_warm keeps it warm after each engine start (the GSQ recipe's measured lesson: ~2,500 O_DIRECT reads/s on that disk is 240-410 t/s prefill; page-cache reads are 905-1,376)."
-        },
-        "vision": {
-          "v": "cpu reader + F16 mmproj",
-          "measured": false,
-          "src": "the repo carries mmproj-Qwen3.8-Flash-Next-Uncensored-F16.gguf (0.91 GB); the CPU image reader costs no VRAM. Never loaded on a Colab box: untested end to end."
-        },
-        "concurrency": {
-          "v": "not measured",
-          "measured": false,
-          "src": "single-request path only; no concurrent-load test."
-        },
-        "responses_api": {
-          "v": "expected",
-          "measured": false,
-          "src": "the Strata-derived serve/server.py carries the Responses API in (docs/DETAILS.md #451); the Orca run config has not been smoke-tested through collabosm's tunnel yet."
-        },
-        "vram_mib": {
-          "v": "not measured",
-          "measured": false,
-          "src": "expert cache auto-sized to the free VRAM after the KV and drafter; the GSQ IQ3_S recipe used 76,437 MiB of the card at a larger context. Estimate only."
-        },
-        "context": {
-          "v": 262144,
-          "measured": false,
-          "src": "the model's native window; Strata's 90 GiB-RAM rule for IQ3 is satisfied here. The GSQ recipe reached 110K actual prompt tokens on a 40G card; 262K is not stress-tested on this one."
-        },
-        "host_ram": {
-          "v": "49.8 GiB arena + ~30 GiB PLE page cache + ~10 GiB engine",
-          "measured": false,
-          "src": "the arena figure is Strata's own for the IQ3_XXS pack (docs/ORCA.md); the rest of the 167 GiB holds the mapped table and the OS."
-        },
-        "eta_min": {
-          "v": 45,
-          "measured": false,
-          "src": "estimate: download + pack + drafter + source build + first load. Not measured."
-        }
-      }
-    },
-    {
-      "id": "l4/qwen38-fn-orca",
-      "gpu": "l4",
-      "model": "qwen38-fn-orca",
-      "status": "unmeasured",
-      "eta_min": 60,
-      "env": {
-        "STRATA_CONTEXT": 614224,
-        "STRATA_KV": "int8",
-        "STRATA_PLE_IO": "mmap",
-        "STRATA_RESIDENT_BUDGET_GIB": 20,
-        "STRATA_DRAFTING": "dflash2"
-      },
-      "why": {
-        "en": "EXPERIMENT, cheap card. Strata's Turing/Ada kernels run on the L4, but its 53 GiB RAM holds only a 20 GiB slice of the expert arena (the rest reads from disk), and Colab's overlay disk is slow at the random reads an expert miss makes. Expect single-digit decode on cold prompts; the 32K context and the drafter off keep the RAM honest. No measurement on any Colab L4 exists: treat the first run as a test, not a shift.",
-        "pt": "EXPERIMENTO, card barato. Os kernels Ada do Strata rodam no L4, mas os 53 GiB de RAM só seguram uma fatia de 20 GiB da arena de experts (o resto vem do disco), e o disco overlay do Colab é lento nas leituras aleatórias de um miss de expert. Espere decode de um dígito em prompts frios; contexto de 32K e drafter desligado mantêm a RAM honesta. Nenhuma medição existe em L4 do Colab: trate a primeira rodada como teste, não como turno."
-      },
-      "facts": {
-        "weights": {
-          "v": 79.4,
-          "measured": true,
-          "src": "85.202 GB across two shards (Hugging Face tree, revision 98eb3357): IQ3_XXS 3.44 bpw with the 28.8 GB PLE n-gram table inside shard 1; the mmproj F16 adds 0.91 GB. OrcaRouter (Continuum AI), Apache-2.0, abliterated from Qwen3.8-Flash-Next.",
-          "unit": "GiB"
-        },
-        "engine_version": {
-          "v": "0.2.23 (Strata tag v0.2.23)",
-          "measured": true,
-          "src": "pinned commit 3cc9d598dcf98b7e7efd3cc706d818c97fceb292; the documented OrcaRouter path (docs/ORCA.md) verified against this tag on 2026-11-30: iq_pack --compat-bf16, DFlash2 drafter tools, serve/server.py all present. Source build, no prebuilt archive."
-        },
-        "packing": {
-          "v": "iq_pack --compat-bf16",
-          "measured": false,
-          "src": "Strata docs/ORCA.md: the quantized hyper-connection, small-attention and PLE projections are expanded to BF16 (460 tensors, 1.39 GiB, on the RTX 5090 check); experts and the PLE table keep their bytes. The pack is built on the box at bootstrap and survives a session only as long as the disk does."
-        },
-        "drafter": {
-          "v": "DFlash2 (incoai, Apache-2.0) @ a22a1744",
-          "measured": false,
-          "src": "the block drafter from the ORIGINAL Qwen3.8-Flash-Next; the target model verifies every draft, so the abliterated fine-tune's answers are unchanged by it (lossless spec decode). Its VRAM cost is 715 MiB (Q4_0-selector pack) against the MTP layer's 1,082 MiB; acceptance on this fine-tune is not measured. --drafting off drops it."
-        },
-        "exact_routing": {
-          "v": "tail skip off, CPU expert share off",
-          "measured": false,
-          "src": "STRATA_ROUTE_TAIL_SKIP=0 (the 0.2.17+ default, pinned in the run config) and STRATA_PREFILL_CPU_SHARE=0: every routed expert is computed, the answers are the exact model's, not the cached-subset approximation."
-        },
-        "ple_io": {
-          "v": "mmap",
-          "measured": false,
-          "src": "the 28.8 GB PLE table mapped through the OS page cache: Colab's overlay loop device caches its backing file (dio=0), and strata_orca_warm keeps it warm after each engine start (the GSQ recipe's measured lesson: ~2,500 O_DIRECT reads/s on that disk is 240-410 t/s prefill; page-cache reads are 905-1,376)."
-        },
-        "vision": {
-          "v": "cpu reader + F16 mmproj",
-          "measured": false,
-          "src": "the repo carries mmproj-Qwen3.8-Flash-Next-Uncensored-F16.gguf (0.91 GB); the CPU image reader costs no VRAM. Never loaded on a Colab box: untested end to end."
-        },
-        "concurrency": {
-          "v": "not measured",
-          "measured": false,
-          "src": "single-request path only; no concurrent-load test."
-        },
-        "responses_api": {
-          "v": "expected",
-          "measured": false,
-          "src": "the Strata-derived serve/server.py carries the Responses API in (docs/DETAILS.md #451); the Orca run config has not been smoke-tested through collabosm's tunnel yet."
-        },
-        "vram_mib": {
-          "v": "not measured",
-          "measured": false,
-          "src": "22.5 GiB total; the expert cache takes what the KV and dense weights leave. Community 12 GB-card numbers are the nearest reference."
-        },
-        "context": {
-          "v": 32768,
-          "measured": false,
-          "src": "a conservative window for 53 GiB of RAM; int8 KV at 32K is small, the experts' file reads dominate."
-        },
-        "host_ram": {
-          "v": "20 GiB expert budget + PLE page cache + engine",
-          "measured": false,
-          "src": "the budget leaves ~20 GiB for the OS, the engine, and whatever PLE rows the disk can keep hot. An estimate."
-        },
-        "eta_min": {
-          "v": 60,
-          "measured": false,
-          "src": "estimate: the L4 boxes download slower and the 12-thread build is longer. Not measured."
-        }
-      }
-    },
-    {
-      "id": "t4-hm/qwen38-fn-orca",
-      "gpu": "t4-hm",
-      "model": "qwen38-fn-orca",
-      "status": "unmeasured",
-      "eta_min": 75,
-      "env": {
-        "STRATA_CONTEXT": 614224,
-        "STRATA_KV": "int8",
-        "STRATA_PLE_IO": "mmap",
-        "STRATA_RESIDENT_BUDGET_GIB": 24,
-        "STRATA_DRAFTING": "dflash2"
-      },
-      "why": {
-        "en": "EXPERIMENT, cheapest GPU. Strata's sm_75 kernels are default-on since 0.2.23 and community T4 boxes ran Flash-Next at 83+ GiB of RAM; the Colab T4 High-RAM has 51 GiB, so a 24 GiB expert slice plus disk reads is the honest mode, and the standard 12.7 GiB T4 is refused by design. A 2026 report had a T4 stall on 0.1.40 (resolved on newer engines); this recipe pins 0.2.23 and nothing here was re-tested on a Colab T4. Expect the slowest of the four; start it only to measure.",
-        "pt": "EXPERIMENTO, GPU mais barata. Os kernels sm_75 do Strata estão ligados por padrão desde 0.2.23 e caixas T4 da comunidade rodaram Flash-Next com 83+ GiB de RAM; o T4 High-RAM do Colab tem 51 GiB, então uma fatia de 24 GiB de experts mais leituras do disco é o modo honesto, e o T4 padrão de 12,7 GiB é recusado por projeto. Um relato de 2026 teve travamento em T4 na 0.1.40 (resolvido em motores novos); esta receita fixa 0.2.23 e nada aqui foi retestado em T4 do Colab. Espere o mais lento dos quatro; ligue só para medir."
-      },
-      "facts": {
-        "weights": {
-          "v": 79.4,
-          "measured": true,
-          "src": "85.202 GB across two shards (Hugging Face tree, revision 98eb3357): IQ3_XXS 3.44 bpw with the 28.8 GB PLE n-gram table inside shard 1; the mmproj F16 adds 0.91 GB. OrcaRouter (Continuum AI), Apache-2.0, abliterated from Qwen3.8-Flash-Next.",
-          "unit": "GiB"
-        },
-        "engine_version": {
-          "v": "0.2.23 (Strata tag v0.2.23)",
-          "measured": true,
-          "src": "pinned commit 3cc9d598dcf98b7e7efd3cc706d818c97fceb292; the documented OrcaRouter path (docs/ORCA.md) verified against this tag on 2026-11-30: iq_pack --compat-bf16, DFlash2 drafter tools, serve/server.py all present. Source build, no prebuilt archive."
-        },
-        "packing": {
-          "v": "iq_pack --compat-bf16",
-          "measured": false,
-          "src": "Strata docs/ORCA.md: the quantized hyper-connection, small-attention and PLE projections are expanded to BF16 (460 tensors, 1.39 GiB, on the RTX 5090 check); experts and the PLE table keep their bytes. The pack is built on the box at bootstrap and survives a session only as long as the disk does."
-        },
-        "drafter": {
-          "v": "DFlash2 (incoai, Apache-2.0) @ a22a1744",
-          "measured": false,
-          "src": "the block drafter from the ORIGINAL Qwen3.8-Flash-Next; the target model verifies every draft, so the abliterated fine-tune's answers are unchanged by it (lossless spec decode). Its VRAM cost is 715 MiB (Q4_0-selector pack) against the MTP layer's 1,082 MiB; acceptance on this fine-tune is not measured. --drafting off drops it."
-        },
-        "exact_routing": {
-          "v": "tail skip off, CPU expert share off",
-          "measured": false,
-          "src": "STRATA_ROUTE_TAIL_SKIP=0 (the 0.2.17+ default, pinned in the run config) and STRATA_PREFILL_CPU_SHARE=0: every routed expert is computed, the answers are the exact model's, not the cached-subset approximation."
-        },
-        "ple_io": {
-          "v": "mmap",
-          "measured": false,
-          "src": "the 28.8 GB PLE table mapped through the OS page cache: Colab's overlay loop device caches its backing file (dio=0), and strata_orca_warm keeps it warm after each engine start (the GSQ recipe's measured lesson: ~2,500 O_DIRECT reads/s on that disk is 240-410 t/s prefill; page-cache reads are 905-1,376)."
-        },
-        "vision": {
-          "v": "cpu reader + F16 mmproj",
-          "measured": false,
-          "src": "the repo carries mmproj-Qwen3.8-Flash-Next-Uncensored-F16.gguf (0.91 GB); the CPU image reader costs no VRAM. Never loaded on a Colab box: untested end to end."
-        },
-        "concurrency": {
-          "v": "not measured",
-          "measured": false,
-          "src": "single-request path only; no concurrent-load test."
-        },
-        "responses_api": {
-          "v": "expected",
-          "measured": false,
-          "src": "the Strata-derived serve/server.py carries the Responses API in (docs/DETAILS.md #451); the Orca run config has not been smoke-tested through collabosm's tunnel yet."
-        },
-        "vram_mib": {
-          "v": "not measured",
-          "measured": false,
-          "src": "15 GiB total; the expert cache is a thin slice. The RTX 2080 Ti (same sm_75) is the nearest reference, at 11 GiB."
-        },
-        "context": {
-          "v": 32768,
-          "measured": false,
-          "src": "conservative: 51 GiB of RAM beside the 24 GiB budget leaves little for the table and the engine."
-        },
-        "host_ram": {
-          "v": "24 GiB expert budget + PLE page cache + engine",
-          "measured": false,
-          "src": "an estimate; the 51 GiB box is tight. The standard T4 (12.7 GiB) cannot hold even the budget and is not offered."
-        },
-        "eta_min": {
-          "v": 75,
-          "measured": false,
-          "src": "estimate: 2 vCPU-class builds are long and the small card downloads slower. Not measured."
-        }
-      }
+    "ram": {
+     "v": 53.0,
+     "unit": "GiB",
+     "measured": false,
+     "src": "2026 Colab L4 runtime reports (53.0 GiB, 12 vCPU)"
     }
-  ]
+   }
+  },
+  {
+   "id": "t4-hm",
+   "card": "T4-16GB High-RAM",
+   "accelerator": "T4",
+   "shape": "hm",
+   "vram_gb": 16,
+   "ram_gb": 51,
+   "min_vram_gib": 13,
+   "cu_per_hour": 1.41,
+   "facts": {
+    "cu_per_hour": {
+     "v": 1.41,
+     "measured": false,
+     "src": "2026-02 user-measured Colab rate (qiita instance table); the account's own ccu-info figure wins"
+    },
+    "vram": {
+     "v": 15.0,
+     "unit": "GiB",
+     "measured": false,
+     "src": "Colab T4 reports (15,360 MiB)"
+    },
+    "ram": {
+     "v": 51.0,
+     "unit": "GiB",
+     "measured": false,
+     "src": "Colab T4 High-RAM reports (51.0 GiB); the standard T4's 12.7 GiB cannot hold any expert tier"
+    }
+   }
+  }
+ ],
+ "models": [
+  {
+   "id": "qwen38-fn",
+   "name": "Qwen3.8-Flash-Next",
+   "short": "EXL3 4-bit",
+   "params": "125B-A6B MoE",
+   "quant": "EXL3 4.05 bpw",
+   "repo": "turboderp/Qwen3.8-Flash-Next-exl3",
+   "branch": "4.05bpw_h6_ng6",
+   "revision": "55a732e0c4c3d4614bc42b68493bb930d9b02c0a",
+   "dir": "/content/exl3",
+   "served_id": "qwen3.8-flash-next-exl3",
+   "bytes": 107463600896,
+   "native_ctx": 262144,
+   "vision": true,
+   "mtp": true,
+   "ngram": true,
+   "recurrent": true
+  },
+  {
+   "id": "qwen38-27b",
+   "name": "Qwen3.8-27B",
+   "short": "EXL3 4-bit",
+   "params": "27B dense, hybrid DeltaNet",
+   "quant": "EXL3 4.00 bpw, self-calibrated (head 5, vision 6 bits)",
+   "repo": "turboderp/Qwen3.8-27B-exl3",
+   "branch": "SC_4.00bpw_H5_V6",
+   "revision": "516bf129059031c6da9416768ea6b7a1be00a8fc",
+   "dir": "/content/models/qwen38-27b",
+   "served_id": "qwen3.8-27b-exl3",
+   "bytes": 16384243706,
+   "native_ctx": 262144,
+   "vision": true,
+   "mtp": true,
+   "ngram": false,
+   "recurrent": true
+  },
+  {
+   "id": "qwen38-fn-strata",
+   "name": "Qwen3.8-Flash-Next",
+   "short": "Strata 3.5-bit",
+   "params": "125B-A6B MoE",
+   "quant": "GGUF IQ3_S, 3.50 bpw (ISTA-DASLab GSQ-RCO), on Strata",
+   "engine": "strata",
+   "repo": "ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF",
+   "branch": "main",
+   "revision": "2a55d75962e22f7a4a1d9963ab6eae3678537831",
+   "dir": "/content/strata-data",
+   "served_id": "qwen3.8-flash-next-iq3_s",
+   "bytes": 83600000000,
+   "native_ctx": 262144,
+   "vision": true,
+   "mtp": true,
+   "ngram": true,
+   "recurrent": true,
+   "strata": {
+    "repo": "https://github.com/Niko1221/Strata",
+    "commit": "fb58e0dbc8399662c0e47c76578c6e878b14f6cf",
+    "build": true,
+    "cuda": "auto",
+    "quant": "IQ3_S",
+    "dir": "/content/strata-v0.1.41"
+   }
+  },
+  {
+   "id": "glm53-flash-maya-l",
+   "name": "GLM-5.3-Flash",
+   "short": "Maya-L GGUF",
+   "params": "321B MoE",
+   "quant": "Maya-L routed GGUF; IQ3_S gate/up, IQ4_XS down, Q5_K sensitive, Q6 attention",
+   "engine": "maya",
+   "repo": "peasantsmith/GLM-5.3-Flash-Maya-GGUF",
+   "branch": "Maya-L",
+   "revision": "f16ee4ba50d8fd2bb726ea1862ca6ca14ba188da",
+   "dir": "/content/Maya-data/models",
+   "served_id": "glm-5.3-flash",
+   "native_ctx": 1048576,
+   "vision": false,
+   "mtp": false,
+   "ngram": false,
+   "recurrent": false,
+   "maya": {
+    "repo": "https://github.com/mw00/project-maya.git",
+    "commit": "c189f7ac8114ca039e9643314d1fead014fc6ff5",
+    "model": "Maya-L",
+    "data_dir": "/content/Maya-data",
+    "model_dir": "/content/Maya-data/models",
+    "min_disk_gib": 180,
+    "min_vram_gib": 70,
+    "gpu": 0,
+    "vision": false,
+    "context": 131072,
+    "reserve_mb": 2048
+   }
+  },
+  {
+   "id": "qwen38-fn-orca",
+   "name": "Qwen3.8-Flash-Next Uncensored",
+   "short": "Orca IQ3_XXS GGUF",
+   "params": "125B-A6B MoE",
+   "quant": "GGUF IQ3_XXS 3.44 bpw (OrcaRouter, abliterated)",
+   "engine": "strata-orca",
+   "gate": "hf",
+   "repo": "orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF",
+   "revision": "98eb3357afd966c25cadd082c7f830eafde7aa52",
+   "dir": "/content/orca",
+   "served_id": "qwen3.8-flash-next-uncensored-iq3_xxs",
+   "bytes": 85202668032,
+   "native_ctx": 262144,
+   "vision": true,
+   "mtp": false,
+   "ngram": true,
+   "recurrent": true,
+   "orca": {
+    "repo": "https://github.com/Niko1221/Strata",
+    "commit": "3cc9d598dcf98b7e7efd3cc706d818c97fceb292",
+    "quant": "IQ3_XXS",
+    "dir": "/content/strata-orca",
+    "cuda": "auto",
+    "arena_gib": 49.8,
+    "vision_file": "mmproj-Qwen3.8-Flash-Next-Uncensored-F16.gguf",
+    "drafter": "dflash2",
+    "dflash2": {
+     "repo": "incoai/Qwen3.8-Flash-Next-DFlash2",
+     "revision": "a22a1744e85c17364dcc54a6a420af7135d4c7f6",
+     "file": "model.safetensors",
+     "size": 1206140008,
+     "sha256": "d6723f2a359eaf33ec0c95f22ae8edda896774020c552296a85e1913b4d3186f"
+    }
+   }
+  }
+ ],
+ "recipes": [
+  {
+   "id": "a100-40g/qwen38-27b",
+   "gpu": "a100-40g",
+   "model": "qwen38-27b",
+   "status": "unmeasured",
+   "eta_min": 6,
+   "env": {
+    "CACHE_SIZE": 819200,
+    "CACHE_QUANT": 4,
+    "CPU_CACHE_GB": 16,
+    "RECURRENT_CACHE_GB": 16,
+    "NDT": 4,
+    "GCS": 8192,
+    "VISION": 1,
+    "YARN_FACTOR": 1.5625,
+    "CONCURRENCY": 2
+   },
+   "facts": {
+    "weights": {
+     "v": 15.26,
+     "unit": "GiB",
+     "measured": true,
+     "src": "16,384,243,706 B at branch SC_4.00bpw_H5_V6 (Hugging Face tree), embeddings, 6-bit vision tower and 4-bit MTP layer included; the pack's own plot puts this quant at KL 0.0062 vs ~0.015 for the plain 3.50 bpw it replaces"
+    },
+    "vram_mib": {
+     "v": 33500,
+     "measured": false,
+     "src": "derived: 17.1 GiB measured outside the KV on 2026-09-27 (26,746 MiB in all with Q8 KV at 262K) + Q4 KV for 819,200 tokens at 19,584 B each (16 attention layers + the MTP layer) = 14.9 GiB + the second recurrent state slot for two-way decode, 728 MiB (48 GDN layers x 48 heads x 128 x 128 fp32 x 5 for ndt 4, plus conv state); not yet loaded this way"
+    },
+    "prefill_tps": {
+     "v": 2544,
+     "measured": true,
+     "src": "32,551-token cold prompt, second of a pair, on the A100-40G 2026-09-27 with Q8 KV (4K: 2,935; 119K: 1,435)"
+    },
+    "decode_tps": {
+     "v": 50.4,
+     "measured": true,
+     "src": "512 tokens at 32K context, MTP ndt 4, on the A100-40G 2026-09-27 with Q8 KV (short context: 62.9; ~128K: ~44); Q4 reads half the KV per token, so long contexts should come out a little faster"
+    },
+    "eta_min": {
+     "v": 6,
+     "measured": true,
+     "src": "billing to READY in 5 min 51 s on 2026-09-27, 43.6 s of it a warm-up since cut to ~8K tokens"
+    },
+    "context": {
+     "v": 409600,
+     "measured": false,
+     "src": "per conversation: YaRN 1.5625 over the native 262,144 (the model card documents YaRN up to 1M); the 819,200-token cache holds two such conversations, decoding together; quality past 262K not measured"
+    },
+    "vision": {
+     "v": true,
+     "measured": false,
+     "src": "the tower is quantized to 6 bits inside the shards (needs ExLlamaV3 >= 1.4.4; 1.5.1 here); never loaded"
+    },
+    "concurrency": {
+     "v": 2,
+     "measured": false,
+     "src": "two jobs per engine step: -ambs 2 gives the second recurrent state slot, and api_server's one conductor thread drives the Generator for both; 2 x 409,600 positions fit the 819,200-token cache; a third request waits its turn; not yet run on this card"
+    },
+    "host_ram": {
+     "v": "ccs 16 + rcs 16 GiB",
+     "measured": false,
+     "src": "36.7 of 83.5 GiB in use on 2026-09-27; rcs is 16, not 8: a GDN checkpoint here is ~150 MB (48 layers x 48 heads x 128 x 128 fp32), one every ~2048 tokens, so an 86K-token Codex prompt leaves ~42 of them (~6 GB)"
+    }
+   }
+  },
+  {
+   "id": "a100-80g/qwen38-fn",
+   "gpu": "a100-80g-hm",
+   "model": "qwen38-fn",
+   "status": "verified",
+   "eta_min": 11,
+   "env": {
+    "CACHE_SIZE": 500224,
+    "CACHE_QUANT": 4,
+    "CPU_CACHE_GB": 32,
+    "RECURRENT_CACHE_GB": 24,
+    "NDT": 4,
+    "GCS": 8192,
+    "VISION": 1,
+    "EXL3_VISION_PINNED": 1,
+    "YARN_FACTOR": 2,
+    "CONCURRENCY": 1
+   },
+   "facts": {
+    "weights": {
+     "v": 100.1,
+     "unit": "GiB",
+     "measured": true,
+     "src": "107,463,600,896 B at branch 4.05bpw_h6_ng6 (Hugging Face tree): the 4.05 bpw weights with the 36.36 GiB n-gram table (host RAM, -ngr) and the 6-bit vision tower (561 MB)"
+    },
+    "prefill_tps": {
+     "v": 3882,
+     "measured": true,
+     "src": "gcs sweep at 8192, docs/MEASURED.md (2,806 at gcs 2048)"
+    },
+    "decode_tps": {
+     "v": 97.4,
+     "measured": true,
+     "src": "MTP ndt 4 at a 30K context, docs/MEASURED.md"
+    },
+    "load_s": {
+     "v": 259.5,
+     "measured": true,
+     "src": "serve.sh at cache 500224, docs/MEASURED.md"
+    },
+    "eta_min": {
+     "v": 11,
+     "measured": true,
+     "src": "download 280 s + load 259.5 s + install, docs/MEASURED.md"
+    },
+    "vram_mib": {
+     "v": 76437,
+     "measured": true,
+     "src": "after load at cache 500224, gcs 4096, vision off; with gcs 8192 and the tower together: not measured"
+    },
+    "context": {
+     "v": 614224,
+     "measured": false,
+     "src": "the KV fits (measured); positions past the native 262,144 come from YaRN x2 (rope_parameters + max_position_embeddings 524288, which is how exllamav3 derives the factor); quality there not measured"
+    },
+    "vision": {
+     "v": true,
+     "measured": false,
+     "src": "the pack carries vision_k6.safetensors (561 MB); its weights sit in pinned host RAM (EXL3_VISION_PINNED) so the tower costs no VRAM for weights; image encoding speed not measured"
+    },
+    "concurrency": {
+     "v": 10,
+     "measured": true,
+     "src": "one job per engine step (CONCURRENCY 1); how many live jobs would fit is computed in docs/CONCURRENCY.md, never exercised"
+    },
+    "host_ram": {
+     "v": "ngr 36.4 + ccs 32 + rcs 24 GiB",
+     "measured": false,
+     "src": "the verified run used -ccs 16 -rcs 16"
+    }
+   }
+  },
+  {
+   "id": "a100-40g/qwen38-fn-strata",
+   "gpu": "a100-40g",
+   "model": "qwen38-fn-strata",
+   "status": "verified",
+   "eta_min": 40,
+   "env": {
+    "STRATA_CONTEXT": 262144,
+    "STRATA_KV": "int8"
+   },
+   "facts": {
+    "weights": {
+     "v": 77.9,
+     "unit": "GiB",
+     "measured": true,
+     "src": "83.6 GB on Hugging Face: two IQ3_S shards (3.50 bpw on average; GSQ-RCO picks each tensor's type, the experts mixing Q2_0 and IQ4_NL by layer) with the 28.8 GB n-gram table; ISTA-DASLab, Apache-2.0. Their benchmarks put it level with BF16 (AIME25, GPQA-Diamond, LiveCodeBench v6: 93.26 vs 93.12)"
+    },
+    "engine_version": {
+     "v": "0.1.41",
+     "measured": true,
+     "src": "2026-10-10 A100-SXM4-40GB trial: official source commit fb58e0dbc8399662c0e47c76578c6e878b14f6cf; CUDA 13 source build with driver 580.82.07; engine SHA-256 81c5e113c48292a723d2cb4ff2613d7be4a79ee559f32292cd6ff07670e10271 (see docs/MEASURED.md). Existing GGUF revision 2a55d75962e22f7a4a1d9963ab6eae3678537831 was reused; engine-only update."
+    },
+    "prefill_tps": {
+     "v": 1320.9,
+     "unit": "tokens/s",
+     "measured": true,
+     "src": "Strata 0.1.41 latest041-v2 on A100-SXM4-40GB, one request per text slice: 12,878 input tokens 1,320.9 t/s; 26,816 1,492.8 and 26,451 1,591.8; 52,323 1,951.0 and 56,363 2,332.8; 110,921 2,515.8 and 110,072 2,566.9. First 12,160-token sample at 2,438.5 was excluded from headline due overlap with aborted run. KV prompt-cache count was zero; Strata row/expert cache state was not controlled. These are observed samples, not an average or n=3; no matched same-box 0.1.24 comparison."
+    },
+    "decode_tps": {
+     "v": 87.6,
+     "unit": "tokens/s",
+     "measured": true,
+     "src": "Strata 0.1.41 A100-SXM4-40GB, two 512-token output probes: 87.6 t/s after 2,900 input tokens and 93.0 t/s after 21,672 input tokens. One sample per context. Historical 0.1.24 short-context 58.8 t/s was from a different run/VM, not a paired speed comparison."
+    },
+    "eta_min": {
+     "v": 40,
+     "unit": "min",
+     "measured": false,
+     "src": "Conservative UI estimate. The source-build trial reached READY about 29 minutes after A100 assignment; source compilation, downloads, and Colab scheduling vary."
+    },
+    "vram_mib": {
+     "v": 40163,
+     "measured": true,
+     "src": "2026-10-09 trial (docs/MEASURED.md): nvidia-smi reported NVIDIA A100-SXM4-40GB, 40,163 MiB in use, 40,960 MiB total; point-in-time reading during the v0.1.41 run."
+    },
+    "context": {
+     "v": 262144,
+     "measured": true,
+     "src": "v0.1.41 runtime config sets --max-context 262144; benchmark prompts reached 110,921 actual input tokens, so the full configured window was not stress-tested."
+    },
+    "vision": {
+     "v": true,
+     "measured": true,
+     "src": "v0.1.41 trial (docs/MEASURED.md) passed an end-to-end 256x128 red-left/blue-right image fixture: response identified Left Red / Right Blue with no contradictory answer. This validates that simple fixture only, not the earlier 640x400/general image benchmark."
+    },
+    "responses_api": {
+     "v": true,
+     "measured": true,
+     "src": "v0.1.41 smoke validated non-streaming /responses completion and strict streamed PONG response; response-ID continuation/stateful operations were not tested."
+    },
+    "concurrency": {
+     "v": "not measured",
+     "measured": false,
+     "src": "Trial validated single-request API paths only; no concurrent-load test was run."
+    },
+    "host_ram": {
+     "v": "57,458 MiB used; 28,018 MiB available",
+     "measured": true,
+     "src": "2026-10-09 trial (docs/MEASURED.md) free -m snapshot: 85,477 MiB total, 57,458 MiB used, 28,018 MiB available; includes OS cache/accounting, not engine-only RSS."
+    },
+    "tools_api": {
+     "v": true,
+     "measured": true,
+     "src": "v0.1.41 extra-smoke-v2 validated a function tool probe and full function-call roundtrip (report_answer returned exact text 42)."
+    }
+   }
+  },
+  {
+   "id": "a100-80g-hm/glm53-flash-maya-l",
+   "gpu": "a100-80g-hm",
+   "model": "glm53-flash-maya-l",
+   "status": "unmeasured",
+   "eta_min": 110,
+   "env": {},
+   "why": {
+    "en": "Pinned Project Maya and Maya-L were measured directly; the CollabOSM launch/tunnel path is built but has not had a paid end-to-end run. Chat-only, text-only; no Responses API.",
+    "zh": "固定版本 Project Maya 与 Maya-L 已直接实测；CollabOSM 启动和隧道流程已接入，但尚未付费端到端复测。仅支持文本聊天，不支持 Responses API。"
+   },
+   "facts": {
+    "weights": {
+     "v": 145.6,
+     "unit": "GiB",
+     "measured": true,
+     "src": "Four Maya-L GGUF shards totalled 156.319 GB decimal (145.6 GiB); HF main resolved to revision f16ee4ba50d8fd2bb726ea1862ca6ca14ba188da before the 2026-10-10 trial download, whose files passed upstream SHA-256 checks."
+    },
+    "engine_version": {
+     "v": "1.0.30",
+     "measured": true,
+     "src": "Project Maya release v1.0.30, source commit c189f7ac8114ca039e9643314d1fead014fc6ff5; trial on 2026-10-10."
+    },
+    "prefill_tps": {
+     "v": 1084.1,
+     "unit": "tokens/s",
+     "measured": true,
+     "src": "Historical 32K configuration, default 700 MiB reserve: A100-SXM4-80GB High-RAM, one 11,515-token text prompt; prompt cache was zero. Observed sample, not a median; not a measurement of 128K."
+    },
+    "decode_tps": {
+     "v": 16.2,
+     "unit": "tokens/s",
+     "measured": true,
+     "src": "Historical 32K configuration, default 700 MiB reserve: A100-SXM4-80GB High-RAM, 256-token text generation. Observed sample, not a median; not a measurement of 128K."
+    },
+    "vram_mib": {
+     "v": 81169,
+     "measured": true,
+     "src": "Historical 32K configuration, default 700 MiB reserve: nvidia-smi point-in-time reading immediately after the 11,515-in/256-out text sample on A100-SXM4-80GB; 81,920 MiB total, 2026-10-10; not a measurement of 128K."
+    },
+    "eta_min": {
+     "v": 110,
+     "unit": "min",
+     "measured": false,
+     "src": "Conservative UI estimate for first setup through first model load. Trial took 76.8 min for setup/download/build plus about 8 min for initial load (~85 min total); Colab scheduling and transfer/build vary."
+    },
+    "context": {
+     "v": 131072,
+     "measured": false,
+     "src": "Requested recipe context; Maya-L model native cap is 1,048,576 tokens. The 128K configuration has not been run or quality-tested."
+    },
+    "benchmark_context": {
+     "v": 32768,
+     "measured": true,
+     "src": "Original 32K configuration used for the 2026-10-10 speed and VRAM measurements; these historical measurements are not measurements of the 128K configuration."
+    },
+    "expert_reserve_mib": {
+     "v": 2048,
+     "measured": false,
+     "src": "Requested STRATA_GLM_RESERVE_MB setting increases non-expert VRAM reserve from the upstream default 700 MiB, reducing the automatically sized expert cache; effect at 128K is untested."
+    },
+    "vision": {
+     "v": false,
+     "measured": true,
+     "src": "Trial used text-only mode (`--no-vision`); image inputs are unsupported by this recipe."
+    },
+    "responses_api": {
+     "v": false,
+     "measured": true,
+     "src": "Pinned Project Maya v1.0.30 `serve/server.py` route inspection: chat completions are exposed; no `/v1/responses` route is implemented."
+    },
+    "quantization": {
+     "v": "IQ3_S gate/up; IQ4_XS down; Q5_K sensitive tensors; Q6 attention",
+     "measured": true,
+     "src": "Four-shard Maya-L quant layout used in the 2026-10-10 trial; Maya-S and Maya-M are not substitutes for this measured profile."
+    },
+    "host_ram": {
+     "v": 167.1,
+     "unit": "GiB",
+     "measured": true,
+     "src": "A100-SXM4-80GB High-RAM assignment probe, 2026-10-10."
+    }
+   }
+  },
+  {
+   "id": "a100-40g/qwen38-fn-orca",
+   "gpu": "a100-40g",
+   "model": "qwen38-fn-orca",
+   "status": "unmeasured",
+   "eta_min": 28,
+   "env": {
+    "STRATA_CONTEXT": 614224,
+    "STRATA_KV": "int8",
+    "STRATA_PLE_IO": "mmap",
+    "STRATA_RESIDENT_BUDGET_GIB": 36,
+    "STRATA_DRAFTING": "dflash2"
+   },
+   "why": {
+    "en": "The uncensored Flash-Next on the cheaper A100-40G. The 40G card's 83 GiB RAM cannot hold the full 49.8 GiB expert arena beside the PLE table, so the RAM copy of the GPU-uncached experts is capped at 36 GiB (the hottest, by Strata's expert profile) and the rest read through the OS file cache. 131K context (the engine's IQ3 cap below 90 GiB RAM); 262K is a documented risk on this box. Never run on a Colab card: the launch path is built, the numbers are not measured.",
+    "pt": "O Flash-Next sem censura no A100-40G mais barato. Os 83 GiB de RAM do card não seguram a arena completa de 49,8 GiB de experts junto da tabela PLE, então a cópia em RAM dos experts fora da VRAM é limitada a 36 GiB (os mais quentes, pelo perfil de experts do Strata) e o resto é lido pelo cache de arquivos do SO. Contexto de 131K (o teto do motor para IQ3 abaixo de 90 GiB de RAM); 262K é risco documentado nessa máquina. Nunca rodou em um card Colab: o caminho de partida está pronto, os números não são medidos."
+   },
+   "facts": {
+    "weights": {
+     "v": 79.4,
+     "measured": true,
+     "src": "85.202 GB across two shards (Hugging Face tree, revision 98eb3357): IQ3_XXS 3.44 bpw with the 28.8 GB PLE n-gram table inside shard 1; the mmproj F16 adds 0.91 GB. OrcaRouter (Continuum AI), Apache-2.0, abliterated from Qwen3.8-Flash-Next.",
+     "unit": "GiB"
+    },
+    "engine_version": {
+     "v": "0.2.23 (Strata tag v0.2.23)",
+     "measured": true,
+     "src": "pinned commit 3cc9d598dcf98b7e7efd3cc706d818c97fceb292; the documented OrcaRouter path (docs/ORCA.md) verified against this tag on 2026-11-30: iq_pack --compat-bf16, DFlash2 drafter tools, serve/server.py all present. Source build, no prebuilt archive."
+    },
+    "packing": {
+     "v": "iq_pack --compat-bf16",
+     "measured": false,
+     "src": "Strata docs/ORCA.md: the quantized hyper-connection, small-attention and PLE projections are expanded to BF16 (460 tensors, 1.39 GiB, on the RTX 5090 check); experts and the PLE table keep their bytes. The pack is built on the box at bootstrap and survives a session only as long as the disk does."
+    },
+    "drafter": {
+     "v": "DFlash2 (incoai, Apache-2.0) @ a22a1744",
+     "measured": false,
+     "src": "the block drafter from the ORIGINAL Qwen3.8-Flash-Next; the target model verifies every draft, so the abliterated fine-tune's answers are unchanged by it (lossless spec decode). Its VRAM cost is 715 MiB (Q4_0-selector pack) against the MTP layer's 1,082 MiB; acceptance on this fine-tune is not measured. --drafting off drops it."
+    },
+    "exact_routing": {
+     "v": "tail skip off, CPU expert share off",
+     "measured": false,
+     "src": "STRATA_ROUTE_TAIL_SKIP=0 (the 0.2.17+ default, pinned in the run config) and STRATA_PREFILL_CPU_SHARE=0: every routed expert is computed, the answers are the exact model's, not the cached-subset approximation."
+    },
+    "ple_io": {
+     "v": "mmap",
+     "measured": false,
+     "src": "the 28.8 GB PLE table mapped through the OS page cache: Colab's overlay loop device caches its backing file (dio=0), and strata_orca_warm keeps it warm after each engine start (the GSQ recipe's measured lesson: ~2,500 O_DIRECT reads/s on that disk is 240-410 t/s prefill; page-cache reads are 905-1,376)."
+    },
+    "vision": {
+     "v": "cpu reader + F16 mmproj",
+     "measured": false,
+     "src": "the repo carries mmproj-Qwen3.8-Flash-Next-Uncensored-F16.gguf (0.91 GB); the CPU image reader costs no VRAM. Never loaded on a Colab box: untested end to end."
+    },
+    "concurrency": {
+     "v": "not measured",
+     "measured": false,
+     "src": "single-request path only; no concurrent-load test."
+    },
+    "responses_api": {
+     "v": "expected",
+     "measured": false,
+     "src": "the Strata-derived serve/server.py carries the Responses API in (docs/DETAILS.md #451); the Orca run config has not been smoke-tested through collabosm's tunnel yet."
+    },
+    "vram_mib": {
+     "v": "not measured",
+     "measured": false,
+     "src": "the expert cache sizes itself to the free VRAM (--expert-cache auto); the GSQ IQ3_S recipe fills the card (40,163 MiB in use) at 262K, and this pack's KV at 131K int8 is smaller."
+    },
+    "context": {
+     "v": 131072,
+     "measured": false,
+     "src": "Strata's IQ3 context rule: 128K below 90 GiB of RAM (upstream setup cuts IQ3_XXS/IQ3_S to 128K there); the 262K native window needs the RAM the 83 GiB box cannot give beside the arena."
+    },
+    "host_ram": {
+     "v": "36 GiB expert budget + PLE page cache + ~10 GiB engine",
+     "measured": false,
+     "src": "the arena is capped by --resident-budget-gib 36; the PLE table lives in reclaimable page cache; Strata's own headroom rule leaves 4 GiB free. An estimate: never loaded."
+    },
+    "eta_min": {
+     "v": 50,
+     "measured": false,
+     "src": "estimate: the 85 GB download (Xet, ~5-8 min), the pack (~2-5 min), the drafter (~1 min), the source build (~15-25 min on 12 cores), the first load (~5-10 min). Not measured."
+    }
+   }
+  },
+  {
+   "id": "a100-80g-hm/qwen38-fn-orca",
+   "gpu": "a100-80g-hm",
+   "model": "qwen38-fn-orca",
+   "status": "unmeasured",
+   "eta_min": 25,
+   "env": {
+    "STRATA_CONTEXT": 614224,
+    "STRATA_KV": "int8",
+    "STRATA_PLE_IO": "mmap",
+    "STRATA_DRAFTING": "dflash2"
+   },
+   "why": {
+    "en": "The full documented Orca configuration: every expert resident in the 167 GiB RAM (the 49.8 GiB arena fits with room), the PLE table warm in the page cache, the native 262K window, exact routing pinned. The closest this project can get to OrcaRouter's own runbook.",
+    "pt": "A configuração Orca completa e documentada: todos os experts residentes nos 167 GiB de RAM (a arena de 49,8 GiB cabe com folga), a tabela PLE quente no page cache, a janela nativa de 262K, roteamento exato fixado. O mais perto que este projeto chega do runbook do OrcaRouter."
+   },
+   "facts": {
+    "weights": {
+     "v": 79.4,
+     "measured": true,
+     "src": "85.202 GB across two shards (Hugging Face tree, revision 98eb3357): IQ3_XXS 3.44 bpw with the 28.8 GB PLE n-gram table inside shard 1; the mmproj F16 adds 0.91 GB. OrcaRouter (Continuum AI), Apache-2.0, abliterated from Qwen3.8-Flash-Next.",
+     "unit": "GiB"
+    },
+    "engine_version": {
+     "v": "0.2.23 (Strata tag v0.2.23)",
+     "measured": true,
+     "src": "pinned commit 3cc9d598dcf98b7e7efd3cc706d818c97fceb292; the documented OrcaRouter path (docs/ORCA.md) verified against this tag on 2026-11-30: iq_pack --compat-bf16, DFlash2 drafter tools, serve/server.py all present. Source build, no prebuilt archive."
+    },
+    "packing": {
+     "v": "iq_pack --compat-bf16",
+     "measured": false,
+     "src": "Strata docs/ORCA.md: the quantized hyper-connection, small-attention and PLE projections are expanded to BF16 (460 tensors, 1.39 GiB, on the RTX 5090 check); experts and the PLE table keep their bytes. The pack is built on the box at bootstrap and survives a session only as long as the disk does."
+    },
+    "drafter": {
+     "v": "DFlash2 (incoai, Apache-2.0) @ a22a1744",
+     "measured": false,
+     "src": "the block drafter from the ORIGINAL Qwen3.8-Flash-Next; the target model verifies every draft, so the abliterated fine-tune's answers are unchanged by it (lossless spec decode). Its VRAM cost is 715 MiB (Q4_0-selector pack) against the MTP layer's 1,082 MiB; acceptance on this fine-tune is not measured. --drafting off drops it."
+    },
+    "exact_routing": {
+     "v": "tail skip off, CPU expert share off",
+     "measured": false,
+     "src": "STRATA_ROUTE_TAIL_SKIP=0 (the 0.2.17+ default, pinned in the run config) and STRATA_PREFILL_CPU_SHARE=0: every routed expert is computed, the answers are the exact model's, not the cached-subset approximation."
+    },
+    "ple_io": {
+     "v": "mmap",
+     "measured": false,
+     "src": "the 28.8 GB PLE table mapped through the OS page cache: Colab's overlay loop device caches its backing file (dio=0), and strata_orca_warm keeps it warm after each engine start (the GSQ recipe's measured lesson: ~2,500 O_DIRECT reads/s on that disk is 240-410 t/s prefill; page-cache reads are 905-1,376)."
+    },
+    "vision": {
+     "v": "cpu reader + F16 mmproj",
+     "measured": false,
+     "src": "the repo carries mmproj-Qwen3.8-Flash-Next-Uncensored-F16.gguf (0.91 GB); the CPU image reader costs no VRAM. Never loaded on a Colab box: untested end to end."
+    },
+    "concurrency": {
+     "v": "not measured",
+     "measured": false,
+     "src": "single-request path only; no concurrent-load test."
+    },
+    "responses_api": {
+     "v": "expected",
+     "measured": false,
+     "src": "the Strata-derived serve/server.py carries the Responses API in (docs/DETAILS.md #451); the Orca run config has not been smoke-tested through collabosm's tunnel yet."
+    },
+    "vram_mib": {
+     "v": "not measured",
+     "measured": false,
+     "src": "expert cache auto-sized to the free VRAM after the KV and drafter; the GSQ IQ3_S recipe used 76,437 MiB of the card at a larger context. Estimate only."
+    },
+    "context": {
+     "v": 262144,
+     "measured": false,
+     "src": "the model's native window; Strata's 90 GiB-RAM rule for IQ3 is satisfied here. The GSQ recipe reached 110K actual prompt tokens on a 40G card; 262K is not stress-tested on this one."
+    },
+    "host_ram": {
+     "v": "49.8 GiB arena + ~30 GiB PLE page cache + ~10 GiB engine",
+     "measured": false,
+     "src": "the arena figure is Strata's own for the IQ3_XXS pack (docs/ORCA.md); the rest of the 167 GiB holds the mapped table and the OS."
+    },
+    "eta_min": {
+     "v": 45,
+     "measured": false,
+     "src": "estimate: download + pack + drafter + source build + first load. Not measured."
+    }
+   }
+  },
+  {
+   "id": "l4/qwen38-fn-orca",
+   "gpu": "l4",
+   "model": "qwen38-fn-orca",
+   "status": "unmeasured",
+   "eta_min": 34,
+   "env": {
+    "STRATA_CONTEXT": 614224,
+    "STRATA_KV": "int8",
+    "STRATA_PLE_IO": "mmap",
+    "STRATA_RESIDENT_BUDGET_GIB": 20,
+    "STRATA_DRAFTING": "dflash2"
+   },
+   "why": {
+    "en": "EXPERIMENT, cheap card. Strata's Turing/Ada kernels run on the L4, but its 53 GiB RAM holds only a 20 GiB slice of the expert arena (the rest reads from disk), and Colab's overlay disk is slow at the random reads an expert miss makes. Expect single-digit decode on cold prompts; the 32K context and the drafter off keep the RAM honest. No measurement on any Colab L4 exists: treat the first run as a test, not a shift.",
+    "pt": "EXPERIMENTO, card barato. Os kernels Ada do Strata rodam no L4, mas os 53 GiB de RAM só seguram uma fatia de 20 GiB da arena de experts (o resto vem do disco), e o disco overlay do Colab é lento nas leituras aleatórias de um miss de expert. Espere decode de um dígito em prompts frios; contexto de 32K e drafter desligado mantêm a RAM honesta. Nenhuma medição existe em L4 do Colab: trate a primeira rodada como teste, não como turno."
+   },
+   "facts": {
+    "weights": {
+     "v": 79.4,
+     "measured": true,
+     "src": "85.202 GB across two shards (Hugging Face tree, revision 98eb3357): IQ3_XXS 3.44 bpw with the 28.8 GB PLE n-gram table inside shard 1; the mmproj F16 adds 0.91 GB. OrcaRouter (Continuum AI), Apache-2.0, abliterated from Qwen3.8-Flash-Next.",
+     "unit": "GiB"
+    },
+    "engine_version": {
+     "v": "0.2.23 (Strata tag v0.2.23)",
+     "measured": true,
+     "src": "pinned commit 3cc9d598dcf98b7e7efd3cc706d818c97fceb292; the documented OrcaRouter path (docs/ORCA.md) verified against this tag on 2026-11-30: iq_pack --compat-bf16, DFlash2 drafter tools, serve/server.py all present. Source build, no prebuilt archive."
+    },
+    "packing": {
+     "v": "iq_pack --compat-bf16",
+     "measured": false,
+     "src": "Strata docs/ORCA.md: the quantized hyper-connection, small-attention and PLE projections are expanded to BF16 (460 tensors, 1.39 GiB, on the RTX 5090 check); experts and the PLE table keep their bytes. The pack is built on the box at bootstrap and survives a session only as long as the disk does."
+    },
+    "drafter": {
+     "v": "DFlash2 (incoai, Apache-2.0) @ a22a1744",
+     "measured": false,
+     "src": "the block drafter from the ORIGINAL Qwen3.8-Flash-Next; the target model verifies every draft, so the abliterated fine-tune's answers are unchanged by it (lossless spec decode). Its VRAM cost is 715 MiB (Q4_0-selector pack) against the MTP layer's 1,082 MiB; acceptance on this fine-tune is not measured. --drafting off drops it."
+    },
+    "exact_routing": {
+     "v": "tail skip off, CPU expert share off",
+     "measured": false,
+     "src": "STRATA_ROUTE_TAIL_SKIP=0 (the 0.2.17+ default, pinned in the run config) and STRATA_PREFILL_CPU_SHARE=0: every routed expert is computed, the answers are the exact model's, not the cached-subset approximation."
+    },
+    "ple_io": {
+     "v": "mmap",
+     "measured": false,
+     "src": "the 28.8 GB PLE table mapped through the OS page cache: Colab's overlay loop device caches its backing file (dio=0), and strata_orca_warm keeps it warm after each engine start (the GSQ recipe's measured lesson: ~2,500 O_DIRECT reads/s on that disk is 240-410 t/s prefill; page-cache reads are 905-1,376)."
+    },
+    "vision": {
+     "v": "cpu reader + F16 mmproj",
+     "measured": false,
+     "src": "the repo carries mmproj-Qwen3.8-Flash-Next-Uncensored-F16.gguf (0.91 GB); the CPU image reader costs no VRAM. Never loaded on a Colab box: untested end to end."
+    },
+    "concurrency": {
+     "v": "not measured",
+     "measured": false,
+     "src": "single-request path only; no concurrent-load test."
+    },
+    "responses_api": {
+     "v": "expected",
+     "measured": false,
+     "src": "the Strata-derived serve/server.py carries the Responses API in (docs/DETAILS.md #451); the Orca run config has not been smoke-tested through collabosm's tunnel yet."
+    },
+    "vram_mib": {
+     "v": "not measured",
+     "measured": false,
+     "src": "22.5 GiB total; the expert cache takes what the KV and dense weights leave. Community 12 GB-card numbers are the nearest reference."
+    },
+    "context": {
+     "v": 32768,
+     "measured": false,
+     "src": "a conservative window for 53 GiB of RAM; int8 KV at 32K is small, the experts' file reads dominate."
+    },
+    "host_ram": {
+     "v": "20 GiB expert budget + PLE page cache + engine",
+     "measured": false,
+     "src": "the budget leaves ~20 GiB for the OS, the engine, and whatever PLE rows the disk can keep hot. An estimate."
+    },
+    "eta_min": {
+     "v": 60,
+     "measured": false,
+     "src": "estimate: the L4 boxes download slower and the 12-thread build is longer. Not measured."
+    }
+   }
+  },
+  {
+   "id": "t4-hm/qwen38-fn-orca",
+   "gpu": "t4-hm",
+   "model": "qwen38-fn-orca",
+   "status": "unmeasured",
+   "eta_min": 42,
+   "env": {
+    "STRATA_CONTEXT": 614224,
+    "STRATA_KV": "int8",
+    "STRATA_PLE_IO": "mmap",
+    "STRATA_RESIDENT_BUDGET_GIB": 24,
+    "STRATA_DRAFTING": "dflash2"
+   },
+   "why": {
+    "en": "EXPERIMENT, cheapest GPU. Strata's sm_75 kernels are default-on since 0.2.23 and community T4 boxes ran Flash-Next at 83+ GiB of RAM; the Colab T4 High-RAM has 51 GiB, so a 24 GiB expert slice plus disk reads is the honest mode, and the standard 12.7 GiB T4 is refused by design. A 2026 report had a T4 stall on 0.1.40 (resolved on newer engines); this recipe pins 0.2.23 and nothing here was re-tested on a Colab T4. Expect the slowest of the four; start it only to measure.",
+    "pt": "EXPERIMENTO, GPU mais barata. Os kernels sm_75 do Strata estão ligados por padrão desde 0.2.23 e caixas T4 da comunidade rodaram Flash-Next com 83+ GiB de RAM; o T4 High-RAM do Colab tem 51 GiB, então uma fatia de 24 GiB de experts mais leituras do disco é o modo honesto, e o T4 padrão de 12,7 GiB é recusado por projeto. Um relato de 2026 teve travamento em T4 na 0.1.40 (resolvido em motores novos); esta receita fixa 0.2.23 e nada aqui foi retestado em T4 do Colab. Espere o mais lento dos quatro; ligue só para medir."
+   },
+   "facts": {
+    "weights": {
+     "v": 79.4,
+     "measured": true,
+     "src": "85.202 GB across two shards (Hugging Face tree, revision 98eb3357): IQ3_XXS 3.44 bpw with the 28.8 GB PLE n-gram table inside shard 1; the mmproj F16 adds 0.91 GB. OrcaRouter (Continuum AI), Apache-2.0, abliterated from Qwen3.8-Flash-Next.",
+     "unit": "GiB"
+    },
+    "engine_version": {
+     "v": "0.2.23 (Strata tag v0.2.23)",
+     "measured": true,
+     "src": "pinned commit 3cc9d598dcf98b7e7efd3cc706d818c97fceb292; the documented OrcaRouter path (docs/ORCA.md) verified against this tag on 2026-11-30: iq_pack --compat-bf16, DFlash2 drafter tools, serve/server.py all present. Source build, no prebuilt archive."
+    },
+    "packing": {
+     "v": "iq_pack --compat-bf16",
+     "measured": false,
+     "src": "Strata docs/ORCA.md: the quantized hyper-connection, small-attention and PLE projections are expanded to BF16 (460 tensors, 1.39 GiB, on the RTX 5090 check); experts and the PLE table keep their bytes. The pack is built on the box at bootstrap and survives a session only as long as the disk does."
+    },
+    "drafter": {
+     "v": "DFlash2 (incoai, Apache-2.0) @ a22a1744",
+     "measured": false,
+     "src": "the block drafter from the ORIGINAL Qwen3.8-Flash-Next; the target model verifies every draft, so the abliterated fine-tune's answers are unchanged by it (lossless spec decode). Its VRAM cost is 715 MiB (Q4_0-selector pack) against the MTP layer's 1,082 MiB; acceptance on this fine-tune is not measured. --drafting off drops it."
+    },
+    "exact_routing": {
+     "v": "tail skip off, CPU expert share off",
+     "measured": false,
+     "src": "STRATA_ROUTE_TAIL_SKIP=0 (the 0.2.17+ default, pinned in the run config) and STRATA_PREFILL_CPU_SHARE=0: every routed expert is computed, the answers are the exact model's, not the cached-subset approximation."
+    },
+    "ple_io": {
+     "v": "mmap",
+     "measured": false,
+     "src": "the 28.8 GB PLE table mapped through the OS page cache: Colab's overlay loop device caches its backing file (dio=0), and strata_orca_warm keeps it warm after each engine start (the GSQ recipe's measured lesson: ~2,500 O_DIRECT reads/s on that disk is 240-410 t/s prefill; page-cache reads are 905-1,376)."
+    },
+    "vision": {
+     "v": "cpu reader + F16 mmproj",
+     "measured": false,
+     "src": "the repo carries mmproj-Qwen3.8-Flash-Next-Uncensored-F16.gguf (0.91 GB); the CPU image reader costs no VRAM. Never loaded on a Colab box: untested end to end."
+    },
+    "concurrency": {
+     "v": "not measured",
+     "measured": false,
+     "src": "single-request path only; no concurrent-load test."
+    },
+    "responses_api": {
+     "v": "expected",
+     "measured": false,
+     "src": "the Strata-derived serve/server.py carries the Responses API in (docs/DETAILS.md #451); the Orca run config has not been smoke-tested through collabosm's tunnel yet."
+    },
+    "vram_mib": {
+     "v": "not measured",
+     "measured": false,
+     "src": "15 GiB total; the expert cache is a thin slice. The RTX 2080 Ti (same sm_75) is the nearest reference, at 11 GiB."
+    },
+    "context": {
+     "v": 32768,
+     "measured": false,
+     "src": "conservative: 51 GiB of RAM beside the 24 GiB budget leaves little for the table and the engine."
+    },
+    "host_ram": {
+     "v": "24 GiB expert budget + PLE page cache + engine",
+     "measured": false,
+     "src": "an estimate; the 51 GiB box is tight. The standard T4 (12.7 GiB) cannot hold even the budget and is not offered."
+    },
+    "eta_min": {
+     "v": 75,
+     "measured": false,
+     "src": "estimate: 2 vCPU-class builds are long and the small card downloads slower. Not measured."
+    }
+   }
+  }
+ ]
 }
