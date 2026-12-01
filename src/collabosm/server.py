@@ -1,0 +1,413 @@
+"""FastAPI Control Plane & async OpenAI-compatible SSE gateway (zero globals, zero mock flags)."""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import threading
+import time
+import urllib.parse
+from collections.abc import AsyncIterator, Callable
+from pathlib import Path
+from typing import Any
+
+import httpx
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from pydantic import BaseModel
+
+from collabosm.config import ASSETS_DIR, ICONS_DIR, SHELL_HTML, UPSTREAM_DIR, ServerSettings
+from collabosm.control import ControlPlane
+
+LOOPBACK_NAMES = ("127.0.0.1", "localhost", "::1", "testserver")
+NO_LIVE_SESSION_MSG = (
+    "No GPU instance is running: select a recipe in the Control Plane tab and wait for Ready before sending."
+)
+SELECT_STATUS_CODES = {
+    "unknown_recipe": 404,
+    "busy": 409,
+    "budget": 409,
+    "placeholder": 409,
+    "stop_first": 409,
+    "stale_ledger": 409,
+    "colab_setup": 409,
+    "colab_native": 409,
+    "attached": 409,
+    "hf_token": 409,
+    "error": 400,
+}
+
+
+class SelectRequest(BaseModel):
+    recipe: str | None = None
+    confirm: bool = False
+    overrides: dict[str, Any] | None = None
+
+
+class Meter:
+    """Measure TTFT and server-reported prefill/decode timings across Chat & Responses streams."""
+
+    FIRST = (
+        "response.output_text.delta",
+        "response.reasoning_text.delta",
+        "response.custom_tool_call_input.delta",
+        "response.function_call_arguments.delta",
+    )
+
+    def __init__(self) -> None:
+        self.t0 = time.time()
+        self.ttft: float | None = None
+        self.timings: dict[str, Any] | None = None
+        self.usage: dict[str, Any] | None = None
+
+    def feed(self, line: bytes) -> None:
+        if not line.startswith(b"data: {"):
+            return
+        try:
+            ev = json.loads(line[6:])
+        except ValueError:
+            return
+        self._take(ev)
+        if self.ttft is None:
+            d = ((ev.get("choices") or [{}])[0] or {}).get("delta") or {}
+            if d.get("content") or d.get("reasoning_content") or (
+                ev.get("type") in self.FIRST and ev.get("delta")
+            ):
+                self.ttft = time.time() - self.t0
+
+    def whole(self, data: bytes) -> None:
+        with contextlib.suppress(ValueError):
+            self._take(json.loads(data))
+
+    def _take(self, ev: Any) -> None:
+        if isinstance(ev, dict):
+            self.timings = ev.get("timings") or self.timings
+            self.usage = ev.get("usage") or self.usage
+            if isinstance(ev.get("response"), dict):
+                self.usage = ev["response"].get("usage") or self.usage
+
+    def result(self) -> dict[str, Any] | None:
+        if self.ttft is None and not self.timings:
+            return None
+        t, u = self.timings or {}, self.usage or {}
+        total = u.get("prompt_tokens", u.get("input_tokens"))
+        cached = (u.get("prompt_tokens_details") or u.get("input_tokens_details") or {}).get(
+            "cached_tokens"
+        )
+        new = (total - (cached or 0)) if isinstance(total, int) else None
+
+        def rate(n: Any, ms: Any, given: Any) -> float | None:
+            if given:
+                return float(given)
+            return round(n / ms * 1000.0, 1) if n and ms else None
+
+        return {
+            "at": int(time.time()),
+            "source": "server" if t else "proxy",
+            "ttft_s": round(self.ttft, 3) if self.ttft is not None else None,
+            "total_s": round(time.time() - self.t0, 2),
+            "prefill": rate(t.get("prompt_n"), t.get("prompt_ms"), t.get("prompt_per_second")),
+            "decode": rate(t.get("predicted_n"), t.get("predicted_ms"), t.get("predicted_per_second")),
+            "prompt_n": t.get("prompt_n", new),
+            "prompt_total": (((t.get("prompt_n") or 0) + (t.get("cache_n") or 0)) if t else total),
+            "cache_n": t.get("cache_n", cached),
+            "predicted_n": t.get("predicted_n", u.get("completion_tokens", u.get("output_tokens"))),
+        }
+
+
+def webui_ctx(server: dict[str, Any] | None, default: int) -> int:
+    n_ctx = int((server or {}).get("cache_max_tokens") or default)
+    window = ((server or {}).get("context") or {}).get("max_positions")
+    return min(n_ctx, int(window)) if window else n_ctx
+
+
+def names_this_server(hostport: str, *, host: str, port: int) -> bool:
+    try:
+        parts = urllib.parse.urlsplit("//" + hostport)
+        h, p = parts.hostname, parts.port
+    except ValueError:
+        return False
+    if h == "testserver" and p is None:
+        return True
+    return (p or 80) == port and (h in LOOPBACK_NAMES or h == host)
+
+
+def app_answers(url: str) -> bool:
+    """True if a live collabosm instance is already serving at `url`."""
+    try:
+        r = httpx.get(url.rstrip("/") + "/control/status", timeout=1.5)
+        data = r.json()
+        return isinstance(data, dict) and "stage" in data and "colab" in data
+    except Exception:
+        return False
+
+
+def create_app(
+    control: ControlPlane,
+    settings: ServerSettings | None = None,
+    *,
+    shutdown_fn: Callable[[], None] | None = None,
+) -> FastAPI:
+    cfg = settings or control.settings
+    app = FastAPI(title="collabosm", docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.control = control
+    app.state.settings = cfg
+
+    # ---- CSRF & DNS-rebinding protection --------------------------------- #
+
+    @app.middleware("http")
+    async def same_origin_guard(request: Request, call_next: Any) -> Response:
+        host_hdr = request.headers.get("host") or ""
+        if not names_this_server(host_hdr, host=cfg.host, port=cfg.port):
+            return JSONResponse(
+                {"error": {"message": "Host does not name this server", "type": "cross_site_refused"}},
+                status_code=403,
+            )
+        if request.method == "POST":
+            ctype = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+            if ctype != "application/json":
+                return JSONResponse(
+                    {"error": {"message": "POST bodies must be application/json", "type": "cross_site_refused"}},
+                    status_code=415,
+                )
+            origin = request.headers.get("origin")
+            if origin is not None:
+                u = urllib.parse.urlsplit(origin)
+                if u.scheme != "http" or not names_this_server(u.netloc, host=cfg.host, port=cfg.port):
+                    return JSONResponse(
+                        {"error": {"message": "cross-origin POST refused", "type": "cross_site_refused"}},
+                        status_code=403,
+                    )
+            site = (request.headers.get("sec-fetch-site") or "").lower()
+            if site and site not in ("same-origin", "none"):
+                return JSONResponse(
+                    {"error": {"message": "cross-site POST refused", "type": "cross_site_refused"}},
+                    status_code=403,
+                )
+        return await call_next(request)
+
+    # ---- Control Plane API ----------------------------------------------- #
+
+    @app.get("/healthz")
+    async def healthz() -> JSONResponse:
+        return JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
+
+    @app.get("/control/status")
+    async def control_status() -> JSONResponse:
+        return JSONResponse(control.status(), headers={"Cache-Control": "no-store"})
+
+    @app.post("/control/select")
+    async def control_select(req: SelectRequest) -> JSONResponse:
+        res = control.select(req.recipe, confirm=req.confirm, overrides=req.overrides)
+        status = SELECT_STATUS_CODES.get(str(res.get("code")), 200)
+        return JSONResponse(res, status_code=status, headers={"Cache-Control": "no-store"})
+
+    @app.post("/control/cancel")
+    async def control_cancel() -> JSONResponse:
+        return JSONResponse(control.cancel(), headers={"Cache-Control": "no-store"})
+
+    @app.post("/control/stop")
+    async def control_stop() -> JSONResponse:
+        return JSONResponse(control.stop("manual"), headers={"Cache-Control": "no-store"})
+
+    @app.post("/control/couple")
+    async def control_couple() -> JSONResponse:
+        threading.Thread(target=control.couple, args=("manual",), daemon=True).start()
+        return JSONResponse({"ok": True, "code": "coupling"}, headers={"Cache-Control": "no-store"})
+
+    @app.post("/control/key")
+    async def control_key() -> JSONResponse:
+        res = control.reveal_key()
+        return JSONResponse(res, status_code=200 if res.get("ok") else 409, headers={"Cache-Control": "no-store"})
+
+    @app.post("/control/quit")
+    async def control_quit() -> JSONResponse:
+        if shutdown_fn is not None:
+            threading.Timer(0.15, shutdown_fn).start()
+        return JSONResponse({"ok": True, "code": "quitting"}, headers={"Cache-Control": "no-store"})
+
+    @app.post("/control/colab/{action}")
+    async def control_colab(action: str) -> JSONResponse:
+        actions = {
+            "install": control.colab_install,
+            "connect": control.colab_connect,
+            "cancel": control.colab_cancel,
+            "check": control.colab_check,
+            "disconnect": control.colab_disconnect,
+        }
+        fn = actions.get(action)
+        if fn is None:
+            return JSONResponse({"error": {"message": "no such route", "path": f"/control/colab/{action}"}}, status_code=404)
+        res = fn()
+        return JSONResponse(res, status_code=200 if res.get("ok") else 409, headers={"Cache-Control": "no-store"})
+
+    # ---- llama.cpp WebUI bridge endpoints -------------------------------- #
+
+    @app.get("/props")
+    async def props() -> JSONResponse:
+        st = control.status()
+        server = st.get("server") or {}
+        n_ctx = webui_ctx(server, cfg.ctx_default)
+        vision = bool((server.get("vision") or {}).get("available"))
+        name = st["live_model"] or "collabosm"
+        return JSONResponse(
+            {
+                "model_path": name,
+                "n_ctx": n_ctx,
+                "default_generation_settings": {"n_ctx": n_ctx},
+                "modalities": {"vision": vision, "audio": False},
+            },
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.get("/slots")
+    async def slots() -> JSONResponse:
+        st = control.status()
+        busy = st["stage"] in ("requesting", "uploading", "bootstrapping", "loading", "stopping")
+        return JSONResponse([{"id": 0, "is_processing": busy}], headers={"Cache-Control": "no-store"})
+
+    @app.api_route("/tools", methods=["GET", "POST"])
+    async def tools() -> JSONResponse:
+        return JSONResponse([], headers={"Cache-Control": "no-store"})
+
+    # ---- OpenAI-compatible async SSE proxy ------------------------------- #
+
+    async def _proxy(request: Request, body: bytes | None = None) -> Response:
+        live = control.backend_base()
+        path = request.url.path
+        if live is None:
+            if request.method == "GET" and path == "/v1/models" and "embed=1" in (
+                request.headers.get("referer") or ""
+            ):
+                return JSONResponse({"object": "list", "data": []}, headers={"Cache-Control": "no-store"})
+            return JSONResponse(
+                {"error": {"message": NO_LIVE_SESSION_MSG, "type": "no_live_session"}},
+                status_code=503,
+                headers={"Cache-Control": "no-store"},
+            )
+
+        query = f"?{request.url.query}" if request.url.query else ""
+        target_url = f"{live}{path}{query}"
+        fwd_headers: dict[str, str] = {}
+        for k, v in request.headers.items():
+            kl = k.lower()
+            if kl in ("host", "content-length", "accept-encoding", "connection", "cookie", "authorization"):
+                continue
+            fwd_headers[k] = v
+        vm_key = control.api_key()
+        if vm_key:
+            fwd_headers["Authorization"] = f"Bearer {vm_key}"
+
+        meter = (
+            Meter()
+            if request.method == "POST" and path.endswith(("/chat/completions", "/responses"))
+            else None
+        )
+
+        client = httpx.AsyncClient(timeout=httpx.Timeout(cfg.proxy_timeout_s, connect=30.0))
+        try:
+            req = client.build_request(request.method, target_url, headers=fwd_headers, content=body)
+            resp = await client.send(req, stream=True)
+        except Exception as exc:
+            await client.aclose()
+            return JSONResponse(
+                {"error": {"message": repr(exc), "type": "upstream_error"}},
+                status_code=502,
+                headers={"Cache-Control": "no-store"},
+            )
+
+        resp_headers = {
+            k: v
+            for k, v in resp.headers.items()
+            if k.lower() not in ("content-length", "transfer-encoding", "connection")
+            and not k.lower().startswith("access-control-")
+        }
+        ctype = resp.headers.get("content-type") or ""
+        if "text/event-stream" in ctype:
+
+            async def stream_sse() -> AsyncIterator[bytes]:
+                try:
+                    async for raw_line in resp.aiter_lines():
+                        line_b = (raw_line + "\n").encode("utf-8")
+                        if meter is not None:
+                            meter.feed(line_b)
+                        yield line_b
+                finally:
+                    await resp.aclose()
+                    await client.aclose()
+                    measured = meter.result() if meter is not None else None
+                    if measured:
+                        control.note_metrics(measured)
+
+            return StreamingResponse(stream_sse(), status_code=resp.status_code, headers=resp_headers)
+
+        try:
+            data = await resp.aread()
+        finally:
+            await resp.aclose()
+            await client.aclose()
+        if meter is not None:
+            meter.whole(data)
+            measured = meter.result()
+            if measured:
+                control.note_metrics(measured)
+        return Response(content=data, status_code=resp.status_code, headers=resp_headers)
+
+    @app.api_route("/v1/{rest:path}", methods=["GET", "POST"])
+    @app.api_route("/models/{rest:path}", methods=["GET", "POST"])
+    @app.api_route("/cors-proxy", methods=["GET", "POST"])
+    async def proxy_routes(request: Request) -> Response:
+        body: bytes | None = None
+        if request.method == "POST":
+            body = await request.body()
+            if request.url.path.endswith("/chat/completions") and body:
+                try:
+                    payload = json.loads(body)
+                    st = control.status()
+                    if st["stage"] == "ready" and st["live_model"]:
+                        payload["model"] = st["live_model"]
+                    control.note_outgoing_model(payload.get("model"))
+                    control.touch()
+                    body = json.dumps(payload).encode("utf-8")
+                except Exception:
+                    pass
+            else:
+                control.touch()
+        return await _proxy(request, body=body)
+
+    # ---- Shell & Vendored llama.cpp WebUI static serving ----------------- #
+
+    def _safe_file(target: Path, *, no_store: bool = False) -> Response:
+        resolved = target.resolve()
+        if not resolved.is_relative_to(ASSETS_DIR.resolve()):
+            return JSONResponse({"error": {"message": "path escapes assets root"}}, status_code=403)
+        if not resolved.is_file():
+            resolved = UPSTREAM_DIR / "index.html"
+            no_store = True
+        headers = {"Cache-Control": "no-store" if no_store or resolved.suffix == ".html" else "public, max-age=3600"}
+        return FileResponse(resolved, headers=headers)
+
+    @app.get("/")
+    async def root_page(request: Request) -> Response:
+        if request.query_params.get("embed") == "1":
+            return _safe_file(UPSTREAM_DIR / "index.html", no_store=True)
+        return _safe_file(SHELL_HTML, no_store=True)
+
+    @app.get("/shell")
+    @app.get("/shell/")
+    async def shell_page() -> Response:
+        return _safe_file(SHELL_HTML, no_store=True)
+
+    @app.get("/collabosm-icon.svg")
+    async def icon_svg() -> Response:
+        return _safe_file(ICONS_DIR / "collabosm.svg")
+
+    @app.get("/collabosm-icon.png")
+    async def icon_png() -> Response:
+        return _safe_file(ICONS_DIR / "collabosm.png")
+
+    @app.get("/{asset_path:path}")
+    async def upstream_assets(asset_path: str) -> Response:
+        return _safe_file(UPSTREAM_DIR / asset_path)
+
+    return app

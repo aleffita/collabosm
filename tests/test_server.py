@@ -1,0 +1,107 @@
+"""Tests for FastAPI routes, CSRF/DNS-rebinding guards, WebUI bridges, and SSE Meter."""
+
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from collabosm.server import Meter, create_app
+
+
+def test_core_routes_and_webui_bridges(make_control) -> None:
+    cp = make_control()
+    called_quit = []
+    app = create_app(cp, shutdown_fn=lambda: called_quit.append(True))
+    client = TestClient(app)
+
+    assert client.get("/healthz").json() == {"ok": True}
+
+    st = client.get("/control/status")
+    assert st.status_code == 200
+    body = st.json()
+    assert body["stage"] == "idle"
+    assert "fake" not in body
+    assert len(body["recipes"]) == 8
+
+    # Shell and embedded WebUI both serve cleanly
+    shell = client.get("/")
+    assert shell.status_code == 200
+    assert "Control Plane" in shell.text
+
+    embed = client.get("/?embed=1")
+    assert embed.status_code == 200
+    assert "<html" in embed.text.lower()
+
+    # llama.cpp WebUI bridge endpoints never 404/503 when idle
+    assert client.get("/tools").json() == []
+    assert client.post("/tools", json={}).status_code == 200
+    assert client.post("/tools", json={}).json() == []
+    assert client.get("/props").json()["n_ctx"] == 614224
+    assert client.get("/slots").json() == [{"id": 0, "is_processing": False}]
+
+    # Idle /v1/models: 200 empty list for embedded iframe, 503 for external clients
+    r_embed = client.get("/v1/models", headers={"Referer": "http://127.0.0.1:3020/?embed=1"})
+    assert r_embed.status_code == 200
+    assert r_embed.json() == {"object": "list", "data": []}
+
+    r_ext = client.get("/v1/models")
+    assert r_ext.status_code == 503
+
+    # Confirmation gate via HTTP
+    r_sel = client.post("/control/select", json={"recipe": "l4/qwen38-fn-orca", "overrides": {"context": 1048576}})
+    assert r_sel.status_code == 200
+    assert r_sel.json()["code"] == "confirm_required"
+    assert client.post("/control/cancel", json={}).json()["code"] == "cancelled"
+
+    # Quit endpoint answers before shutdown
+    r_quit = client.post("/control/quit", json={})
+    assert r_quit.status_code == 200
+    assert r_quit.json()["code"] == "quitting"
+
+
+def test_csrf_and_dns_rebinding_guards(make_control) -> None:
+    cp = make_control()
+    app = create_app(cp)
+    client = TestClient(app)
+
+    # DNS rebinding Host rejected
+    r_host = client.get("/control/status", headers={"Host": "evil.example.com:3020"})
+    assert r_host.status_code == 403
+
+    # Non-JSON POST rejected with 415
+    r_ctype = client.post("/control/cancel", content="{}", headers={"Content-Type": "text/plain"})
+    assert r_ctype.status_code == 415
+
+    # Cross-origin POST rejected with 403
+    r_origin = client.post(
+        "/control/cancel",
+        json={},
+        headers={"Origin": "http://evil.example.com"},
+    )
+    assert r_origin.status_code == 403
+
+    # Cross-site Sec-Fetch-Site rejected with 403
+    r_sfs = client.post("/control/cancel", json={}, headers={"Sec-Fetch-Site": "cross-site"})
+    assert r_sfs.status_code == 403
+
+
+def test_meter_parses_chat_and_responses_streams() -> None:
+    m1 = Meter()
+    m1.feed(b'data: {"choices":[{"delta":{"content":"hi"}}]}\n')
+    m1.feed(
+        b'data: {"choices":[],"timings":{"prompt_n":100,"cache_n":50,"prompt_ms":100.0,'
+        b'"predicted_n":20,"predicted_ms":200.0}}\n'
+    )
+    res1 = m1.result()
+    assert res1 is not None
+    assert res1["source"] == "server"
+    assert res1["prefill"] == 1000.0
+    assert res1["decode"] == 100.0
+    assert res1["prompt_total"] == 150
+
+    m2 = Meter()
+    m2.feed(b'data: {"type":"response.output_text.delta","delta":"hello"}\n')
+    m2.feed(b'data: {"type":"response.completed","response":{"usage":{"input_tokens":80,"output_tokens":10}}}\n')
+    res2 = m2.result()
+    assert res2 is not None
+    assert res2["source"] == "proxy"
+    assert res2["predicted_n"] == 10

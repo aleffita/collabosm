@@ -1,0 +1,290 @@
+"""Provisioner: upload VM payload kit, bootstrap runtime/weights, and wait for tunnel readiness."""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import os
+import re
+import sys
+import tempfile
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+from collabosm import recipes as registry
+from collabosm.colab.client import ColabClient
+from collabosm.colab.compat import hf_token
+from collabosm.config import VM_DIR, resolve_recipes_path
+
+KIT = (
+    "api_server.py",
+    "bootstrap.sh",
+    "serve.sh",
+    "strata.sh",
+    "strata-orca.sh",
+    "strata-feed-engine.sh",
+    "maya.sh",
+    "status.py",
+    "probe_gpu.py",
+)
+
+START_BOOTSTRAP = """import subprocess
+print(subprocess.run("rm -f /content/STATUS /content/endpoint.json /content/url.txt; "
+                     "nohup bash -lc 'source /content/collabosm_env.sh && bash /content/bootstrap.sh "
+                     "&& exec bash /content/serve.sh' > /content/bootstrap.log 2>&1 & echo BOOTSTRAPPING",
+                     shell=True, capture_output=True, text=True).stdout)
+"""
+
+
+def _lf_copy(src: Path, work: Path) -> Path:
+    data = src.read_bytes()
+    if b"\r\n" not in data:
+        return src
+    out = work / src.name
+    out.write_bytes(data.replace(b"\r\n", b"\n"))
+    return out
+
+
+def _minutes(x: float) -> str:
+    return f"{int(x)}" if float(x).is_integer() else f"{x:g}"
+
+
+class ColabProvisioner:
+    """Orchestrates Colab VM lifecycle (up / down / fetch / sessions)."""
+
+    def __init__(self, client: ColabClient | None = None) -> None:
+        self.client = client or ColabClient()
+
+    def up(
+        self,
+        *,
+        recipe_id: str | None = None,
+        session: str = "collabosm",
+        overrides: dict[str, str] | None = None,
+        recipes_path: Path | None = None,
+        on_line: Callable[[str], None] | None = None,
+    ) -> int:
+        emit = on_line or (lambda s: print(s, flush=True))
+
+        def say(msg: str) -> None:
+            emit(f"[up {time.strftime('%H:%M:%S', time.gmtime())}] {msg}")
+
+        def indented(text: str) -> None:
+            for line in (text or "").splitlines() or [""]:
+                emit("  " + line)
+
+        rid = recipe_id or os.environ.get("RECIPE") or registry.DEFAULT_RECIPE
+        env = dict(os.environ)
+        env["SESSION"] = session
+        env["RECIPE"] = rid
+        env.setdefault("RUNTIME", "wheel")
+        env.setdefault("PORT", "8090")
+
+        try:
+            poll_s = float(env.get("COLLABOSM_POLL_S") or 45)
+        except ValueError:
+            say("!! COLLABOSM_POLL_S must be a number")
+            return 2
+
+        for k, v in (overrides or {}).items():
+            if not registry.ENV_NAME.match(k):
+                say(f"!! bad override {k!r} (expected UPPER_KEY)")
+                return 2
+            env[k] = str(v)
+
+        try:
+            reg = registry.load(resolve_recipes_path(recipes_path))
+            row = registry.find(reg, rid)
+        except (OSError, ValueError, KeyError) as exc:
+            say(f"!! recipe {rid} cannot run: {exc}")
+            return 2
+
+        if row["status"] == "placeholder" and env.get("FORCE_RECIPE") != "1":
+            why = (row.get("why") or {}).get("en") or "it has no launch path yet"
+            say(f"!! {rid} is a placeholder: {why}")
+            return 3
+
+        for k, v in registry.launch_env(reg, rid).items():
+            env.setdefault(k, v)
+
+        try:
+            default_wait = 120 if env.get("ENGINE") == "maya" else (75 if env.get("STRATA_BUILD") == "1" else 50)
+            wait_min = float(env.get("WAIT_MIN") or default_wait)
+        except ValueError:
+            say("!! WAIT_MIN must be a number")
+            return 2
+
+        say(
+            f"recipe {rid}: {env['ACCELERATOR']} shape={env['SHAPE']} (>= {env['MIN_VRAM_GIB']} GiB) · "
+            f"{env['MODEL_REPO']}@{env['MODEL_REVISION'][:12]}"
+        )
+        if env.get("ENGINE") == "strata-orca":
+            say(
+                f"  Strata-Orca: {env.get('ORCA_QUANT')}, context={env.get('STRATA_CONTEXT')} "
+                f"kv={env.get('STRATA_KV')} kv_resident={env.get('STRATA_KV_RESIDENT') or 'full'} "
+                f"drafting={env.get('STRATA_DRAFTING')} ple={env.get('STRATA_PLE_IO')} "
+                f"vision={env.get('STRATA_VISION')}"
+            )
+        elif env.get("ENGINE") == "strata":
+            say(
+                f"  Strata: {env.get('STRATA_MODEL')}, context={env.get('STRATA_CONTEXT')} "
+                f"kv={env.get('STRATA_KV')} vision={env.get('STRATA_VISION')}"
+            )
+        else:
+            say(
+                f"  cache={env.get('CACHE_SIZE') or env.get('MAYA_CONTEXT')} "
+                f"cq={env.get('CACHE_QUANT') or '-'} vision={env.get('VISION') or '0'}"
+            )
+
+        if env.get("MODEL_GATE") == "hf":
+            tok, where = hf_token()
+            if not tok:
+                say(f"!! {rid} downloads {env.get('MODEL_REPO')}, a gated Hugging Face repo, and {where}")
+                say("   accept the model's terms and sign in: `hf auth login` (or export HF_TOKEN)")
+                return 2
+
+        say(f"restoring/creating the {env['ACCELERATOR']} box, shape {env['SHAPE']} (session: {session})")
+        max_vram = 45.0 if env.get("ENGINE") == "strata" and env.get("STRATA_BUILD") == "1" else None
+        rc, _res = self.client.restore_or_create(
+            session,
+            accelerator=env["ACCELERATOR"],
+            shape=env["SHAPE"],
+            min_vram_gib=float(env["MIN_VRAM_GIB"]),
+            max_vram_gib=max_vram,
+            on_line=emit,
+        )
+        if rc != 0:
+            say(
+                f"!! restore failed (rc={rc}). 6 = a box below {env['MIN_VRAM_GIB']} GiB was drawn and stopped."
+            )
+            return rc
+
+        with tempfile.TemporaryDirectory(prefix="collabosm-up-") as work_str:
+            work = Path(work_str)
+            say("uploading the toolkit")
+            for name in KIT:
+                src = _lf_copy(VM_DIR / name, work)
+                rc, _ = self.client.run_cli(["upload", "-s", session, str(src), "/content/" + name], timeout=180)
+                if rc != 0:
+                    say(f"  FAIL {name} (upload) - refusing to continue")
+                    return 1
+                say(f"  ok   {name}")
+
+            if env.get("MODEL_GATE") == "hf":
+                tok, where = hf_token()
+                if not tok:
+                    say(f"!! Hugging Face login vanished while starting ({where})")
+                    return 2
+                say(f"  ok   huggingface token ({where})")
+                tok_file = work / ".hf-token"
+                tok_file.write_text(tok, encoding="utf-8", newline="\n")
+                rc, _ = self.client.run_cli(
+                    ["upload", "-s", session, str(tok_file), "/content/.hf-token"], timeout=60
+                )
+                with contextlib.suppress(OSError):
+                    tok_file.unlink()
+                if rc != 0:
+                    say("!! could not upload the Hugging Face token - refusing to continue")
+                    return 1
+
+            say(f"bootstrapping (runtime={env['RUNTIME']})")
+            vmenv = registry.render_vmenv(reg, rid, environ=env)
+            env_file = work / "collabosm_env.sh"
+            env_file.write_text(vmenv, encoding="utf-8", newline="\n")
+            rc, _ = self.client.run_cli(
+                ["upload", "-s", session, str(env_file), "/content/collabosm_env.sh"], timeout=120
+            )
+            if rc != 0:
+                say("!! could not upload the launch environment - refusing to continue")
+                return 1
+
+            starter = work / "start_bootstrap.py"
+            starter.write_text(START_BOOTSTRAP, encoding="utf-8", newline="\n")
+            rc, out = self.client.run_cli(
+                ["exec", "-s", session, "--timeout", "150", "-f", str(starter)], timeout=200
+            )
+            if "BOOTSTRAPPING" not in out:
+                say(f"!! the bootstrap did not start on the VM - refusing to wait {_minutes(wait_min)} min")
+                return 1
+            emit("BOOTSTRAPPING")
+
+        say(f"waiting up to {_minutes(wait_min)} min for the endpoint")
+        deadline = time.time() + wait_min * 60
+        while time.time() < deadline:
+            time.sleep(poll_s)
+            _rc, out = self.client.run_cli(
+                ["exec", "-s", session, "--timeout", "60", "-f", str(VM_DIR / "status.py")], timeout=120
+            )
+            indented(out)
+            m = re.search(r"^stage: *stage=([a-z_]*)", out, re.M)
+            stage = m.group(1) if m else ""
+            if stage == "ready" and "health:         200" in out:
+                say("READY")
+                for line in out.splitlines():
+                    if line.startswith(("tunnel:", "models:")):
+                        emit("  " + line)
+                say("when you are done: collabosm down   (stopping is the whole point)")
+                return 0
+            if stage in ("serve_failed", "serve_timeout"):
+                say(f"!! serve.sh reported stage={stage} - see /content/serve.log on the VM")
+                return 8
+            if stage == "ready_no_tunnel":
+                say("!! the API is healthy on the VM but no tunnel URL was published - see /content/tunnel.log")
+                return 9
+            _brc, bout = self.client.run_cli(
+                ["exec", "-s", session, "--timeout", "60", "-f", str(VM_DIR / "bootstrap_ok.py")],
+                timeout=120,
+            )
+            if "bootstrap_failed" in bout:
+                indented(bout.split("bootstrap_failed", 1)[1])
+                say("!! bootstrap reported failure - the end of /content/bootstrap.log is above")
+                return 1
+
+        say(f"!! timed out after {_minutes(wait_min)} min")
+        return 7
+
+    def down(
+        self,
+        *,
+        session: str = "collabosm",
+        endpoint: str | None = None,
+        on_line: Callable[[str], None] | None = None,
+    ) -> int:
+        return self.client.stop_session(session, endpoint, on_line=on_line)
+
+
+def _cli_main(argv: list[str] | None = None) -> int:
+    with contextlib.suppress(Exception):
+        sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
+    ap = argparse.ArgumentParser(description="collabosm VM provisioner worker")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    up = sub.add_parser("up")
+    up.add_argument("--recipe", default=None)
+    up.add_argument("--session", default="collabosm")
+    up.add_argument("--recipes-file", default=None)
+    up.add_argument("--override", action="append", default=[])
+    dn = sub.add_parser("down")
+    dn.add_argument("--session", default="collabosm")
+    dn.add_argument("--endpoint", default=None)
+    a = ap.parse_args(argv)
+    prov = ColabProvisioner()
+    if a.cmd == "up":
+        ov: dict[str, str] = {}
+        for item in a.override:
+            k, sep, v = str(item).partition("=")
+            if not sep or not registry.ENV_NAME.match(k):
+                print(f"!! bad --override {item!r}", flush=True)
+                return 2
+            ov[k] = v
+        return prov.up(
+            recipe_id=a.recipe,
+            session=a.session,
+            overrides=ov,
+            recipes_path=Path(a.recipes_file) if a.recipes_file else None,
+        )
+    return prov.down(session=a.session, endpoint=a.endpoint)
+
+
+if __name__ == "__main__":
+    raise SystemExit(_cli_main())

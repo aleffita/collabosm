@@ -16,15 +16,17 @@ You pay Google for the GPU only while it runs. collabosm itself is free and open
 ## Quick start
 
 1. Make sure your Google account has **Colab compute units** (a paid plan, or pay-as-you-go).
-2. Install **Python 3.12 or newer**.
-3. Download collabosm, open a terminal in its folder, and run `python frontend/collabosm.py`. The page
-   (**http://127.0.0.1:3020**) opens in your browser by itself, and a **collabosm** shortcut appears
-   on your desktop for next time.
-4. Follow the **Colab** steps on the right: **Install**, then **Connect Google account**.
-5. Under **GPUs** press **Start**, then **Start — billing begins**. A few minutes later (about 6 for
-   the default A100-40G recipe, 11 for the A100-80G) the panel says **Ready**: chat. The A100-40G
-   Strata recipe is the exception: allow up to its 40-minute estimate. The experimental 80G
-   Maya-L option has a 110-minute first-run estimate. Press **Stop** when you are done.
+2. Install **[uv](https://docs.astral.sh/uv/)**.
+3. Clone collabosm, sync dependencies, and start the Control Plane:
+   ```bash
+   git clone https://github.com/aleffita/collabosm.git
+   cd collabosm
+   uv sync
+   uv run collabosm
+   ```
+   The Control Plane (**http://127.0.0.1:3020**) opens in your browser and exposes the OpenAI-compatible gateway at `http://127.0.0.1:3020/v1`.
+4. Click **Connect Google** in the top account panel (or run `uv run collabosm auth login`).
+5. Pick a GPU, model, and context window (614K–1M) in the **Control Plane** tab, click **Review & Launch**, and confirm billing. Press **Stop GPU** (or `uv run collabosm down`) when finished.
 
 Every step is explained below.
 
@@ -390,16 +392,15 @@ small collabosm app and your browser.
 
 ## Appendix
 
-### A. Try it without paying
+### A. Development & Testing (`uv` + `pytest` + `ruff`)
 
 ```bash
-python frontend/collabosm.py --mock
+uv sync
+uv run ruff check
+uv run pytest
 ```
 
-The whole panel works in rehearsal: the Colab section is already filled in, **Start** runs through
-every step in about half a minute, and the top bar says **Rehearsal · nothing billed**. Nothing is
-rented and nothing is billed. (There is no model to chat with in a rehearsal; developers can attach a
-stand-in, see [docs/DEVELOPER.md](docs/DEVELOPER.md).)
+All tests live under `tests/` using clean dependency injection against `ControlPlane` and FastAPI `TestClient` — no mock flags or fake provisioners exist in production runtime code.
 
 ### B. What it costs
 

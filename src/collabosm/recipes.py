@@ -1,0 +1,536 @@
+"""Recipe registry (recipes.json): validation, 614K-1M overrides, and VM launch env."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+from pathlib import Path
+from typing import Any
+
+from collabosm.config import resolve_recipes_path
+
+STATUSES = ("verified", "unmeasured", "placeholder")
+ENGINES = ("exl3", "strata", "maya", "strata-orca")
+DEFAULT_RECIPE = "a100-40g/qwen38-27b"
+ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
+GATES = ("none", "hf")
+DRAFTINGS = ("dflash2", "mtp", "off")
+ORCA_DRAFTINGS = ("dflash2", "off")
+
+MIN_CONTEXT_FLOOR = 614224
+MAX_CONTEXT_CEIL = 1048576
+
+VM_EXTRA = (
+    "RUNTIME",
+    "PORT",
+    "TUNNEL_TOKEN",
+    "PUBLIC_URL",
+    "THINKING_DEFAULT",
+    "MAX_NEW_TOKENS",
+    "IMAGE_URLS",
+    "MAX_IMAGE_BYTES",
+    "MAX_IMAGES",
+    "HF_HUB_DISABLE_XET",
+    "HF_ENDPOINT",
+    "STRATA_CONTEXT",
+    "STRATA_KV",
+    "STRATA_KV_RESIDENT",
+    "STRATA_PLE_IO",
+    "STRATA_RESIDENT_BUDGET_GIB",
+    "STRATA_DRAFTING",
+    "STRATA_ENGINE_ARGS",
+    "STRATA_VISION",
+    "STRATA_ENGINE_SOURCE",
+    "STRATA_ENGINE_VARIANT",
+    "STRATA_ROPE_SCALING",
+    "STRATA_ROPE_SCALE",
+    "STRATA_YARN_ORIG_CTX",
+    "STRATA_KV_PREFETCH",
+    "STRATA_QSA_ROWS",
+    "STRATA_BF16_TC",
+    "CACHE_SIZE",
+    "CACHE_QUANT",
+    "YARN_FACTOR",
+    "VISION",
+    "CONCURRENCY",
+    "MAYA_CONTEXT",
+    "MAYA_RESERVE_MB",
+)
+
+
+def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | None) -> dict[str, str]:
+    """Translate high-level composable runtime knobs into validated VM env vars."""
+    if not overrides or not isinstance(overrides, dict):
+        return {}
+    env = recipe_row.get("env") or {}
+    engine = env.get("ENGINE", "exl3")
+    native_ctx = int(recipe_row.get("native_ctx") or 262144)
+    out: dict[str, str] = {}
+
+    if overrides.get("context") is not None:
+        ctx = int(overrides["context"])
+        ctx = max(MIN_CONTEXT_FLOOR, min(MAX_CONTEXT_CEIL, ctx))
+        if engine in ("strata", "strata-orca"):
+            out["STRATA_CONTEXT"] = str(ctx)
+            if ctx > native_ctx:
+                scale_s = f"{round(ctx / float(native_ctx), 6):g}"
+                out["STRATA_ROPE_SCALING"] = "yarn"
+                out["STRATA_ROPE_SCALE"] = scale_s
+                out["STRATA_YARN_ORIG_CTX"] = str(native_ctx)
+                if engine == "strata":
+                    extra = [
+                        "--rope-scaling",
+                        "yarn",
+                        "--rope-scale",
+                        scale_s,
+                        "--yarn-orig-ctx",
+                        str(native_ctx),
+                    ]
+                    kv_r = overrides.get("kv_resident")
+                    if kv_r is not None and int(kv_r) > 0:
+                        extra += ["--kv-resident", str(int(kv_r))]
+                    out["STRATA_ENGINE_ARGS"] = " ".join(extra)
+        elif engine == "maya":
+            out["MAYA_CONTEXT"] = str(min(ctx, native_ctx))
+        else:
+            out["CACHE_SIZE"] = str(ctx)
+            if ctx > native_ctx:
+                out["YARN_FACTOR"] = f"{round(ctx / float(native_ctx), 5):g}"
+
+    if overrides.get("kv") is not None:
+        kv = str(overrides["kv"]).strip().lower()
+        if engine in ("strata", "strata-orca") and kv in ("k8v4", "int8", "q4_0", "fp16"):
+            out["STRATA_KV"] = kv
+        elif engine == "exl3" and kv in ("4", "6", "8"):
+            out["CACHE_QUANT"] = kv
+
+    if overrides.get("kv_resident") is not None and engine in ("strata", "strata-orca"):
+        kvr = max(0, int(overrides["kv_resident"]))
+        out["STRATA_KV_RESIDENT"] = str(kvr) if kvr > 0 else ""
+
+    if overrides.get("drafting") is not None:
+        dr = str(overrides["drafting"]).strip().lower()
+        if engine == "strata-orca" and dr in ("dflash2", "off"):
+            out["STRATA_DRAFTING"] = dr
+        elif engine == "exl3" and dr in ("mtp", "off"):
+            out["NDT"] = "4" if dr == "mtp" else "0"
+
+    if overrides.get("vision") is not None:
+        vis = str(overrides["vision"]).strip().lower()
+        if engine in ("strata", "strata-orca") and vis in ("cpu", "gpu", "none"):
+            out["STRATA_VISION"] = vis
+        elif engine == "exl3" and vis in ("on", "off", "1", "0"):
+            out["VISION"] = "1" if vis in ("on", "1") else "0"
+
+    if overrides.get("ple_io") is not None and engine == "strata-orca":
+        pio = str(overrides["ple_io"]).strip().lower()
+        if pio in ("mmap", "direct", "ram"):
+            out["STRATA_PLE_IO"] = pio
+
+    if "resident_budget_gib" in overrides and engine == "strata-orca":
+        raw_b = overrides.get("resident_budget_gib")
+        if raw_b in ("", None, 0, "0"):
+            out["STRATA_RESIDENT_BUDGET_GIB"] = ""
+        else:
+            out["STRATA_RESIDENT_BUDGET_GIB"] = str(max(8, int(raw_b)))
+
+    if overrides.get("engine_source") is not None and engine == "strata-orca":
+        src = str(overrides["engine_source"]).strip().lower()
+        if src in ("feed", "build"):
+            out["STRATA_ENGINE_SOURCE"] = src
+
+    if overrides.get("bf16_tc") is not None and engine == "strata-orca":
+        out["STRATA_BF16_TC"] = "1" if str(overrides["bf16_tc"]) in ("1", "true", "True") else "0"
+
+    return out
+
+
+def load(path: str | Path | None = None) -> dict[str, Any]:
+    target = resolve_recipes_path(path)
+    with target.open(encoding="utf-8") as fh:
+        reg = json.load(fh)
+    problems = validate(reg)
+    if problems:
+        raise ValueError(f"{target.name}: {'; '.join(problems)}")
+    return reg
+
+
+def validate(reg: dict[str, Any]) -> list[str]:
+    """Validate every GPU, model, and recipe contract before anything can bill."""
+    out: list[str] = []
+    gpus = {g.get("id"): g for g in reg.get("gpus") or []}
+    models = {m.get("id"): m for m in reg.get("models") or []}
+
+    for g in gpus.values():
+        for k in ("card", "accelerator", "shape", "vram_gb", "min_vram_gib", "cu_per_hour"):
+            if g.get(k) in (None, ""):
+                out.append(f"gpu {g.get('id')}: no {k}")
+        if g.get("shape") not in ("hm", "st"):
+            out.append(f"gpu {g.get('id')}: shape must be hm or st")
+
+    dirs: dict[str | None, str | None] = {}
+    for m in models.values():
+        mid = m.get("id")
+        for k in ("name", "repo", "revision", "dir", "served_id"):
+            if not m.get(k):
+                out.append(f"model {mid}: no {k}")
+        if len(m.get("short") or "") > 24:
+            out.append(f"model {mid}: short is over 24 characters")
+        if m.get("engine", "exl3") not in ENGINES:
+            out.append(f"model {mid}: engine must be one of {'/'.join(ENGINES)}")
+        if m.get("gate", "none") not in GATES:
+            out.append(f"model {mid}: gate must be one of {'/'.join(GATES)}")
+
+        if m.get("engine") == "strata-orca":
+            o = m.get("orca") or {}
+            if not re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+", str(o.get("repo", ""))):
+                out.append(f"model {mid}: orca.repo missing or malformed")
+            if not re.fullmatch(r"[0-9a-f]{40}", str(o.get("commit", ""))):
+                out.append(f"model {mid}: orca.commit must be a pinned 40-character commit")
+            if not re.fullmatch(r"[A-Z0-9_]+", str(o.get("quant", ""))):
+                out.append(f"model {mid}: orca.quant missing or malformed")
+            if o.get("vision_file") is not None and not re.fullmatch(
+                r"[\w.\-]+\.gguf", str(o["vision_file"])
+            ):
+                out.append(f"model {mid}: orca.vision_file must be a bare .gguf file name")
+            if not re.fullmatch(r"/[^\s]+", str(o.get("dir", ""))):
+                out.append(f"model {mid}: orca.dir missing or malformed")
+            arena = o.get("arena_gib")
+            if isinstance(arena, bool) or not isinstance(arena, (int, float)) or arena <= 0:
+                out.append(f"model {mid}: orca.arena_gib must be a positive number")
+            drafter = o.get("drafter", "dflash2")
+            if drafter not in ORCA_DRAFTINGS:
+                out.append(
+                    f"model {mid}: orca.drafter must be one of {'/'.join(ORCA_DRAFTINGS)} "
+                    "(the Orca pack carries no MTP layer)"
+                )
+            if m.get("gate") != "hf":
+                out.append(f"model {mid}: the Orca GGUF repository is gated: gate must be hf")
+            if not re.fullmatch(r"[0-9a-f]{40}", str(m.get("revision", ""))):
+                out.append(f"model {mid}: Orca model revision must be a pinned 40-character commit")
+            if o.get("drafter") == "dflash2":
+                d = o.get("dflash2") or {}
+                if not re.fullmatch(r"[\w.-]+/[\w.-]+", str(d.get("repo", ""))):
+                    out.append(f"model {mid}: orca.dflash2.repo missing or malformed")
+                if not re.fullmatch(r"[0-9a-f]{40}", str(d.get("revision", ""))):
+                    out.append(f"model {mid}: orca.dflash2.revision must be a pinned 40-character commit")
+                for key in ("size", "sha256"):
+                    if not str(d.get(key, "")):
+                        out.append(f"model {mid}: orca.dflash2.{key} missing")
+                if not re.fullmatch(r"[0-9a-f]{64}", str(d.get("sha256", ""))):
+                    out.append(f"model {mid}: orca.dflash2.sha256 must be 64 hex characters")
+
+        if m.get("engine") == "strata":
+            s = m.get("strata") or {}
+            if "build" in s and not isinstance(s["build"], bool):
+                out.append(f"model {mid}: strata.build must be boolean")
+            source_build = s.get("build", False) is True
+            cuda_pattern = r"^(?:auto|1[23])$" if source_build else r"1[23]$"
+            required = [
+                ("repo", r"https://github\.com/[\w.-]+/[\w.-]+$"),
+                ("commit", r"[0-9a-f]{40}$"),
+                ("cuda", cuda_pattern),
+                ("quant", r"[A-Z0-9_]+$"),
+            ]
+            if source_build:
+                if s.get("release") or s.get("sha256"):
+                    out.append(f"model {mid}: source-built strata must not specify release or sha256")
+            else:
+                required += [("release", r"https://\S+/$"), ("sha256", r"[0-9a-f]{64}$")]
+            for k, pat in required:
+                if not re.match(pat, str(s.get(k, ""))):
+                    out.append(f"model {mid}: strata.{k} missing or malformed")
+
+        if m.get("engine") == "maya":
+            maya = m.get("maya") or {}
+            required_maya = {
+                "repo": r"https://github\.com/[\w.-]+/[\w.-]+\.git$",
+                "commit": r"[0-9a-f]{40}$",
+                "model": r"Maya-(?:S|M|L)$",
+                "data_dir": r"/[^\s]+$",
+                "model_dir": r"/[^\s]+$",
+            }
+            for key, pattern in required_maya.items():
+                if not re.fullmatch(pattern, str(maya.get(key, ""))):
+                    out.append(f"model {mid}: maya.{key} missing or malformed")
+            if maya.get("model_dir") != m.get("dir"):
+                out.append(f"model {mid}: maya.model_dir must match dir")
+            if not re.fullmatch(r"[0-9a-f]{40}", str(m.get("revision", ""))):
+                out.append(f"model {mid}: Maya model revision must be a pinned 40-character commit")
+            native_ctx = m.get("native_ctx")
+            if isinstance(native_ctx, bool) or not isinstance(native_ctx, int) or native_ctx <= 0:
+                out.append(f"model {mid}: native_ctx must be a positive integer")
+            context = maya.get("context")
+            if (
+                isinstance(context, bool)
+                or not isinstance(context, int)
+                or context < 4096
+                or isinstance(native_ctx, bool)
+                or not isinstance(native_ctx, int)
+                or native_ctx <= 0
+                or context > native_ctx
+            ):
+                out.append(f"model {mid}: maya.context must be an integer from 4096 through native_ctx")
+            reserve_mb = maya.get("reserve_mb")
+            if isinstance(reserve_mb, bool) or not isinstance(reserve_mb, int) or reserve_mb <= 0:
+                out.append(f"model {mid}: maya.reserve_mb must be a positive integer")
+            for key in ("min_disk_gib", "min_vram_gib"):
+                if not isinstance(maya.get(key), int) or maya[key] <= 0:
+                    out.append(f"model {mid}: maya.{key} must be a positive integer")
+            if not isinstance(maya.get("gpu"), int) or maya["gpu"] < 0:
+                out.append(f"model {mid}: maya.gpu must be a non-negative integer index")
+            if (
+                not isinstance(maya.get("vision"), bool)
+                or maya.get("vision") is not False
+                or m.get("vision") is not False
+            ):
+                out.append(f"model {mid}: Maya currently requires text-only vision=false")
+
+        if m.get("dir") in dirs:
+            out.append(f"models {dirs[m['dir']]} and {mid} share {m['dir']}")
+        if m.get("engine") == "strata-orca":
+            odir = (m.get("orca") or {}).get("dir")
+            if odir in dirs:
+                out.append(f"models {dirs[odir]} and {mid} share the Strata checkout {odir}")
+            dirs.setdefault(odir, mid)
+        dirs.setdefault(m.get("dir"), mid)
+
+    seen: set[str] = set()
+    for r in reg.get("recipes") or []:
+        rid = r.get("id")
+        if not rid or rid in seen:
+            out.append(f"recipe id missing or repeated: {rid!r}")
+        if rid:
+            seen.add(rid)
+        if r.get("gpu") not in gpus:
+            out.append(f"{rid}: unknown gpu {r.get('gpu')!r}")
+        if r.get("model") not in models:
+            out.append(f"{rid}: unknown model {r.get('model')!r}")
+        if r.get("status") not in STATUSES:
+            out.append(f"{rid}: status must be one of {'/'.join(STATUSES)}")
+        for k, v in (r.get("env") or {}).items():
+            if not ENV_NAME.match(k) or isinstance(v, bool) or not isinstance(v, (int, float, str)):
+                out.append(f"{rid}: env {k} must be an UPPER_CASE name with a scalar value")
+        for k, f in (r.get("facts") or {}).items():
+            if not isinstance(f, dict) or "measured" not in f:
+                out.append(f"{rid}: fact {k} needs {{v, measured, src}}")
+    if not reg.get("recipes"):
+        out.append("no recipes")
+    return out
+
+
+def index(reg: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    return (
+        {g["id"]: g for g in reg["gpus"]},
+        {m["id"]: m for m in reg["models"]},
+        {r["id"]: r for r in reg["recipes"]},
+    )
+
+
+def find(reg: dict[str, Any], rid: str) -> dict[str, Any]:
+    recipes = index(reg)[2]
+    if rid not in recipes:
+        raise KeyError(f"no recipe {rid!r} (have: {', '.join(sorted(recipes))})")
+    return recipes[rid]
+
+
+def _scalar(v: Any) -> str:
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v)) if abs(v) >= 1 else str(v)
+    return str(v)
+
+
+def launch_env(reg: dict[str, Any], rid: str) -> dict[str, str]:
+    """Build the full VM environment dict for a recipe."""
+    gpus, models, _ = index(reg)
+    r = find(reg, rid)
+    g, m = gpus[r["gpu"]], models[r["model"]]
+    env: dict[str, Any] = {
+        "RECIPE": r["id"],
+        "ACCELERATOR": g["accelerator"],
+        "SHAPE": g["shape"],
+        "MIN_VRAM_GIB": g["min_vram_gib"],
+        "MODEL_REPO": m["repo"],
+        "MODEL_REVISION": m["revision"],
+        "MODEL_DIR": m["dir"],
+        "MODEL_ID": m["served_id"],
+        "MODEL_GATE": m.get("gate", "none"),
+        "MTP": 1 if m.get("mtp") else 0,
+        "NGRAM": 1 if m.get("ngram") else 0,
+        "ENGINE": m.get("engine", "exl3"),
+    }
+    if m.get("engine") == "strata-orca":
+        o = m["orca"]
+        env.update(
+            {
+                "STRATA_REPO": o["repo"],
+                "STRATA_COMMIT": o["commit"],
+                "STRATA_DIR": o["dir"],
+                "STRATA_CUDA": o.get("cuda", "auto"),
+                "STRATA_BUILD": "1",
+                "STRATA_ENGINE_SOURCE": o.get("engine_source", "feed"),
+                "ORCA_REPO": m["repo"],
+                "ORCA_REVISION": m["revision"],
+                "ORCA_QUANT": o["quant"],
+                "ORCA_DIR": m["dir"],
+                "ORCA_ARENA_GIB": o["arena_gib"],
+                "STRATA_DRAFTING": o.get("drafter", "dflash2"),
+                "STRATA_VISION": "cpu" if m.get("vision") else "none",
+                "ORCA_MMPROJ_FILE": o.get("vision_file", "") if m.get("vision") else "",
+            }
+        )
+        d = o.get("dflash2") or {}
+        if o.get("drafter", "dflash2") == "dflash2":
+            env.update(
+                {
+                    "ORCA_DF2_REPO": d["repo"],
+                    "ORCA_DF2_REVISION": d["revision"],
+                    "ORCA_DF2_SIZE": d["size"],
+                    "ORCA_DF2_SHA256": d["sha256"],
+                }
+            )
+    elif m.get("engine") == "strata":
+        s = m["strata"]
+        env.update(
+            {
+                "STRATA_REPO": s["repo"],
+                "STRATA_COMMIT": s["commit"],
+                "STRATA_PREBUILT_URL": s.get("release", ""),
+                "STRATA_SHA256": s.get("sha256", ""),
+                "STRATA_CUDA": s["cuda"],
+                "STRATA_MODEL": s["quant"],
+                "STRATA_BUILD": "1" if s.get("build", False) else "0",
+                "STRATA_DIR": s.get("dir", "/content/strata"),
+                "STRATA_VISION": "gpu" if m.get("vision") else "none",
+            }
+        )
+    elif m.get("engine") == "maya":
+        maya = m["maya"]
+        env.update(
+            {
+                "MAYA_REPO": maya["repo"],
+                "MAYA_COMMIT": maya["commit"],
+                "MAYA_MODEL": maya["model"],
+                "MAYA_MODEL_REPO": m["repo"],
+                "MAYA_MODEL_REVISION": m["revision"],
+                "MAYA_CONTEXT": maya["context"],
+                "MAYA_GPU": maya["gpu"],
+                "MAYA_DATA_DIR": maya["data_dir"],
+                "MAYA_MODEL_DIR": maya["model_dir"],
+                "MAYA_MIN_DISK_GIB": maya["min_disk_gib"],
+                "MAYA_MIN_VRAM_GIB": maya["min_vram_gib"],
+                "MAYA_RESERVE_MB": maya["reserve_mb"],
+                "MAYA_VISION": 1 if maya["vision"] else 0,
+            }
+        )
+    env.update(r.get("env") or {})
+    return {k: _scalar(v) for k, v in env.items()}
+
+
+def facts(reg: dict[str, Any], rid: str) -> dict[str, Any]:
+    """Merge GPU-level facts with recipe-level facts."""
+    gpus, _, _ = index(reg)
+    r = find(reg, rid)
+    out = dict(gpus[r["gpu"]].get("facts") or {})
+    out.update(r.get("facts") or {})
+    return out
+
+
+def flat(reg: dict[str, Any]) -> list[dict[str, Any]]:
+    """Denormalized recipe list for the Control Plane UI and CLI."""
+    gpus, models, _ = index(reg)
+    out: list[dict[str, Any]] = []
+    for r in reg["recipes"]:
+        g, m = gpus[r["gpu"]], models[r["model"]]
+        out.append(
+            {
+                "id": r["id"],
+                "status": r["status"],
+                "verified": r["status"] == "verified",
+                "runnable": r["status"] != "placeholder",
+                "gpu": g["id"],
+                "card": g["card"],
+                "accelerator": g["accelerator"],
+                "shape": g["shape"],
+                "cu_per_hour": g["cu_per_hour"],
+                "vram_gb": g["vram_gb"],
+                "ram_gb": g.get("ram_gb"),
+                "model_id": m["id"],
+                "model": m["name"],
+                "params": m.get("params"),
+                "engine": m.get("engine", "exl3"),
+                "native_ctx": m.get("native_ctx"),
+                "vision": bool(m.get("vision")),
+                "bytes": m.get("bytes"),
+                "arena_gib": (m.get("orca") or {}).get("arena_gib"),
+                "quant": m.get("quant"),
+                "short": m.get("short") or (m.get("quant") or "").split(",")[0],
+                "served_id": m["served_id"],
+                "gate": m.get("gate", "none"),
+                "eta_min": r.get("eta_min"),
+                "env": launch_env(reg, r["id"]),
+                "facts": facts(reg, r["id"]),
+                "why": r.get("why") or {},
+            }
+        )
+    return out
+
+
+def catalog_views(reg: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Return (recipes, gpus, models) formatted for /control/status."""
+    recipes = flat(reg)
+    gpus = [
+        {
+            k: g.get(k)
+            for k in ("id", "card", "accelerator", "shape", "vram_gb", "ram_gb", "cu_per_hour", "facts")
+        }
+        for g in reg["gpus"]
+    ]
+    models = [
+        {
+            k: m.get(k)
+            for k in (
+                "id",
+                "name",
+                "short",
+                "params",
+                "quant",
+                "engine",
+                "gate",
+                "served_id",
+                "native_ctx",
+                "vision",
+                "bytes",
+                "mtp",
+                "ngram",
+            )
+        }
+        for m in reg["models"]
+    ]
+    return recipes, gpus, models
+
+
+def render_sh_env(env: dict[str, str]) -> str:
+    """Render shell lines that respect caller-provided env overrides."""
+    return "\n".join(
+        f'[ -n "${{{k}+x}}" ] || {k}={shlex.quote(v)}; export {k}' for k, v in env.items()
+    )
+
+
+def render_vmenv(
+    reg: dict[str, Any],
+    rid: str,
+    environ: dict[str, str] | None = None,
+) -> str:
+    """Render the /content/collabosm_env.sh exports sourced on the VM."""
+    env = launch_env(reg, rid)
+    src = os.environ if environ is None else environ
+    keys = list(env) + [k for k in VM_EXTRA if k not in env]
+    lines: list[str] = []
+    for k in keys:
+        v = src.get(k, env.get(k))
+        if v is not None:
+            lines.append(f"export {k}={shlex.quote(str(v))}")
+    return "\n".join(lines) + "\n"

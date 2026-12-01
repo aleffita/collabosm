@@ -28,26 +28,24 @@ its own chat page and for any program on this computer.
 
 ## Install
 
-Needs Python 3.12 or newer, and git (or the repository as a ZIP).
+Needs [uv](https://docs.astral.sh/uv/) (Python 3.12+ is managed automatically via `.python-version` and `pyproject.toml`).
 
 ```bash
-git clone https://github.com/architectds/collabosm.git
+git clone https://github.com/aleffita/collabosm.git
 cd collabosm
-python frontend/collabosm.py --no-browser
+uv sync
+uv run collabosm serve --no-browser
 ```
 
 - Keep it running in the background. It is up when `GET http://127.0.0.1:3020/control/status`
   answers.
-- Leave out `--no-browser` when the user should see the page: a normal start opens it in their
-  browser.
-- The first normal start also puts a desktop shortcut down. `--no-shortcut` skips that, and
-  `python frontend/shortcut.py` makes it again. On Windows the shortcut starts the app with no
-  window; its output then goes to `~/.collabosm/server.log`.
+- Leave out `--no-browser` (or just run `uv run collabosm`) when the user should see the page.
+- The first start puts a desktop shortcut down (`--no-shortcut` skips it; `uv run collabosm shortcut` recreates it).
+- `google-colab-cli==0.7.4` is a declared dependency in `pyproject.toml` — no manual venv install step is required.
 
-Then the one-time Colab setup, in the page's **Colab** section or through the API below:
-1. `install`: puts Google's Colab CLI into collabosm's own folder.
-2. `connect`: opens Google's consent page, which the user approves (rule 4).
-3. Wait until `colab.stage` in the status is `connected`, and `balance.cu` shows compute units.
+Then the one-time Colab sign-in, in the page's **Colab** panel, via `uv run collabosm auth login`, or through the API below:
+1. `connect`: opens Google's consent page, which the user approves (rule 4).
+2. Wait until `colab.stage` in the status is `connected`, and `balance.cu` shows compute units.
 
 ## Drive it: the control API
 
@@ -66,7 +64,8 @@ least `{}`, and must not carry another site's `Origin` header; a command-line cl
 | `POST /control/quit` | closes the app itself. A running GPU is **not** stopped: stop it first (rule 2) |
 
 - A recipe is a card plus a model. They are listed under `recipes` in the status, or by
-  `python scripts/recipe.py list`.
+  `uv run collabosm recipes list`.
+- Composable runtime overrides (`context` 614K–1M, `kv`, `kv_resident`, `drafting`, `vision`, `ple_io`) can be passed via `POST /control/select {"recipe": "<id>", "overrides": {...}}` or `uv run collabosm up --recipe <id> --override KEY=VALUE`.
 - Some recipes are gated: a `model.gate` of `hf` means its weights sit behind Hugging Face terms.
   Starting one needs a Hugging Face login on this computer (`hf auth login`, or `HF_TOKEN`);
   collabosm reads it, hands the GPU that one file for the download, and deletes it from the box

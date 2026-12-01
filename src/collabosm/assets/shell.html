@@ -361,7 +361,6 @@
       <i class="tab-dot ok" id="dot-chat" hidden></i>
     </button>
   </nav>
-  <span class="badge accent" id="rehearsal" hidden>MOCK · $0</span>
   <span class="spacer"></span>
   <button type="button" class="pill" id="status-pill" data-tab="control" title="Current runtime state">
     <i class="dot" id="hdr-dot"></i><span id="hdr-status">Connecting…</span>
@@ -709,13 +708,12 @@ function renderHeader() {
   $('hdr-dot').className = dotCls;
   $('hdr-status').textContent = label;
   document.title = `collabosm · ${label}`;
-  $('rehearsal').hidden = !(st && st.fake);
 
   const c = colab(), b = st && st.balance;
   let acct = 'Colab: checking…';
   if (st) {
     if (c.stage === 'connected') {
-      const cuStr = st.fake ? 'Mock CU' : (b && b.cu != null ? `${num(b.cu, 1)} CU` : '… CU');
+      const cuStr = b && b.cu != null ? `${num(b.cu, 1)} CU` : '… CU';
       const user = (c.account || 'connected').split('@')[0];
       acct = `${user} · ${cuStr}`;
     } else {
@@ -779,7 +777,6 @@ function renderColab() {
 
   let cuBody = '';
   if (!acctOk) cuBody = '<span class="faint">Complete step 2 first.</span>';
-  else if (st.fake) cuBody = '<span class="badge accent">Rehearsal mode · $0</span>';
   else if (!b || b.cu == null) cuBody = '<span class="muted">Reading balance…</span>';
   else cuBody = `<b style="font-size:18px">${num(b.cu, 2)} CU</b><span class="muted">${b.assignments ? `${b.assignments} active · ${num(b.rate, 2)} CU/h` : 'No active billing'}</span>`;
 
