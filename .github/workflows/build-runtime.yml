@@ -1,0 +1,310 @@
+name: Build Patched CUDA Runtime
+
+on:
+  workflow_call:
+    inputs:
+      target_id:
+        description: Runtime target ID declared in runtime.toml
+        required: false
+        type: string
+        default: strata-colab-cuda12
+      release_tag:
+        description: Release tag label for artifact naming
+        required: false
+        type: string
+        default: dev
+  workflow_dispatch:
+    inputs:
+      target_id:
+        description: Runtime target ID declared in runtime.toml
+        required: false
+        type: string
+        default: strata-colab-cuda12
+      release_tag:
+        description: Release tag label for artifact naming
+        required: false
+        type: string
+        default: dev
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-runtime-${{ inputs.target_id || 'strata-colab-cuda12' }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_MAXSIZE: 2G
+
+jobs:
+  compile:
+    name: Compile ${{ inputs.target_id || 'strata-colab-cuda12' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    container:
+      image: nvidia/cuda:12.9.1-devel-ubuntu24.04
+    outputs:
+      artifact_name: ${{ steps.meta.outputs.artifact_name }}
+      tarball_name: ${{ steps.meta.outputs.tarball_name }}
+      manifest_name: ${{ steps.meta.outputs.manifest_name }}
+    steps:
+      - name: Install build toolchain
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            git ca-certificates cmake ninja-build ccache python3 patchelf file
+          cmake --version | head -1
+          nvcc --version | tail -2
+
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Parse runtime.toml target
+        id: meta
+        env:
+          TARGET_ID: ${{ inputs.target_id || 'strata-colab-cuda12' }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'dev' }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, tomllib
+
+          raw = tomllib.loads(pathlib.Path("runtime.toml").read_text(encoding="utf-8"))
+          tid = os.environ["TARGET_ID"]
+          tag = os.environ["RELEASE_TAG"].lstrip("v")
+          rt = next((r for r in raw["runtimes"] if r["id"] == tid), None)
+          if rt is None:
+              raise SystemExit(f"unknown target_id: {tid}")
+          archs = rt["cuda_archs"]
+          ptx = rt.get("ptx_arch") or archs[-1]
+          cmake_archs = ";".join([f"{a}-real" for a in archs] + [f"{ptx}-virtual"])
+          tarball = f"{rt['artifact_prefix']}-{tag}-{rt['platform']}.tar.gz"
+          manifest = f"{rt['artifact_prefix']}-manifest.json"
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"upstream_repo={rt['upstream_repo']}\n")
+              fh.write(f"upstream_commit={rt['upstream_commit']}\n")
+              fh.write(f"upstream_version={rt['upstream_version']}\n")
+              fh.write(f"engine={rt['engine']}\n")
+              fh.write(f"variant={rt['variant']}\n")
+              fh.write(f"cuda_version={rt['cuda_version']}\n")
+              fh.write(f"min_driver={rt['min_driver']}\n")
+              fh.write(f"cmake_archs={cmake_archs}\n")
+              fh.write(f"archs_csv={','.join(archs)}\n")
+              fh.write(f"ptx_arch={ptx}\n")
+              fh.write(f"build_vision={'1' if rt.get('build_vision', True) else '0'}\n")
+              fh.write(f"cmake_source_dir={rt['cmake_source_dir']}\n")
+              fh.write(f"vision_source_dir={rt.get('vision_source_dir') or ''}\n")
+              fh.write(f"patch_dir={rt['patch_dir']}\n")
+              fh.write(f"patches_json={json.dumps(rt.get('patches') or [])}\n")
+              fh.write(f"cmake_args_json={json.dumps(rt.get('cmake_args') or [])}\n")
+              fh.write(f"tarball_name={tarball}\n")
+              fh.write(f"manifest_name={manifest}\n")
+              fh.write(f"artifact_name=runtime-{tid}\n")
+          PY
+
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-${{ inputs.target_id || 'strata-colab-cuda12' }}-${{ steps.meta.outputs.upstream_commit }}-${{ hashFiles('runtime.toml', 'patches/**') }}
+          restore-keys: ccache-${{ inputs.target_id || 'strata-colab-cuda12' }}-
+
+      - name: Fetch pinned upstream & apply custom patches
+        env:
+          UPSTREAM_REPO: ${{ steps.meta.outputs.upstream_repo }}
+          UPSTREAM_COMMIT: ${{ steps.meta.outputs.upstream_commit }}
+          PATCH_DIR: ${{ steps.meta.outputs.patch_dir }}
+          PATCHES_JSON: ${{ steps.meta.outputs.patches_json }}
+        run: |
+          rm -rf upstream-src
+          git init -q upstream-src
+          git -C upstream-src fetch --depth 1 "$UPSTREAM_REPO" "$UPSTREAM_COMMIT"
+          git -C upstream-src checkout -q -f FETCH_HEAD
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess
+
+          pdir = pathlib.Path(os.environ["PATCH_DIR"]).resolve()
+          patches = json.loads(os.environ["PATCHES_JSON"])
+          applied = []
+          for name in patches:
+              pfile = pdir / name
+              if not pfile.is_file():
+                  raise SystemExit(f"missing patch: {pfile}")
+              subprocess.run(["git", "-C", "upstream-src", "apply", "--check", str(pfile)], check=True)
+              subprocess.run(["git", "-C", "upstream-src", "apply", str(pfile)], check=True)
+              sha = hashlib.sha256(pfile.read_bytes()).hexdigest()
+              applied.append({"name": name, "sha256": sha})
+              print(f"Applied patch {name} (sha256={sha[:16]}...)")
+          pathlib.Path("applied-patches.json").write_text(json.dumps(applied, indent=2), encoding="utf-8")
+          PY
+
+      - name: Configure & compile Strata engine (CUDA sm_75/80/89)
+        env:
+          CMAKE_SOURCE_DIR: ${{ steps.meta.outputs.cmake_source_dir }}
+          CMAKE_ARCHS: ${{ steps.meta.outputs.cmake_archs }}
+          CMAKE_ARGS_JSON: ${{ steps.meta.outputs.cmake_args_json }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+
+          extra = json.loads(os.environ["CMAKE_ARGS_JSON"])
+          cmd = [
+              "cmake", "-G", "Ninja",
+              "-S", f"upstream-src/{os.environ['CMAKE_SOURCE_DIR']}",
+              "-B", "build-engine",
+              *extra,
+              f"-DCMAKE_CUDA_ARCHITECTURES={os.environ['CMAKE_ARCHS']}",
+              "-DCMAKE_C_COMPILER_LAUNCHER=ccache",
+              "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache",
+              "-DCMAKE_CUDA_COMPILER_LAUNCHER=ccache",
+          ]
+          print("Configure:", " ".join(cmd), flush=True)
+          subprocess.run(cmd, check=True)
+          PY
+          cmake --build build-engine --target strata -j "$(nproc)"
+
+      - name: Configure & compile strata-vision (CUDA sm_75/80/89)
+        if: steps.meta.outputs.build_vision == '1' && steps.meta.outputs.vision_source_dir != ''
+        env:
+          VISION_DIR: ${{ steps.meta.outputs.vision_source_dir }}
+          CMAKE_ARCHS: ${{ steps.meta.outputs.cmake_archs }}
+        run: |
+          cmake -G Ninja \
+            -S "upstream-src/${VISION_DIR}" \
+            -B build-vision \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSTRATA_VISION_CUDA=ON \
+            -DSTRATA_PORTABLE=ON \
+            "-DCMAKE_CUDA_ARCHITECTURES=${CMAKE_ARCHS}" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CUDA_COMPILER_LAUNCHER=ccache
+          cmake --build build-vision --target strata-vision -j "$(nproc)"
+
+      - name: Package tarball, manifest & SHA256SUMS
+        env:
+          TARGET_ID: ${{ inputs.target_id || 'strata-colab-cuda12' }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'dev' }}
+          TARBALL_NAME: ${{ steps.meta.outputs.tarball_name }}
+          MANIFEST_NAME: ${{ steps.meta.outputs.manifest_name }}
+          UPSTREAM_REPO: ${{ steps.meta.outputs.upstream_repo }}
+          UPSTREAM_COMMIT: ${{ steps.meta.outputs.upstream_commit }}
+          UPSTREAM_VERSION: ${{ steps.meta.outputs.upstream_version }}
+          ENGINE: ${{ steps.meta.outputs.engine }}
+          VARIANT: ${{ steps.meta.outputs.variant }}
+          CUDA_VERSION: ${{ steps.meta.outputs.cuda_version }}
+          MIN_DRIVER: ${{ steps.meta.outputs.min_driver }}
+          ARCHS_CSV: ${{ steps.meta.outputs.archs_csv }}
+          PTX_ARCH: ${{ steps.meta.outputs.ptx_arch }}
+        run: |
+          mkdir -p out-bundle stage-bundle
+          cp build-engine/strata stage-bundle/strata
+          chmod 0755 stage-bundle/strata
+          if [ -f build-vision/bin/strata-vision ]; then
+            cp build-vision/bin/strata-vision stage-bundle/strata-vision
+            chmod 0755 stage-bundle/strata-vision
+          elif [ -f build-vision/strata-vision ]; then
+            cp build-vision/strata-vision stage-bundle/strata-vision
+            chmod 0755 stage-bundle/strata-vision
+          fi
+          if [ -f upstream-src/tools/packaging/collect_libs.py ]; then
+            python3 upstream-src/tools/packaging/collect_libs.py \
+              --binary stage-bundle/strata \
+              --search /usr/local/cuda/lib64 \
+              --out stage-bundle \
+              --also 'libcublasLt.so*' || true
+          fi
+          LD_LIBRARY_PATH="$PWD/stage-bundle:${LD_LIBRARY_PATH:-}" stage-bundle/strata --version
+
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, tarfile
+
+          stage = pathlib.Path("stage-bundle")
+          out = pathlib.Path("out-bundle")
+          applied = json.loads(pathlib.Path("applied-patches.json").read_text(encoding="utf-8"))
+          archs = [a for a in os.environ["ARCHS_CSV"].split(",") if a]
+
+          build_meta = {
+              "version": os.environ["UPSTREAM_VERSION"],
+              "source": "collabosm-release",
+              "target_id": os.environ["TARGET_ID"],
+              "release_tag": os.environ["RELEASE_TAG"],
+              "upstream_commit": os.environ["UPSTREAM_COMMIT"],
+              "variant": os.environ["VARIANT"],
+              "cuda": os.environ["CUDA_VERSION"],
+              "archs": ";".join(archs),
+              "portable": True,
+              "patches": applied,
+          }
+          (stage / "BUILD.json").write_text(json.dumps(build_meta, indent=2), encoding="utf-8")
+
+          tarball = out / os.environ["TARBALL_NAME"]
+          with tarfile.open(tarball, "w:gz") as tf:
+              tf.add(stage, arcname=os.environ["TARGET_ID"])
+
+          def sha256(p: pathlib.Path) -> str:
+              h = hashlib.sha256()
+              with p.open("rb") as fh:
+                  for chunk in iter(lambda: fh.read(1 << 20), b""):
+                      h.update(chunk)
+              return h.hexdigest()
+
+          tar_sha = sha256(tarball)
+          manifest = {
+              "schema_version": 1,
+              "target_id": os.environ["TARGET_ID"],
+              "engine": os.environ["ENGINE"],
+              "tag": os.environ["RELEASE_TAG"],
+              "upstream_repo": os.environ["UPSTREAM_REPO"],
+              "upstream_commit": os.environ["UPSTREAM_COMMIT"],
+              "upstream_version": os.environ["UPSTREAM_VERSION"],
+              "platform": "linux-x86_64",
+              "backend": "cuda",
+              "variant": os.environ["VARIANT"],
+              "cuda_version": os.environ["CUDA_VERSION"],
+              "min_driver": os.environ["MIN_DRIVER"],
+              "archs": [f"sm_{a}" for a in archs],
+              "ptx_arch": f"compute_{os.environ['PTX_ARCH']}",
+              "patches": applied,
+              "artifact": {
+                  "filename": tarball.name,
+                  "size": tarball.stat().st_size,
+                  "sha256": tar_sha,
+              },
+          }
+          manifest_path = out / os.environ["MANIFEST_NAME"]
+          manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          sums = [
+              f"{tar_sha}  {tarball.name}",
+              f"{sha256(manifest_path)}  {manifest_path.name}",
+          ]
+          (out / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n", encoding="utf-8")
+          print(f"Packaged {tarball.name} ({tarball.stat().st_size / 2**20:.1f} MiB, sha256={tar_sha})")
+          PY
+          ccache -s | head -10
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.artifact_name }}
+          path: out-bundle/*
+          retention-days: 30
+
+  attest:
+    name: SLSA Provenance Attestation
+    needs: compile
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      attestations: write
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.compile.outputs.artifact_name }}
+          path: dist-runtime
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist-runtime/*.tar.gz

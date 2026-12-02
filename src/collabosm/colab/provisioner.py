@@ -23,6 +23,7 @@ KIT = (
     "serve.sh",
     "strata.sh",
     "strata-orca.sh",
+    "strata-release-engine.sh",
     "strata-feed-engine.sh",
     "maya.sh",
     "status.py",

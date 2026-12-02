@@ -861,7 +861,7 @@ function renderStudio() {
         `<button type="button" class="seg-btn${cfg.drafting === v ? ' on' : ''}" data-act="set-cfg" data-k="drafting" data-v="${v}">${l}</button>`).join('');
       const pleOpts = [['mmap', 'mmap (page cache)'], ['direct', 'O_DIRECT'], ['ram', 'mlock RAM']].map(([v, l]) =>
         `<button type="button" class="seg-btn${cfg.ple_io === v ? ' on' : ''}" data-act="set-cfg" data-k="ple_io" data-v="${v}">${l}</button>`).join('');
-      const srcOpts = [['feed', 'Signed Prebuilt Feed'], ['build', 'Source Build']].map(([v, l]) =>
+      const srcOpts = [['release', 'Colabosm Release'], ['feed', 'Strata Feed'], ['build', 'Source Build']].map(([v, l]) =>
         `<button type="button" class="seg-btn${cfg.engine_source === v ? ' on' : ''}" data-act="set-cfg" data-k="engine_source" data-v="${v}">${l}</button>`).join('');
       extraKnobs += `
         <div class="knob"><label>Speculative Drafter</label><div class="seg-group">${drOpts}</div></div>

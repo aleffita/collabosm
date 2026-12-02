@@ -44,6 +44,11 @@ VM_EXTRA = (
     "STRATA_VISION",
     "STRATA_ENGINE_SOURCE",
     "STRATA_ENGINE_VARIANT",
+    "STRATA_RELEASE_REPO",
+    "STRATA_RELEASE_TAG",
+    "STRATA_RELEASE_TARGET",
+    "STRATA_RELEASE_URL",
+    "STRATA_RELEASE_SHA256",
     "STRATA_ROPE_SCALING",
     "STRATA_ROPE_SCALE",
     "STRATA_YARN_ORIG_CTX",
@@ -138,7 +143,7 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
 
     if overrides.get("engine_source") is not None and engine == "strata-orca":
         src = str(overrides["engine_source"]).strip().lower()
-        if src in ("feed", "build"):
+        if src in ("release", "feed", "build"):
             out["STRATA_ENGINE_SOURCE"] = src
 
     if overrides.get("bf16_tc") is not None and engine == "strata-orca":

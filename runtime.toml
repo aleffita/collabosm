@@ -1,0 +1,63 @@
+# Declarative Runtime Build & Patch Manifest for collabosm.
+#
+# Each [[runtimes]] target defines a reproducible, patchable engine bundle built
+# off-GPU in GitHub Actions (or locally via Docker) and published to GitHub Releases
+# so Google Colab boots in seconds with zero paid compilation minutes.
+
+schema_version = 1
+release_repo = "aleffita/collabosm"
+
+[[runtimes]]
+id = "strata-colab-cuda12"
+engine = "strata"
+description = "Patched Strata CUDA 12.9 engine + vision reader targeted strictly to Colab GPUs (T4 sm_75, A100 sm_80, L4 sm_89)."
+upstream_repo = "https://github.com/Niko1221/Strata"
+upstream_commit = "3cc9d598dcf98b7e7efd3cc706d818c97fceb292"
+upstream_version = "0.2.23"
+platform = "linux-x86_64"
+backend = "cuda"
+variant = "cuda12"
+cuda_version = "12.9"
+container_image = "nvidia/cuda:12.9.1-devel-ubuntu24.04"
+min_driver = "550.54"
+cuda_archs = ["75", "80", "89"]
+ptx_arch = "89"
+build_vision = true
+cmake_source_dir = "engine"
+vision_source_dir = "terminal/tools/vision"
+cmake_args = [
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DSTRATA_ENABLE_CUDA=ON",
+    "-DSTRATA_BUILD_TESTS=OFF",
+    "-DSTRATA_EXPERIMENTAL_SM60=OFF",
+    "-DSTRATA_NATIVE_EXPERTS=ON",
+    "-DSTRATA_PORTABLE=ON",
+    "-DSTRATA_Q6K_EXPERTS=ON",
+]
+patch_dir = "patches/strata"
+patches = []
+artifact_prefix = "strata-colab-cuda12"
+enabled = true
+
+[[runtimes]]
+id = "maya-colab-cuda12"
+engine = "maya"
+description = "Extensible slot for patched Project Maya builds targeting Colab A100-80GB High-RAM (sm_80)."
+upstream_repo = "https://github.com/mw00/project-maya.git"
+upstream_commit = "c189f7ac8114ca039e9643314d1fead014fc6ff5"
+upstream_version = "0.1.0"
+platform = "linux-x86_64"
+backend = "cuda"
+variant = "cuda12"
+cuda_version = "12.9"
+container_image = "nvidia/cuda:12.9.1-devel-ubuntu24.04"
+min_driver = "550.54"
+cuda_archs = ["80"]
+ptx_arch = "80"
+build_vision = false
+cmake_source_dir = "."
+cmake_args = ["-DCMAKE_BUILD_TYPE=Release"]
+patch_dir = "patches/maya"
+patches = []
+artifact_prefix = "maya-colab-cuda12"
+enabled = false

@@ -15,7 +15,7 @@ import uvicorn
 from rich.console import Console
 from rich.table import Table
 
-from collabosm import __version__
+from collabosm import __version__, gitflow, release, runtime_spec
 from collabosm import recipes as registry
 from collabosm import shortcut as shortcut_mod
 from collabosm.colab.auth import auth_logout, auth_status, run_oauth_login
@@ -36,8 +36,14 @@ app = typer.Typer(
 )
 recipes_app = typer.Typer(help="Inspect and validate GPU/model recipes.")
 auth_app = typer.Typer(help="Manage Google Colab OAuth authentication.")
+build_app = typer.Typer(help="Validate custom patches and build Python/CUDA runtime artifacts.")
+release_app = typer.Typer(help="Prepare, tag, and publish SemVer releases and changelogs.")
+flow_app = typer.Typer(help="Corporate GitFlow branch lifecycle automation (master + develop).")
 app.add_typer(recipes_app, name="recipes")
 app.add_typer(auth_app, name="auth")
+app.add_typer(build_app, name="build")
+app.add_typer(release_app, name="release")
+app.add_typer(flow_app, name="flow")
 
 
 def _wants_browser(no_browser: bool) -> bool:
@@ -376,6 +382,228 @@ def auth_logout_cmd() -> None:
     ok, detail = auth_logout()
     console.print(f"logout: {detail}")
     raise typer.Exit(0 if ok else 1)
+
+
+# ---- build subcommands --------------------------------------------------- #
+
+
+@build_app.command("targets")
+def build_targets_cmd() -> None:
+    """List declarative runtime build targets from runtime.toml."""
+    manifest = runtime_spec.load_runtime_manifest()
+    table = Table(title="Runtime Build Targets (runtime.toml)")
+    table.add_column("ID", style="cyan", no_wrap=True)
+    table.add_column("Engine")
+    table.add_column("CUDA")
+    table.add_column("Archs")
+    table.add_column("Patches", justify="right")
+    table.add_column("Enabled")
+    for rt in manifest.runtimes:
+        table.add_row(
+            rt.id,
+            rt.engine,
+            rt.cuda_version,
+            ",".join(f"sm_{a}" for a in rt.cuda_archs),
+            str(len(rt.patches)),
+            "[green]yes[/green]" if rt.enabled else "[dim]no[/dim]",
+        )
+    console.print(table)
+
+
+@build_app.command("check-patches")
+def build_check_patches_cmd(
+    target: Annotated[str | None, typer.Option("--target", "-t", help="Runtime target ID.")] = None,
+    online: Annotated[
+        bool, typer.Option("--online", help="Fetch pinned upstream commit and run `git apply --check`.")
+    ] = False,
+) -> None:
+    """Validate runtime.toml schema and custom patch series integrity."""
+    root = runtime_spec.find_repo_root()
+    manifest = runtime_spec.load_runtime_manifest(root / "runtime.toml")
+    results = runtime_spec.verify_all_patches(manifest, root, target_id=target, online=online)
+    failed = False
+    for r in results:
+        if r.ok:
+            mode = "online git-apply" if r.online_verified else "offline"
+            console.print(f"[green][patches] ok:[/green] {r.target_id} ({len(r.patches)} patches, {mode})")
+        else:
+            failed = True
+            err_console.print(f"[red][patches] FAIL:[/red] {r.target_id}")
+            for err in r.errors:
+                err_console.print(f"  - {err}")
+    raise typer.Exit(1 if failed else 0)
+
+
+@build_app.command("package")
+def build_package_cmd(
+    out_dir: Annotated[Path | None, typer.Option("--out-dir", help="Output directory (default ./dist).")] = None,
+) -> None:
+    """Build Python wheel + sdist via `uv build` and generate SHA256SUMS.txt."""
+    root = runtime_spec.find_repo_root()
+    rc, files = runtime_spec.build_python_package(root, out_dir=out_dir)
+    if rc != 0:
+        raise typer.Exit(rc)
+    for f in files:
+        console.print(f"[green]built:[/green] {f}")
+
+
+@build_app.command("runtime")
+def build_runtime_cmd(
+    target: Annotated[str, typer.Option("--target", "-t", help="Runtime target ID.")] = "strata-colab-cuda12",
+    ref: Annotated[str | None, typer.Option("--ref", help="Git ref for remote GitHub Actions build.")] = None,
+    tag: Annotated[str | None, typer.Option("--tag", help="Release tag label for artifact naming.")] = None,
+    watch: Annotated[bool, typer.Option("--watch", help="Stream GitHub Actions run progress.")] = False,
+) -> None:
+    """Dispatch a patched CUDA runtime build on GitHub Actions (`build-runtime.yml`)."""
+    root = runtime_spec.find_repo_root()
+    manifest = runtime_spec.load_runtime_manifest(root / "runtime.toml")
+    try:
+        rt = manifest.get(target)
+    except KeyError as exc:
+        err_console.print(f"[red]!! {exc.args[0]}[/red]")
+        raise typer.Exit(2) from None
+    check = runtime_spec.check_target_patches(rt, root, online=False)
+    if not check.ok:
+        err_console.print("[red]!! Patch verification failed before dispatch:[/red]")
+        for e in check.errors:
+            err_console.print(f"  - {e}")
+        raise typer.Exit(1)
+    branch_ref = ref or gitflow.current_branch(root)
+    rel_tag = tag or f"v{release.current_version(root)}"
+    rc, msg = runtime_spec.dispatch_remote_runtime_build(rt, ref=branch_ref, tag=rel_tag, watch=watch)
+    if rc != 0:
+        err_console.print(f"[red]!! dispatch failed: {msg}[/red]")
+        raise typer.Exit(rc)
+    console.print(f"[green][build][/green] {msg}")
+
+
+# ---- release subcommands ------------------------------------------------- #
+
+
+@release_app.command("status")
+def release_status_cmd() -> None:
+    """Show local SemVer, latest git tag, GitHub Releases, and CUDA build runs."""
+    root = runtime_spec.find_repo_root()
+    console.print_json(json.dumps(release.query_github_release_status(root)))
+
+
+@release_app.command("changelog")
+def release_changelog_cmd(
+    version: Annotated[str | None, typer.Option("--version", help="Target SemVer for preview.")] = None,
+    since: Annotated[str | None, typer.Option("--since", help="Base git ref (default latest v* tag).")] = None,
+) -> None:
+    """Preview Keep-a-Changelog entry generated from Conventional Commits."""
+    root = runtime_spec.find_repo_root()
+    ver = release.SemVer.parse(version) if version else release.current_version(root)
+    base = since or release.latest_tag(root)
+    commits = release.collect_commits(root, since_ref=base)
+    print(release.render_changelog_entry(ver, commits))
+
+
+@release_app.command("prepare")
+def release_prepare_cmd(
+    bump: Annotated[str, typer.Argument(help="major | minor | patch | rc | explicit SemVer (e.g. 0.3.0)")],
+    branch: Annotated[bool, typer.Option("--branch/--no-branch", help="Create GitFlow release/<tag> branch.")] = True,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Preview changes without modifying files.")] = False,
+) -> None:
+    """Bump SemVer, update CHANGELOG.md, and optionally create a GitFlow release branch."""
+    root = runtime_spec.find_repo_root()
+    cur = release.current_version(root)
+    nxt = cur.bump(bump)
+    base_tag = release.latest_tag(root)
+    commits = release.collect_commits(root, since_ref=base_tag)
+    entry = release.render_changelog_entry(nxt, commits)
+
+    if dry_run:
+        console.print(f"[cyan]dry-run:[/cyan] {cur} -> {nxt} ({len(commits)} commits since {base_tag or 'root'})")
+        print(entry)
+        return
+
+    if not gitflow.is_clean(root):
+        err_console.print("[red]!! working tree is dirty; commit or stash changes first[/red]")
+        raise typer.Exit(1)
+
+    if branch:
+        created = gitflow.start_branch(root, "release", nxt.tag)
+        console.print(f"[green][flow][/green] created {created}")
+
+    touched = release.bump_project_version(root, nxt)
+    cl = release.update_changelog(root, entry)
+    touched.append(cl)
+    console.print(f"[green][release][/green] bumped {cur} -> {nxt}")
+    for p in touched:
+        console.print(f"  updated {p.relative_to(root)}")
+    console.print("[dim]Next: run `uv lock && uv run pytest`, commit, merge via PR, then `collabosm release publish`[/dim]")
+
+
+@release_app.command("publish")
+def release_publish_cmd(
+    tag: Annotated[str | None, typer.Argument(help="SemVer tag (default v<pyproject version>).")] = None,
+    no_push: Annotated[bool, typer.Option("--no-push", help="Create local tag without pushing to origin.")] = False,
+) -> None:
+    """Create annotated SemVer tag and push to origin (triggers release.yml + CUDA build)."""
+    root = runtime_spec.find_repo_root()
+    ver = release.SemVer.parse(tag) if tag else release.current_version(root)
+    ok, msg = release.publish_tag(root, ver, push=not no_push)
+    if not ok:
+        err_console.print(f"[red]!! {msg}[/red]")
+        raise typer.Exit(1)
+    console.print(f"[green][release][/green] {msg}")
+
+
+# ---- flow subcommands ---------------------------------------------------- #
+
+
+@flow_app.command("status")
+def flow_status_cmd() -> None:
+    """Show GitFlow branch topology and active work branches."""
+    root = runtime_spec.find_repo_root()
+    console.print_json(json.dumps(gitflow.flow_status(root)))
+
+
+@flow_app.command("init")
+def flow_init_cmd(
+    push: Annotated[bool, typer.Option("--push", help="Push master and develop to origin.")] = False,
+) -> None:
+    """Ensure GitFlow branches (`master` + `develop`) exist."""
+    root = runtime_spec.find_repo_root()
+    try:
+        notes = gitflow.init_flow(root, push=push)
+    except RuntimeError as exc:
+        err_console.print(f"[red]!! {exc}[/red]")
+        raise typer.Exit(1) from None
+    for n in notes:
+        console.print(f"[green][flow][/green] {n}")
+
+
+@flow_app.command("start")
+def flow_start_cmd(
+    kind: Annotated[str, typer.Argument(help="feature | patch | release | hotfix")],
+    name: Annotated[str, typer.Argument(help="Short lowercase branch slug (e.g. qsa-int8-indexer)")],
+) -> None:
+    """Create a GitFlow work branch from the proper base (`develop` or `master`)."""
+    root = runtime_spec.find_repo_root()
+    try:
+        created = gitflow.start_branch(root, kind, name)
+    except (RuntimeError, ValueError) as exc:
+        err_console.print(f"[red]!! {exc}[/red]")
+        raise typer.Exit(1) from None
+    console.print(f"[green][flow][/green] switched to {created}")
+
+
+@flow_app.command("finish")
+def flow_finish_cmd(
+    title: Annotated[str | None, typer.Option("--title", "-t", help="Conventional PR title.")] = None,
+    local: Annotated[bool, typer.Option("--local", help="Merge locally (--no-ff) instead of opening a PR.")] = False,
+) -> None:
+    """Finish active GitFlow branch: push and open PR via `gh` (or `--local` merge)."""
+    root = runtime_spec.find_repo_root()
+    try:
+        res = gitflow.finish_branch(root, open_pr=not local, local_merge=local, title=title)
+    except (RuntimeError, ValueError) as exc:
+        err_console.print(f"[red]!! {exc}[/red]")
+        raise typer.Exit(1) from None
+    console.print_json(json.dumps(res))
 
 
 def main() -> None:

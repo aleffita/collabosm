@@ -1,0 +1,6 @@
+# Code Owners for collabosm
+* @aleffita
+/.github/ @aleffita
+/runtime.toml @aleffita
+/patches/ @aleffita
+/src/collabosm/vm/ @aleffita

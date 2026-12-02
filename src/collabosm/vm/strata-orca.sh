@@ -380,7 +380,17 @@ strata_orca_install() {
   local -a vision_args=(--vision no)
   [ "${STRATA_VISION:-none}" = "none" ] || vision_args=(--vision cpu)
   local engine_ok=0
-  if [ "$STRATA_ENGINE_SOURCE" = feed ]; then
+  if [ "$STRATA_ENGINE_SOURCE" = release ]; then
+    if strata_release_engine_ready; then
+      say "collabosm release engine already present: $("$STRATA_DIR/engine/strata" --version 2>&1 | tail -1)"
+      engine_ok=1
+    elif strata_release_engine_install && strata_feed_engine_libs; then
+      engine_ok=1
+    else
+      say "no collabosm release bundle available yet; trying Strata signed feed"
+    fi
+  fi
+  if [ "$engine_ok" != 1 ] && { [ "$STRATA_ENGINE_SOURCE" = feed ] || [ "$STRATA_ENGINE_SOURCE" = release ]; }; then
     if strata_feed_engine_ready; then
       say "feed engine already present: $("$STRATA_DIR/engine/strata" --version 2>&1 | tail -1)"
       engine_ok=1

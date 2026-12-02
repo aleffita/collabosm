@@ -81,9 +81,9 @@ elif [ "${ENGINE:-exl3}" = "strata" ]; then
   . /content/strata.sh
   strata_install || fail "Strata install (see the lines above)"
 elif [ "${ENGINE:-exl3}" = "strata-orca" ]; then
-  # the OrcaRouter GGUF on a source-built Strata (strata-orca.sh): the same
-  # runtime rules as strata.sh, the manual packing path of Strata's docs/ORCA.md
+  # the OrcaRouter GGUF on Strata (release prebuilt -> signed feed -> source build)
   . /content/strata.sh
+  . /content/strata-release-engine.sh
   . /content/strata-feed-engine.sh
   . /content/strata-orca.sh
   strata_orca_install || fail "Strata-Orca install (see the lines above)"
