@@ -143,8 +143,9 @@ def test_start_bootstrap_uses_detached_popen() -> None:
     assert "source /content/collabosm_env.sh" in START_BOOTSTRAP
 
 
-def test_provisioner_normalizes_composable_overrides() -> None:
+def test_provisioner_normalizes_composable_overrides(monkeypatch) -> None:
     seen: list[str] = []
+    monkeypatch.setattr("collabosm.colab.provisioner.hf_token", lambda: ("hf_dummy", "test"))
 
     class _AbortClient(ColabClient):
         def restore_or_create(self, *_a, **_kw):
