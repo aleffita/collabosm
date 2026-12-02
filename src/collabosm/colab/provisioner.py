@@ -11,6 +11,7 @@ import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from collabosm import recipes as registry
 from collabosm.colab.client import ColabClient
@@ -30,11 +31,21 @@ KIT = (
     "probe_gpu.py",
 )
 
-START_BOOTSTRAP = """import subprocess
-print(subprocess.run("rm -f /content/STATUS /content/endpoint.json /content/url.txt; "
-                     "nohup bash -lc 'source /content/collabosm_env.sh && bash /content/bootstrap.sh "
-                     "&& exec bash /content/serve.sh' > /content/bootstrap.log 2>&1 & echo BOOTSTRAPPING",
-                     shell=True, capture_output=True, text=True).stdout)
+START_BOOTSTRAP = """import os, subprocess
+for p in ('/content/STATUS', '/content/endpoint.json', '/content/url.txt', '/content/bootstrap.log'):
+    if os.path.exists(p):
+        os.remove(p)
+os.chdir('/content')
+with open('/content/bootstrap.log', 'ab') as log:
+    proc = subprocess.Popen(
+        ['bash', '-lc', 'source /content/collabosm_env.sh && bash /content/bootstrap.sh && exec bash /content/serve.sh'],
+        stdin=subprocess.DEVNULL,
+        stdout=log,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+        close_fds=True,
+    )
+print('BOOTSTRAPPING', proc.pid)
 """
 
 
@@ -88,18 +99,27 @@ class ColabProvisioner:
             say("!! COLLABOSM_POLL_S must be a number")
             return 2
 
-        for k, v in (overrides or {}).items():
-            if not registry.ENV_NAME.match(k):
-                say(f"!! bad override {k!r} (expected UPPER_KEY)")
-                return 2
-            env[k] = str(v)
-
         try:
             reg = registry.load(resolve_recipes_path(recipes_path))
             row = registry.find(reg, rid)
+            desc_row = next((r for r in registry.flat(reg) if r["id"] == rid), row)
         except (OSError, ValueError, KeyError) as exc:
             say(f"!! recipe {rid} cannot run: {exc}")
             return 2
+
+        composable: dict[str, Any] = {}
+        raw_env: dict[str, str] = {}
+        for k, v in (overrides or {}).items():
+            if registry.ENV_NAME.match(k):
+                raw_env[k] = str(v)
+            elif k.replace("_", "").islower():
+                composable[k] = v
+            else:
+                say(f"!! bad override {k!r} (expected key=value or UPPER_KEY=value)")
+                return 2
+        for k, v in registry.normalize_overrides(desc_row, composable).items():
+            env[k] = str(v)
+        env.update(raw_env)
 
         if row["status"] == "placeholder" and env.get("FORCE_RECIPE") != "1":
             why = (row.get("why") or {}).get("en") or "it has no launch path yet"
@@ -200,23 +220,19 @@ class ColabProvisioner:
                 say("!! could not upload the launch environment - refusing to continue")
                 return 1
 
-            starter = work / "start_bootstrap.py"
-            starter.write_text(START_BOOTSTRAP, encoding="utf-8", newline="\n")
-            rc, out = self.client.run_cli(
-                ["exec", "-s", session, "--timeout", "150", "-f", str(starter)], timeout=200
-            )
-            if "BOOTSTRAPPING" not in out:
-                say(f"!! the bootstrap did not start on the VM - refusing to wait {_minutes(wait_min)} min")
+            ok, out = self.client.exec_code(session, START_BOOTSTRAP, timeout=45.0, refresh=True)
+            if not ok or "BOOTSTRAPPING" not in out:
+                say(f"!! the bootstrap did not start on the VM - refusing to wait {_minutes(wait_min)} min ({out})")
                 return 1
             emit("BOOTSTRAPPING")
 
+        status_code = (VM_DIR / "status.py").read_text(encoding="utf-8")
+        bootstrap_ok_code = (VM_DIR / "bootstrap_ok.py").read_text(encoding="utf-8")
         say(f"waiting up to {_minutes(wait_min)} min for the endpoint")
         deadline = time.time() + wait_min * 60
         while time.time() < deadline:
             time.sleep(poll_s)
-            _rc, out = self.client.run_cli(
-                ["exec", "-s", session, "--timeout", "60", "-f", str(VM_DIR / "status.py")], timeout=120
-            )
+            _rc, out = self.client.exec_code(session, status_code, timeout=45.0, refresh=True)
             indented(out)
             m = re.search(r"^stage: *stage=([a-z_]*)", out, re.M)
             stage = m.group(1) if m else ""
@@ -233,10 +249,7 @@ class ColabProvisioner:
             if stage == "ready_no_tunnel":
                 say("!! the API is healthy on the VM but no tunnel URL was published - see /content/tunnel.log")
                 return 9
-            _brc, bout = self.client.run_cli(
-                ["exec", "-s", session, "--timeout", "60", "-f", str(VM_DIR / "bootstrap_ok.py")],
-                timeout=120,
-            )
+            _brc, bout = self.client.exec_code(session, bootstrap_ok_code, timeout=45.0, refresh=True)
             if "bootstrap_failed" in bout:
                 indented(bout.split("bootstrap_failed", 1)[1])
                 say("!! bootstrap reported failure - the end of /content/bootstrap.log is above")

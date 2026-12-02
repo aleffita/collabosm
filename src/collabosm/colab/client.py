@@ -40,6 +40,11 @@ def _clean_output(text: str) -> str:
     return text.replace("\x00", "").replace("\r", "")
 
 
+def _suppress_stop(runtime: Any) -> None:
+    with contextlib.suppress(Exception):
+        runtime.stop()
+
+
 def needs_sign_in(out: str) -> bool:
     return "To authorize colab-cli" in out or "Enter the authorization code" in out
 
@@ -266,13 +271,27 @@ class ColabClient:
         except Exception as exc:
             return KeepaliveResult(kind="error", error=repr(exc)[:200])
 
-    def _run_kernel_heartbeat(self, state: Any, session: str) -> tuple[bool, str]:
-        from colab_cli.runtime import ColabRuntime
-
-        code = (VM_DIR / "heartbeat.py").read_text(encoding="utf-8")
+    def _refresh_session_proxy(self, state: Any, session: str) -> Any:
         rec = state.store.get(session)
         if rec is None:
-            return False, "no local record"
+            return None
+        with contextlib.suppress(Exception):
+            for a in state.client.list_assignments():
+                if a.endpoint == rec.endpoint:
+                    rec.token = a.runtime_proxy_info.token
+                    rec.url = a.runtime_proxy_info.url
+                    state.store.add(rec)
+                    break
+        return rec
+
+    def _exec_on_runtime(
+        self, state: Any, session: str, code: str, *, timeout: float = 45.0
+    ) -> tuple[bool, str, str | None, int]:
+        from colab_cli.runtime import ColabRuntime
+
+        rec = state.store.get(session)
+        if rec is None:
+            return False, "", "no local record", 0
 
         def keep(attr: str) -> Callable[[Any], None]:
             def on(value: Any) -> None:
@@ -290,15 +309,16 @@ class ColabClient:
             on_session_started=keep("session_id"),
         )
         t0 = time.time()
+        outputs: list[Any] = []
         try:
-            outputs = runtime.execute_code(code, timeout=HEARTBEAT_EXEC_S)
+            outputs = runtime.execute_code(code, timeout=timeout) or []
         finally:
-            with contextlib.suppress(Exception):
-                runtime.stop()
+            # Closing Jupyter WS channels can stall on dropped proxies; never block caller.
+            threading.Thread(target=lambda: _suppress_stop(runtime), daemon=True).start()
         ms = int((time.time() - t0) * 1000)
         text_parts: list[str] = []
         err: str | None = None
-        for o in outputs or []:
+        for o in outputs:
             if not isinstance(o, dict):
                 continue
             if o.get("output_type") == "error":
@@ -306,7 +326,51 @@ class ColabClient:
             elif o.get("output_type") == "stream" or "text" in o:
                 t = o.get("text")
                 text_parts.append("".join(t) if isinstance(t, list) else str(t or ""))
-        for line in "".join(text_parts).splitlines():
+        return err is None, "".join(text_parts), err, ms
+
+    def exec_code(
+        self,
+        session: str,
+        code: str,
+        *,
+        timeout: float = 45.0,
+        refresh: bool = True,
+    ) -> tuple[bool, str]:
+        """Run Python on the remote Colab kernel with a hard thread timeout."""
+        ensure_termios_compat()
+        from colab_cli.common import state
+
+        attempts = 2 if refresh else 1
+        last_res: tuple[bool, str] = (False, "no result")
+        for attempt in range(attempts):
+            if refresh:
+                self._refresh_session_proxy(state, session)
+
+            box: dict[str, tuple[bool, str]] = {}
+
+            def worker(out_box: dict[str, tuple[bool, str]] = box) -> None:
+                try:
+                    ok, text, err, _ms = self._exec_on_runtime(state, session, code, timeout=timeout)
+                    out_box["r"] = (ok, text if ok else f"{text}\n{err}".strip())
+                except Exception as exc:
+                    out_box["r"] = (False, repr(exc)[:300])
+
+            th = threading.Thread(target=worker, daemon=True)
+            th.start()
+            grace = min(10.0, max(0.05, timeout))
+            th.join(timeout + grace)
+            last_res = box.get("r") or (False, f"kernel execution timed out after {int(timeout + grace)} s")
+            if last_res[0] or attempt + 1 >= attempts:
+                return last_res
+            if "Connection was lost" not in last_res[1] and "WebSocket" not in last_res[1]:
+                return last_res
+            time.sleep(1.0)
+        return last_res
+
+    def _run_kernel_heartbeat(self, state: Any, session: str) -> tuple[bool, str]:
+        code = (VM_DIR / "heartbeat.py").read_text(encoding="utf-8")
+        _ok, text, err, ms = self._exec_on_runtime(state, session, code, timeout=HEARTBEAT_EXEC_S)
+        for line in text.splitlines():
             if line.startswith(HEARTBEAT_MARK):
                 payload = line[len(HEARTBEAT_MARK) :].strip()
                 try:
@@ -347,9 +411,7 @@ class ColabClient:
         """Re-attach an existing/orphaned Colab assignment or create one with explicit shape=hm."""
         ensure_termios_compat()
         emit = on_line or (lambda _s: None)
-        import requests
-        from colab_cli import client as cmod
-        from colab_cli.client import TUN_ENDPOINT, TooManyAssignmentsError, uuid_to_web_safe_base64
+        from colab_cli.client import ColabRequestError, Shape, TooManyAssignmentsError
         from colab_cli.commands.session import Accelerator, Variant
         from colab_cli.common import state
         from colab_cli.state import SessionState
@@ -454,36 +516,35 @@ class ColabClient:
                     emit(f"[restore] unknown accelerator {accelerator}")
                     return 2, {}
 
-                orig = cmod.Client._build_assign_url
-
-                def _build(
-                    self_client: Any,
-                    notebook_hash: Any,
-                    variant: Any = None,
-                    accelerator: Any = None,
-                    shape_arg: Any = None,
-                ) -> str:
-                    url = urljoin(self_client.colab_domain, f"{TUN_ENDPOINT}/assign")
-                    params: dict[str, Any] = {"nbh": uuid_to_web_safe_base64(notebook_hash)}
-                    if variant:
-                        params["variant"] = variant.value
-                    if accelerator:
-                        params["accelerator"] = accelerator.value
-                    if shape == "hm":
-                        params["shape"] = shape
-                    return str(requests.Request("GET", url, params=params).prepare().url)
-
-                cmod.Client._build_assign_url = _build
-                try:
-                    res = state.client.assign(uuid.uuid4(), variant=Variant.GPU, accelerator=acc_enum)
-                except TooManyAssignmentsError:
-                    emit("[restore] too many assignments on this account")
-                    return 3, {}
-                except Exception as exc:
-                    emit(f"[restore] assign failed: {type(exc).__name__}: {exc}")
+                shape_enum = Shape.HIGH_RAM if shape == "hm" else Shape.STANDARD
+                res = None
+                for attempt in range(1, 4):
+                    try:
+                        res = state.client.assign(
+                            uuid.uuid4(),
+                            variant=Variant.GPU,
+                            accelerator=acc_enum,
+                            shape=shape_enum,
+                        )
+                        break
+                    except TooManyAssignmentsError:
+                        emit("[restore] too many assignments on this account")
+                        return 3, {}
+                    except ColabRequestError as exc:
+                        body = (getattr(exc, "response_body", "") or "").strip()[:300]
+                        is_transient = getattr(exc, "status_code", None) in (502, 503, 504) or "503" in str(exc) or "503" in body
+                        if is_transient and attempt < 3:
+                            wait_s = 3 * attempt
+                            emit(f"[restore] transient Colab 503 on assign ({attempt}/3); retrying in {wait_s} s")
+                            time.sleep(wait_s)
+                            continue
+                        emit(f"[restore] assign failed: {type(exc).__name__}: {exc} {body}".rstrip())
+                        return 4, {}
+                    except Exception as exc:
+                        emit(f"[restore] assign failed: {type(exc).__name__}: {exc}")
+                        return 4, {}
+                if res is None:
                     return 4, {}
-                finally:
-                    cmod.Client._build_assign_url = orig
 
                 _register(
                     res.endpoint,
@@ -559,9 +620,9 @@ class ColabClient:
         attempts: int = 6,
         emit: Callable[[str], None] | None = None,
     ) -> dict[str, Any] | None:
-        probe_path = str(VM_DIR / "probe_gpu.py")
+        probe_code = (VM_DIR / "probe_gpu.py").read_text(encoding="utf-8")
         for i in range(1, attempts + 1):
-            _rc, out = self.run_cli(["exec", "-s", session, "--timeout", "180", "-f", probe_path], timeout=300)
+            _ok, out = self.exec_code(session, probe_code, timeout=45.0, refresh=True)
             for line in out.splitlines():
                 if line.startswith("PROBE "):
                     try:
@@ -570,6 +631,6 @@ class ColabClient:
                         pass
             if i < attempts:
                 if emit:
-                    emit(f"[restore] probe {i}/{attempts} did not answer yet; waiting 30 s")
-                time.sleep(30)
+                    emit(f"[restore] probe {i}/{attempts} did not answer yet; waiting 15 s")
+                time.sleep(15)
         return None

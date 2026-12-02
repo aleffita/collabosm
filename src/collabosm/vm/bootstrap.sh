@@ -14,6 +14,16 @@
 # and chains serve.sh after a successful run (exit 0), so the model loads without a second trip.
 set -uo pipefail
 
+fail() { echo "BOOTSTRAP_FAILED: $*"; echo "$*" > /content/STATUS; exit 1; }
+say()  { echo "[boot $(date -u +%H:%M:%S)] $*"; }
+status() { echo "$*" > /content/STATUS; }
+
+if [ -f /content/collabosm_env.sh ]; then
+  set -a
+  . /content/collabosm_env.sh
+  set +a
+fi
+
 : "${RUNTIME:=wheel}"
 : "${CACHE_SIZE:=262144}"
 : "${CACHE_QUANT:=4}"
@@ -53,10 +63,6 @@ export MODEL_REPO MODEL_REVISION MODEL_DIR
 WHEEL_URL=${WHEEL_URL:-https://github.com/turboderp-org/exllamav3/releases/download/v1.5.1/exllamav3-1.5.1%2Bcu128.torch2.11.0-cp313-cp313-linux_x86_64.whl}
 SRC_TAG=${SRC_TAG:-v1.5.1}
 SRC_DIR=${SRC_DIR:-/content/exllamav3-src}
-
-fail() { echo "BOOTSTRAP_FAILED: $*"; echo "$*" > /content/STATUS; exit 1; }
-say()  { echo "[boot $(date -u +%H:%M:%S)] $*"; }
-status() { echo "$*" > /content/STATUS; }
 
 # ---------------------------------------------------------------- the image
 say "image probe"
@@ -161,7 +167,7 @@ fi
 # Everything serve.sh (and a later restart of it) launches with: the recipe's
 # settings as up.sh resolved them, overrides included.
 status "stage=env"
-fixed="RECIPE MODEL_ID MODEL_DIR MODEL_REPO MODEL_REVISION MODEL_GATE CACHE_SIZE CACHE_QUANT CPU_CACHE_GB
+fixed="ENGINE RECIPE MODEL_ID MODEL_DIR MODEL_REPO MODEL_REVISION MODEL_GATE CACHE_SIZE CACHE_QUANT CPU_CACHE_GB
        RECURRENT_CACHE_GB NDT GCS PORT VISION YARN_FACTOR CONCURRENCY MTP NGRAM
        MAYA_DIR MAYA_DATA_DIR MAYA_MODEL_DIR MAYA_REPO MAYA_COMMIT MAYA_MODEL MAYA_MODEL_REPO
        MAYA_MODEL_REVISION MAYA_CONTEXT MAYA_RESERVE_MB MAYA_GPU MAYA_MIN_DISK_GIB MAYA_MIN_VRAM_GIB MAYA_ENGINE

@@ -105,3 +105,36 @@ def test_meter_parses_chat_and_responses_streams() -> None:
     assert res2 is not None
     assert res2["source"] == "proxy"
     assert res2["predicted_n"] == 10
+
+
+def test_proxy_strips_content_encoding_on_gzip_upstream(make_control, monkeypatch) -> None:
+    import gzip
+
+    import httpx
+
+    cp = make_control()
+    cp.state["stage"] = "ready"
+    cp.state["endpoint"] = {"base": "https://example.trycloudflare.com/v1", "key": "sk-test", "key_pending": False}
+
+    raw_json = b'{"object":"list","data":[{"id":"qwen3.8-flash-next"}]}'
+    gz_body = gzip.compress(raw_json)
+    transport = httpx.MockTransport(
+        lambda _req: httpx.Response(
+            200,
+            headers={"Content-Type": "application/json", "Content-Encoding": "gzip"},
+            content=gz_body,
+        )
+    )
+    orig_async_client = httpx.AsyncClient
+
+    class _PatchedClient(orig_async_client):
+        def __init__(self, *args, **kwargs):
+            kwargs["transport"] = transport
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr("collabosm.server.httpx.AsyncClient", _PatchedClient)
+    client = TestClient(create_app(cp))
+    resp = client.get("/v1/models")
+    assert resp.status_code == 200
+    assert "content-encoding" not in {k.lower() for k in resp.headers}
+    assert resp.json()["data"][0]["id"] == "qwen3.8-flash-next"

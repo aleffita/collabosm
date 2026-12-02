@@ -79,16 +79,18 @@ orca_pack() {
   local first
   first=$(ls "$ORCA_DIR"/models/*-"$ORCA_QUANT"-00001-of-*.gguf 2>/dev/null | head -1)
   [ -n "$first" ] || { say "!! no $ORCA_QUANT shard 1 under $ORCA_DIR/models"; return 1; }
-  if [ -f "$ORCA_DIR/pack/index.txt" ] && [ -f "$ORCA_DIR/pack/native_experts.txt" ] \
-     && [ -f "$ORCA_DIR/pack/tokenizer/vocab.json" ]; then
-    say "pack already present: $ORCA_DIR/pack"
+  local pack_dir="$ORCA_DIR/packs/main"
+  if [ -f "$pack_dir/index.txt" ] && [ -f "$pack_dir/native_experts.txt" ] \
+     && [ -f "$pack_dir/tokenizer/vocab.json" ]; then
+    say "pack already present: $pack_dir"
     return 0
   fi
   say "packing $ORCA_QUANT --compat-bf16 (minutes; the experts and the PLE table keep their bytes)"
   local t0; t0=$(date +%s)
+  mkdir -p "$pack_dir"
   ( cd "$STRATA_DIR/terminal" && "$py" tools/iq_pack.py --gguf "$first" \
-      --out "$ORCA_DIR/pack" --compat-bf16 ) || { say "!! iq_pack --compat-bf16 failed"; return 1; }
-  [ -f "$ORCA_DIR/pack/tokenizer/vocab.json" ] || { say "!! the pack has no tokenizer"; return 1; }
+      --out "$pack_dir" --compat-bf16 ) || { say "!! iq_pack --compat-bf16 failed"; return 1; }
+  [ -f "$pack_dir/tokenizer/vocab.json" ] || { say "!! the pack has no tokenizer"; return 1; }
   say "pack in $(( $(date +%s) - t0 ))s"
 }
 
@@ -112,18 +114,19 @@ orca_drafter() {
     *) say "!! STRATA_DRAFTING must be dflash2 or off for the Orca recipe"; return 1 ;;
   esac
   local py="$STRATA_DIR/terminal/.venv/bin/python"
+  local data_root="$ORCA_DIR"
   local folder="$ORCA_DIR/dflash2"
-  mkdir -p "$ORCA_DIR/pack"          # the drafter's data_dir parent (see strata_orca_install)
+  mkdir -p "$ORCA_DIR/packs/main" "$folder"
   # 1. Strata's tuned pack from the signed feed (no token, no conversion, the measured bytes)
-  if [ -x "$py" ] && ( cd "$STRATA_DIR/terminal" && "$py" - "$folder" <<'PY'
+  if [ -x "$py" ] && ( cd "$STRATA_DIR/terminal" && "$py" - "$data_root" <<'PY'
 import pathlib, sys
 sys.path.insert(0, ".")
 from strata_control import drafting, drafting_fetch
-folder = pathlib.Path(sys.argv[1])
-got = drafting_fetch.ensure_tuned(folder, backend="cuda")
-if got is None or not drafting.tuned_ok(folder):
+data_root = pathlib.Path(sys.argv[1])
+got = drafting_fetch.ensure_tuned(data_root, backend="cuda")
+if got is None or not drafting.tuned_ok(data_root):
     sys.exit(1)
-drafting.provide_vocab(folder)
+drafting.provide_vocab(data_root)
 print("tuned pack ready: %s (%.0f MiB)" % (got.name, got.stat().st_size / 2**20))
 PY
   ); then
@@ -236,8 +239,8 @@ strata_orca_write_config() {
   # the engine flag names are the engine's own vocabulary (generate.cpp reads
   # --max-context, --mmap-experts, --resident-budget-gib, --kv-resident, --rope-scaling);
   # setup's CLI spells the context --context, the config is the engine's
-  "$py" - "$STRATA_DIR" "$ORCA_CONFIG" "$ORCA_DIR/pack" "$first" "${STRATA_CONTEXT:?}" "${STRATA_KV:-k8v4}" \
-      "$STRATA_DRAFTING" "$ORCA_DIR/dflash2" "$mmproj" "$PORT" "$MODEL_ID" \
+  "$py" - "$STRATA_DIR" "$ORCA_CONFIG" "$ORCA_DIR/packs/main" "$first" "${STRATA_CONTEXT:?}" "${STRATA_KV:-k8v4}" \
+      "$STRATA_DRAFTING" "$ORCA_DIR" "$mmproj" "$PORT" "$MODEL_ID" \
       "${STRATA_RESIDENT_BUDGET_GIB:-}" "$STRATA_PLE_IO" \
       "${STRATA_KV_RESIDENT:-}" "${STRATA_ROPE_SCALING:-}" "${STRATA_ROPE_SCALE:-}" \
       "${STRATA_YARN_ORIG_CTX:-262144}" "${STRATA_KV_PREFETCH:-1}" \
@@ -249,7 +252,7 @@ import json, pathlib, sys
 ctx_int = int(ctx)
 orig_int = int(yarn_orig or 262144)
 args = ["--pack", pack, "--native", first, "--ple-gguf", first,
-        "--expert-profile", "terminal/data/expert-profile.bin", "--expert-cache", "auto",
+        "--expert-profile", str(pathlib.Path(root) / "terminal" / "data" / "expert-profile.bin"), "--expert-cache", "auto",
         "--ple-io", ple_io, "--prefill", "512", "--kv", kv, "--max-context", str(ctx_int)]
 if kv_res and int(kv_res) > 0:
     args += ["--kv-resident", str(int(kv_res))]
@@ -268,11 +271,22 @@ if drafting == "dflash2":
     # the engine's own choice among the packs here (tuned > converted > stock): Strata's rule
     sys.path.insert(0, str(pathlib.Path(root) / "terminal"))
     engine = str(pathlib.Path(root) / "engine" / "strata")
+    engine_dir = pathlib.Path(root) / "engine"
+    if (engine_dir / "libcudart.so.12").is_file() or (engine_dir / "libcublas.so.12").is_file():
+        import os
+        cur_ld = os.environ.get("LD_LIBRARY_PATH", "")
+        os.environ["LD_LIBRARY_PATH"] = f"{engine_dir}:{cur_ld}" if cur_ld else str(engine_dir)
+    pack_file = ""
     try:
         from strata_control import drafting as dm
-        pack_file = str(dm.pack_path(df2dir, engine=engine))
-    except Exception:                                   # the stock pack is where a fetch writes
-        pack_file = str(pathlib.Path(df2dir) / "qwen3.8-flash-next-dflash2.q4_0.pack")
+        cand = dm.pack_path(df2dir, engine=engine, model_name="qwen3.8-flash-next-iq3_s", backend="cuda")
+        if pathlib.Path(cand).is_file():
+            pack_file = str(cand)
+    except Exception:
+        pass
+    if not pack_file:
+        packs = sorted(pathlib.Path(df2dir).rglob("*.pack"))
+        pack_file = str(packs[0]) if packs else str(pathlib.Path(df2dir) / "dflash2" / "qwen3.8-flash-next-dflash2.q4_0.pack")
     args += ["--draft", "dflash2", "--draft-model", pack_file, "--draft-fallback", "none",
              "--spec", "6", "--draft-conf", "0.35"]
 else:
@@ -323,7 +337,7 @@ if mmproj and pathlib.Path(mmproj).is_file():
     if use_component and any((p / "strata-vision").is_file() for p in components.glob("engine/*")):
         vision_exe = "component:strata-vision"          # the reader of the package in use
     use_gpu_vision = (vision_mode == "gpu")
-    cfg["vision"] = {"gpu": use_gpu_vision, "mmproj": mmproj, "exe": vision_exe}
+    cfg["vision"] = {"gpu": use_gpu_vision, "mmproj": mmproj, "model": first, "exe": vision_exe}
     if use_gpu_vision:
         cfg["vision"]["elastic"] = True
 pathlib.Path(cfg_path).write_text(json.dumps(cfg, indent=1))

@@ -319,7 +319,7 @@ def create_app(
         resp_headers = {
             k: v
             for k, v in resp.headers.items()
-            if k.lower() not in ("content-length", "transfer-encoding", "connection")
+            if k.lower() not in ("content-length", "content-encoding", "transfer-encoding", "connection")
             and not k.lower().startswith("access-control-")
         }
         ctype = resp.headers.get("content-type") or ""

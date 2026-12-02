@@ -189,8 +189,8 @@ def up_cmd(
     ov: dict[str, str] = {}
     for item in override or []:
         k, sep, v = item.partition("=")
-        if not sep or not registry.ENV_NAME.match(k):
-            err_console.print(f"[red]!! Invalid --override {item!r} (expected UPPER_KEY=value)[/red]")
+        if not sep or (not registry.ENV_NAME.match(k) and not k.replace("_", "").islower()):
+            err_console.print(f"[red]!! Invalid --override {item!r} (expected key=value or UPPER_KEY=value)[/red]")
             raise typer.Exit(2)
         ov[k] = v
     rc = ColabProvisioner().up(
