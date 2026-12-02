@@ -291,6 +291,7 @@ def build_python_package(repo_root: Path, out_dir: Path | None = None) -> tuple[
 def dispatch_remote_runtime_build(
     target: RuntimeTarget,
     *,
+    repo: str,
     ref: str,
     tag: str,
     watch: bool = False,
@@ -303,6 +304,8 @@ def dispatch_remote_runtime_build(
         "workflow",
         "run",
         "build-runtime.yml",
+        "--repo",
+        repo,
         "--ref",
         ref,
         "-f",
@@ -316,7 +319,19 @@ def dispatch_remote_runtime_build(
         return res.returncode, out.strip()
     if watch:
         latest = subprocess.run(
-            ["gh", "run", "list", "--workflow", "build-runtime.yml", "--limit", "1", "--json", "databaseId,url"],
+            [
+                "gh",
+                "run",
+                "list",
+                "--repo",
+                repo,
+                "--workflow",
+                "build-runtime.yml",
+                "--limit",
+                "1",
+                "--json",
+                "databaseId,url",
+            ],
             capture_output=True,
             text=True,
         )
@@ -324,7 +339,7 @@ def dispatch_remote_runtime_build(
             try:
                 runs = json.loads(latest.stdout)
                 if runs:
-                    subprocess.run(["gh", "run", "watch", str(runs[0]["databaseId"])])
+                    subprocess.run(["gh", "run", "watch", "--repo", repo, str(runs[0]["databaseId"])])
             except ValueError:
                 pass
-    return 0, out.strip() or f"dispatched build-runtime.yml for {target.id} @ {ref}"
+    return 0, out.strip() or f"dispatched build-runtime.yml on {repo} for {target.id} @ {ref}"

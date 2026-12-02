@@ -267,7 +267,7 @@ def publish_tag(repo_root: Path, version: SemVer, *, push: bool = True) -> tuple
     return True, f"created local annotated tag {tag}"
 
 
-def query_github_release_status(repo_root: Path) -> dict[str, Any]:
+def query_github_release_status(repo_root: Path, *, repo: str | None = None) -> dict[str, Any]:
     out: dict[str, Any] = {
         "version": str(current_version(repo_root)),
         "latest_tag": latest_tag(repo_root),
@@ -276,8 +276,9 @@ def query_github_release_status(repo_root: Path) -> dict[str, Any]:
     }
     if not shutil.which("gh"):
         return out
+    repo_args = ["--repo", repo] if repo else []
     r_rel = subprocess.run(
-        ["gh", "release", "list", "--limit", "5", "--json", "tagName,name,isPrerelease,publishedAt"],
+        ["gh", "release", "list", *repo_args, "--limit", "5", "--json", "tagName,name,isPrerelease,publishedAt"],
         cwd=repo_root,
         capture_output=True,
         text=True,
@@ -290,6 +291,7 @@ def query_github_release_status(repo_root: Path) -> dict[str, Any]:
             "gh",
             "run",
             "list",
+            *repo_args,
             "--workflow",
             "build-runtime.yml",
             "--limit",

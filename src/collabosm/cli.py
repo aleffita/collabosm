@@ -470,7 +470,9 @@ def build_runtime_cmd(
         raise typer.Exit(1)
     branch_ref = ref or gitflow.current_branch(root)
     rel_tag = tag or f"v{release.current_version(root)}"
-    rc, msg = runtime_spec.dispatch_remote_runtime_build(rt, ref=branch_ref, tag=rel_tag, watch=watch)
+    rc, msg = runtime_spec.dispatch_remote_runtime_build(
+        rt, repo=manifest.release_repo, ref=branch_ref, tag=rel_tag, watch=watch
+    )
     if rc != 0:
         err_console.print(f"[red]!! dispatch failed: {msg}[/red]")
         raise typer.Exit(rc)
@@ -484,7 +486,8 @@ def build_runtime_cmd(
 def release_status_cmd() -> None:
     """Show local SemVer, latest git tag, GitHub Releases, and CUDA build runs."""
     root = runtime_spec.find_repo_root()
-    console.print_json(json.dumps(release.query_github_release_status(root)))
+    manifest = runtime_spec.load_runtime_manifest(root / "runtime.toml")
+    console.print_json(json.dumps(release.query_github_release_status(root, repo=manifest.release_repo)))
 
 
 @release_app.command("changelog")
