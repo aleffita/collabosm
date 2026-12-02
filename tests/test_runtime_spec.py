@@ -85,10 +85,29 @@ def test_build_cli_targets_and_check_patches() -> None:
     assert "ok:" in res_p.stdout
 
 
-@pytest.mark.skipif(shutil.which("bash") is None, reason="bash required")
+def _usable_bash() -> str | None:
+    cand = shutil.which("bash")
+    if not cand:
+        return None
+    low = cand.lower()
+    if "windowsapps" in low or "\\system32\\" in low:
+        return None
+    try:
+        chk = subprocess.run([cand, "-c", "true"], capture_output=True, timeout=5)
+        return cand if chk.returncode == 0 else None
+    except Exception:
+        return None
+
+
+BASH = _usable_bash()
+
+
+@pytest.mark.skipif(BASH is None, reason="usable POSIX bash required")
 def test_strata_release_engine_script_parses() -> None:
+    assert BASH is not None
     res = subprocess.run(
-        ["bash", "-n", str(VM_DIR / "strata-release-engine.sh")],
+        [BASH, "-n", "strata-release-engine.sh"],
+        cwd=VM_DIR,
         capture_output=True,
         text=True,
         timeout=10,

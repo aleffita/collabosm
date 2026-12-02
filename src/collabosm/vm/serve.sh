@@ -49,8 +49,9 @@ if [ "${ENGINE:-exl3}" = "maya" ]; then
   maya_start || { status "stage=serve_failed"; exit 1; }
   PROC="$MAYA_PROC"
 elif [ "${ENGINE:-exl3}" = "strata-orca" ]; then
-  # the OrcaRouter GGUF on a source-built Strata (strata-orca.sh): same port, key, tunnel below
+  # the OrcaRouter GGUF on Strata (strata-orca.sh): same port, key, tunnel below
   . /content/strata.sh
+  . /content/strata-release-engine.sh
   . /content/strata-feed-engine.sh
   . /content/strata-orca.sh
   say "starting Strata-Orca for ${RECIPE:-no recipe} (${MODEL_ID:-?}: ${ORCA_QUANT:-?}, context ${STRATA_CONTEXT:-?}, kv ${STRATA_KV:-int8}, drafting ${STRATA_DRAFTING:-dflash2}, ple ${STRATA_PLE_IO:-mmap}, budget ${STRATA_RESIDENT_BUDGET_GIB:-full})"

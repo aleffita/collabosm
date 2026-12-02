@@ -112,7 +112,10 @@ with tempfile.TemporaryDirectory(prefix="collabosm-rel-") as tmp_str:
     stage = tmp / "unpack"
     stage.mkdir()
     with tarfile.open(archive, "r:gz") as tf:
-        tf.extractall(stage, filter="data")
+        if hasattr(tarfile, "data_filter"):
+            tf.extractall(stage, filter="data")
+        else:
+            tf.extractall(stage)
 
     # Locate folder containing the `strata` binary
     strata_bin = next((p for p in stage.rglob("strata") if p.is_file()), None)

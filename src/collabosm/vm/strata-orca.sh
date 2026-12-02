@@ -25,7 +25,7 @@ STRATA_DRAFTING=${STRATA_DRAFTING:-dflash2}
 STRATA_PLE_IO=${STRATA_PLE_IO:-mmap}
 STRATA_CUDA=${STRATA_CUDA:-auto}
 STRATA_BUILD=1                                     # the fallback when the ready-made engine cannot be had
-STRATA_ENGINE_SOURCE=${STRATA_ENGINE_SOURCE:-feed} # feed: the signed feed's package (no compile); build: always compile
+STRATA_ENGINE_SOURCE=${STRATA_ENGINE_SOURCE:-release} # release: collabosm GitHub Release; feed: Strata feed; build: source compile
 ORCA_CONFIG=""                                     # where strata_orca_write_config puts the run config
 
 # The gated GGUF (and the image encoder) first: a refused download must be discovered before the
@@ -300,6 +300,7 @@ if bf16_tc in ("0", "1"):
     env_cfg["STRATA_BF16_TC"] = bf16_tc
 cfg = {
     "exe": exe,
+    "backend": "cuda",
     "args": args,
     "cwd": str(pathlib.Path(root) / "terminal"),
     "tokenizer": pack + "/tokenizer",
@@ -309,6 +310,9 @@ cfg = {
     "port": int(port),
     "env": env_cfg,
 }
+engine_dir = pathlib.Path(root) / "engine"
+if (engine_dir / "libcublas.so.12").is_file() or (engine_dir / "libcudart.so.12").is_file():
+    cfg["lib_dirs"] = [str(engine_dir)]
 if drafting == "dflash2":
     cfg["drafting"] = "dflash2"
     cfg["model_name"] = "qwen3.8-flash-next-iq3_s"
@@ -362,6 +366,13 @@ strata_orca_install() {
     } || { say "!! could not make Strata's Python environment"; return 1; }
   fi
   say "Python for Strata: $("$venv/bin/python" --version 2>&1), $("$venv/bin/python" -m pip --version 2>&1 | cut -d' ' -f1-2)"
+  local req_stamp="$venv/.collabosm-reqs"
+  if [ "$(cat "$req_stamp" 2>/dev/null)" != "$STRATA_COMMIT" ] || ! "$venv/bin/python" -c "import numpy, jinja2, psutil, PIL, regex, tqdm, yaml" >/dev/null 2>&1; then
+    say "installing Strata Python runtime dependencies into $venv"
+    "$venv/bin/python" -m pip install -q -r "$STRATA_DIR/terminal/requirements.txt" \
+      || { say "!! pip install -r terminal/requirements.txt failed"; return 1; }
+    echo "$STRATA_COMMIT" > "$req_stamp"
+  fi
 
   # 4. the drafter, then the pack. The drafter's tuned-pack path reaches into
   # <data_dir>/dflash2, and data_dir is read off --pack <data>/pack, so the pack folder
@@ -384,8 +395,13 @@ strata_orca_install() {
     if strata_release_engine_ready; then
       say "collabosm release engine already present: $("$STRATA_DIR/engine/strata" --version 2>&1 | tail -1)"
       engine_ok=1
-    elif strata_release_engine_install && strata_feed_engine_libs; then
-      engine_ok=1
+    elif strata_release_engine_install; then
+      if [ -f "$STRATA_DIR/engine/libcublas.so.12" ] && [ -f "$STRATA_DIR/engine/libcudart.so.12" ]; then
+        say "bundled CUDA 12.9 runtime libraries present in $STRATA_DIR/engine"
+        engine_ok=1
+      elif strata_feed_engine_libs; then
+        engine_ok=1
+      fi
     else
       say "no collabosm release bundle available yet; trying Strata signed feed"
     fi

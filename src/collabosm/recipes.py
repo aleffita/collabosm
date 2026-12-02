@@ -375,7 +375,7 @@ def launch_env(reg: dict[str, Any], rid: str) -> dict[str, str]:
                 "STRATA_DIR": o["dir"],
                 "STRATA_CUDA": o.get("cuda", "auto"),
                 "STRATA_BUILD": "1",
-                "STRATA_ENGINE_SOURCE": o.get("engine_source", "feed"),
+                "STRATA_ENGINE_SOURCE": o.get("engine_source", "release"),
                 "ORCA_REPO": m["repo"],
                 "ORCA_REVISION": m["revision"],
                 "ORCA_QUANT": o["quant"],

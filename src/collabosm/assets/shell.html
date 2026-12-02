@@ -466,7 +466,7 @@ const cfg = loadJSON('collabosm.studio', {
   vision: 'cpu',
   ple_io: 'mmap',
   resident_budget_gib: '22',
-  engine_source: 'feed',
+  engine_source: 'release',
   bf16_tc: '0',
 });
 
@@ -542,7 +542,7 @@ function syncCfgFromRecipe(r) {
     cfg.vision = e.STRATA_VISION || (r.vision ? 'cpu' : 'none');
     cfg.ple_io = e.STRATA_PLE_IO || 'mmap';
     cfg.resident_budget_gib = e.STRATA_RESIDENT_BUDGET_GIB || '';
-    cfg.engine_source = e.STRATA_ENGINE_SOURCE || 'feed';
+    cfg.engine_source = e.STRATA_ENGINE_SOURCE || 'release';
     cfg.bf16_tc = e.STRATA_BF16_TC || (r.gpu === 't4-hm' ? '1' : '0');
   } else if (eng === 'exl3') {
     cfg.kv = String(e.CACHE_QUANT || '4');
