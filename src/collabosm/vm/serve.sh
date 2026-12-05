@@ -39,6 +39,7 @@ for pid in $(pgrep -f 'bash /content/serve.sh' 2>/dev/null); do
 done
 pkill -f 'api_serve[r].py' 2>/dev/null || true
 pkill -f 'serve/serve[r].py --engine strata' 2>/dev/null || true
+pkill -f 'llama-serve[r]' 2>/dev/null || true
 pkill -f 'cloudflare[d]' 2>/dev/null || true
 sleep 2
 
@@ -48,6 +49,11 @@ if [ "${ENGINE:-exl3}" = "maya" ]; then
   say "starting Maya for ${RECIPE:-no recipe} (${MAYA_MODEL:-Maya-L}, context ${MAYA_CONTEXT:-32768})"
   maya_start || { status "stage=serve_failed"; exit 1; }
   PROC="$MAYA_PROC"
+elif [ "${ENGINE:-exl3}" = "llamacpp" ] || [ "${ENGINE:-exl3}" = "ik-llama" ]; then
+  . /content/llamacpp.sh
+  say "starting ${ENGINE} for ${RECIPE:-no recipe} (${MODEL_ID:-?}, context ${LLAMA_CONTEXT:-?}, kv ${LLAMA_KV:-?}, drafting ${LLAMA_DRAFTING:-off})"
+  llama_start || { status "stage=serve_failed"; exit 1; }
+  PROC="$LLAMA_PROC"
 elif [ "${ENGINE:-exl3}" = "strata-orca" ]; then
   # the OrcaRouter GGUF on Strata (strata-orca.sh): same port, key, tunnel below
   . /content/strata.sh
@@ -72,6 +78,8 @@ fi
 
 polls=120
 [[ "${ENGINE:-exl3}" == "maya" ]] && polls=180  # first Maya-L expert-tier warm-up took ~8 min once
+# llama.cpp mmaps the GGUF (and an Engram table of 100+ GB): the first load is disk-bound, up to 30 min
+[[ "${ENGINE:-exl3}" == "llamacpp" || "${ENGINE:-exl3}" == "ik-llama" ]] && polls=360
 for _ in $(seq 1 "$polls"); do
   code=$(curl -s -o /dev/null -w '%{http_code}' -m 5 "http://127.0.0.1:$PORT/health" || true)
   [[ "$code" == "200" ]] && break

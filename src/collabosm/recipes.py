@@ -12,7 +12,10 @@ from typing import Any
 from collabosm.config import resolve_recipes_path
 
 STATUSES = ("verified", "unmeasured", "placeholder")
-ENGINES = ("exl3", "strata", "maya", "strata-orca")
+LLAMA_ENGINES = ("llamacpp", "ik-llama")
+ENGINES = ("exl3", "strata", "maya", "strata-orca", *LLAMA_ENGINES)
+LLAMA_KV_TYPES = ("f16", "q8_0", "q5_1", "q5_0", "q4_1", "q4_0", "iq4_nl")
+LLAMA_ARG_TOKEN = re.compile(r"^[\w.=:,/@+\-]+$")
 DEFAULT_RECIPE = "a100-40g/qwen38-27b"
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
 GATES = ("none", "hf")
@@ -62,6 +65,11 @@ VM_EXTRA = (
     "CONCURRENCY",
     "MAYA_CONTEXT",
     "MAYA_RESERVE_MB",
+    "LLAMA_CONTEXT",
+    "LLAMA_KV",
+    "LLAMA_DRAFTING",
+    "LLAMA_ENGINE_ARGS",
+    "LLAMA_ENGINE_SOURCE",
 )
 
 
@@ -76,8 +84,14 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
 
     if overrides.get("context") is not None:
         ctx = int(overrides["context"])
+        if engine in LLAMA_ENGINES:
+            # llama.cpp family: no YaRN stretching here, so the window is capped at the
+            # model's native context and may go below the 614K Strata floor.
+            out["LLAMA_CONTEXT"] = str(max(4096, min(native_ctx, ctx)))
         ctx = max(MIN_CONTEXT_FLOOR, min(MAX_CONTEXT_CEIL, ctx))
-        if engine in ("strata", "strata-orca"):
+        if engine in LLAMA_ENGINES:
+            pass
+        elif engine in ("strata", "strata-orca"):
             out["STRATA_CONTEXT"] = str(ctx)
             if ctx > native_ctx:
                 scale_s = f"{round(ctx / float(native_ctx), 6):g}"
@@ -110,6 +124,8 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
             out["STRATA_KV"] = kv
         elif engine == "exl3" and kv in ("4", "6", "8"):
             out["CACHE_QUANT"] = kv
+        elif engine in LLAMA_ENGINES and kv in LLAMA_KV_TYPES:
+            out["LLAMA_KV"] = kv
 
     if overrides.get("kv_resident") is not None and engine in ("strata", "strata-orca"):
         kvr = max(0, int(overrides["kv_resident"]))
@@ -121,6 +137,8 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
             out["STRATA_DRAFTING"] = dr
         elif engine == "exl3" and dr in ("mtp", "off"):
             out["NDT"] = "4" if dr == "mtp" else "0"
+        elif engine == "llamacpp" and dr in ("mtp", "off"):
+            out["LLAMA_DRAFTING"] = dr
 
     if overrides.get("vision") is not None:
         vis = str(overrides["vision"]).strip().lower()
@@ -145,6 +163,10 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
         src = str(overrides["engine_source"]).strip().lower()
         if src in ("release", "feed", "build"):
             out["STRATA_ENGINE_SOURCE"] = src
+    elif overrides.get("engine_source") is not None and engine in LLAMA_ENGINES:
+        src = str(overrides["engine_source"]).strip().lower()
+        if src in ("auto", "release", "build"):
+            out["LLAMA_ENGINE_SOURCE"] = src
 
     if overrides.get("bf16_tc") is not None and engine == "strata-orca":
         out["STRATA_BF16_TC"] = "1" if str(overrides["bf16_tc"]) in ("1", "true", "True") else "0"
@@ -160,6 +182,59 @@ def load(path: str | Path | None = None) -> dict[str, Any]:
     if problems:
         raise ValueError(f"{target.name}: {'; '.join(problems)}")
     return reg
+
+
+def _validate_llama(mid: str, m: dict[str, Any]) -> list[str]:
+    """Validate a llama.cpp-family model (mainline `llamacpp` or `ik-llama`)."""
+    out: list[str] = []
+    ll = m.get("llama") or {}
+    want_flavor = "mainline" if m.get("engine") == "llamacpp" else "ik"
+    if ll.get("flavor") != want_flavor:
+        out.append(f"model {mid}: llama.flavor must be {want_flavor} for engine {m.get('engine')}")
+    if not re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+", str(ll.get("repo", ""))):
+        out.append(f"model {mid}: llama.repo missing or malformed")
+    if not re.fullmatch(r"[0-9a-f]{40}", str(ll.get("commit", ""))):
+        out.append(f"model {mid}: llama.commit must be a pinned 40-character commit")
+    if not re.fullmatch(r"/[^\s]+", str(ll.get("dir", ""))):
+        out.append(f"model {mid}: llama.dir missing or malformed")
+    rel = ll.get("release") or {}
+    for key, pat in (("repo", r"[\w.-]+/[\w.-]+"), ("tag", r"[\w.+-]+"), ("target", r"[\w.-]+")):
+        if not re.fullmatch(pat, str(rel.get(key, ""))):
+            out.append(f"model {mid}: llama.release.{key} missing or malformed")
+    if not re.fullmatch(r"[\w.\-]+\.gguf", str(ll.get("model_file", ""))):
+        out.append(f"model {mid}: llama.model_file must be a bare .gguf file name")
+    include = ll.get("include")
+    if not isinstance(include, list) or not include or not all(
+        isinstance(i, str) and re.fullmatch(r"[\w.\-*?\[\]/]+", i) for i in include
+    ):
+        out.append(f"model {mid}: llama.include must be a non-empty list of file globs")
+    if ll.get("flatten") is not None and not re.fullmatch(r"[\w.\-]+", str(ll["flatten"])):
+        out.append(f"model {mid}: llama.flatten must be a bare directory name")
+    for key in ("min_disk_gib", "min_vram_gib"):
+        v = ll.get(key)
+        if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
+            out.append(f"model {mid}: llama.{key} must be a positive integer")
+    native_ctx = m.get("native_ctx")
+    if isinstance(native_ctx, bool) or not isinstance(native_ctx, int) or native_ctx <= 0:
+        out.append(f"model {mid}: native_ctx must be a positive integer")
+        native_ctx = 0
+    ctx = ll.get("context")
+    if isinstance(ctx, bool) or not isinstance(ctx, int) or ctx < 4096 or (native_ctx and ctx > native_ctx):
+        out.append(f"model {mid}: llama.context must be an integer from 4096 through native_ctx")
+    if ll.get("kv") not in LLAMA_KV_TYPES:
+        out.append(f"model {mid}: llama.kv must be one of {'/'.join(LLAMA_KV_TYPES)}")
+    if ll.get("drafting", "off") not in ("mtp", "off"):
+        out.append(f"model {mid}: llama.drafting must be mtp or off")
+    if ll.get("drafting") == "mtp" and m.get("engine") != "llamacpp":
+        out.append(f"model {mid}: MTP drafting is only wired for the mainline llamacpp engine")
+    args = ll.get("args")
+    if not isinstance(args, list) or not all(isinstance(a, str) and LLAMA_ARG_TOKEN.fullmatch(a) for a in args):
+        out.append(f"model {mid}: llama.args must be a list of plain argument tokens")
+    if m.get("vision"):
+        out.append(f"model {mid}: the llama.cpp recipes are text-only (vision=false)")
+    if not re.fullmatch(r"[0-9a-f]{40}", str(m.get("revision", ""))):
+        out.append(f"model {mid}: llama.cpp model revision must be a pinned 40-character commit")
+    return out
 
 
 def validate(reg: dict[str, Any]) -> list[str]:
@@ -292,6 +367,9 @@ def validate(reg: dict[str, Any]) -> list[str]:
                 or m.get("vision") is not False
             ):
                 out.append(f"model {mid}: Maya currently requires text-only vision=false")
+
+        if m.get("engine") in LLAMA_ENGINES:
+            out.extend(_validate_llama(mid, m))
 
         if m.get("dir") in dirs:
             out.append(f"models {dirs[m['dir']]} and {mid} share {m['dir']}")
@@ -428,6 +506,30 @@ def launch_env(reg: dict[str, Any], rid: str) -> dict[str, str]:
                 "MAYA_MIN_VRAM_GIB": maya["min_vram_gib"],
                 "MAYA_RESERVE_MB": maya["reserve_mb"],
                 "MAYA_VISION": 1 if maya["vision"] else 0,
+            }
+        )
+    elif m.get("engine") in LLAMA_ENGINES:
+        ll = m["llama"]
+        rel = ll["release"]
+        env.update(
+            {
+                "LLAMA_FLAVOR": ll["flavor"],
+                "LLAMA_REPO": ll["repo"],
+                "LLAMA_COMMIT": ll["commit"],
+                "LLAMA_DIR": ll["dir"],
+                "LLAMA_RELEASE_REPO": rel["repo"],
+                "LLAMA_RELEASE_TAG": rel["tag"],
+                "LLAMA_RELEASE_TARGET": rel["target"],
+                "LLAMA_ENGINE_SOURCE": ll.get("engine_source", "auto"),
+                "LLAMA_MODEL_FILE": ll["model_file"],
+                "LLAMA_INCLUDE": ";".join(ll["include"]),
+                "LLAMA_FLATTEN": ll.get("flatten", ""),
+                "LLAMA_MIN_DISK_GIB": ll["min_disk_gib"],
+                "LLAMA_MIN_VRAM_GIB": ll["min_vram_gib"],
+                "LLAMA_CONTEXT": ll["context"],
+                "LLAMA_KV": ll["kv"],
+                "LLAMA_DRAFTING": ll.get("drafting", "off"),
+                "LLAMA_ARGS": " ".join(ll["args"]),
             }
         )
     env.update(r.get("env") or {})

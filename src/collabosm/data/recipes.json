@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "updated": "2026-10-10",
+ "updated": "2026-12-05",
  "about": "Which GPU runs which model, and how. scripts/recipe.py turns a recipe id into the environment scripts/up.sh launches with; the frontend lists what is here. Every number carries {v, measured, src}: measured means read on that card, anything else is an estimate and says so.",
  "gpus": [
   {
@@ -249,6 +249,194 @@
      "size": 1206140008,
      "sha256": "d6723f2a359eaf33ec0c95f22ae8edda896774020c552296a85e1913b4d3186f"
     }
+   }
+  },
+  {
+   "id": "qwen4-35b-a3b-orca-33g",
+   "name": "Qwen4-35B-A3B Uncensored",
+   "short": "Orca Mix-33G GGUF",
+   "params": "35B-A3B MoE + 20B n-gram table",
+   "quant": "GGUF Mix-33G (KLD-best build; KLD 0.080; n-gram table IQ4_NL read from disk), OrcaRouter, abliterated",
+   "engine": "llamacpp",
+   "gate": "hf",
+   "repo": "orcarouter/Qwen4-35B-A3B-abliterated-GGUF",
+   "revision": "b2a21ecd9c38ee6ce71a56015c21cadd74d0a40a",
+   "dir": "/content/models/qwen4-33g",
+   "served_id": "qwen4-35b-a3b-abliterated-mix-33g",
+   "bytes": 33102024960,
+   "native_ctx": 1048576,
+   "vision": false,
+   "mtp": true,
+   "ngram": true,
+   "recurrent": true,
+   "llama": {
+    "flavor": "mainline",
+    "repo": "https://github.com/ggml-org/llama.cpp",
+    "commit": "59b716523f1ba73be12a9f0f51eb4c072b7fa523",
+    "dir": "/content/llama",
+    "release": {
+     "repo": "aleffita/collabosm",
+     "tag": "runtime-llamacpp-b12973",
+     "target": "llamacpp-colab-cuda12"
+    },
+    "model_file": "Qwen4-35B-A3B-abliterated-Mix-33G.gguf",
+    "include": [
+     "Qwen4-35B-A3B-abliterated-Mix-33G.gguf"
+    ],
+    "min_disk_gib": 50,
+    "min_vram_gib": 13,
+    "context": 1048576,
+    "kv": "q8_0",
+    "drafting": "off",
+    "args": [
+     "-ngl",
+     "99",
+     "-np",
+     "1",
+     "-fa",
+     "on",
+     "--jinja",
+     "--load-mode",
+     "mmap",
+     "--lazy-mode",
+     "on",
+     "-ot",
+     "per_layer_token_embd=CPU",
+     "--temp",
+     "1.0",
+     "--top-p",
+     "0.95",
+     "--top-k",
+     "20",
+     "--min-p",
+     "0.0"
+    ]
+   }
+  },
+  {
+   "id": "qwen4-35b-a3b-orca-31g",
+   "name": "Qwen4-35B-A3B Uncensored",
+   "short": "Orca Mix-31G GGUF",
+   "params": "35B-A3B MoE + 20B n-gram table",
+   "quant": "GGUF Mix-31G (smaller build; KLD 0.117; n-gram table IQ4_NL read from disk), OrcaRouter, abliterated",
+   "engine": "llamacpp",
+   "gate": "hf",
+   "repo": "orcarouter/Qwen4-35B-A3B-abliterated-GGUF",
+   "revision": "b2a21ecd9c38ee6ce71a56015c21cadd74d0a40a",
+   "dir": "/content/models/qwen4-31g",
+   "served_id": "qwen4-35b-a3b-abliterated-mix-31g",
+   "bytes": 30881001728,
+   "native_ctx": 1048576,
+   "vision": false,
+   "mtp": true,
+   "ngram": true,
+   "recurrent": true,
+   "llama": {
+    "flavor": "mainline",
+    "repo": "https://github.com/ggml-org/llama.cpp",
+    "commit": "59b716523f1ba73be12a9f0f51eb4c072b7fa523",
+    "dir": "/content/llama",
+    "release": {
+     "repo": "aleffita/collabosm",
+     "tag": "runtime-llamacpp-b12973",
+     "target": "llamacpp-colab-cuda12"
+    },
+    "model_file": "Qwen4-35B-A3B-abliterated-Mix-31G.gguf",
+    "include": [
+     "Qwen4-35B-A3B-abliterated-Mix-31G.gguf"
+    ],
+    "min_disk_gib": 50,
+    "min_vram_gib": 13,
+    "context": 1048576,
+    "kv": "q8_0",
+    "drafting": "off",
+    "args": [
+     "-ngl",
+     "99",
+     "-np",
+     "1",
+     "-fa",
+     "on",
+     "--jinja",
+     "--load-mode",
+     "mmap",
+     "--lazy-mode",
+     "on",
+     "-ot",
+     "per_layer_token_embd=CPU",
+     "--temp",
+     "1.0",
+     "--top-p",
+     "0.95",
+     "--top-k",
+     "20",
+     "--min-p",
+     "0.0"
+    ]
+   }
+  },
+  {
+   "id": "dsv41-flash-ik-kt",
+   "name": "DeepSeek-V4.1-Flash-1017 Uncensored",
+   "short": "ik_llama KT B326u",
+   "params": "MoE, experts pruned 384 to 326 per layer + Engram table",
+   "quant": "ik_llama.cpp KT quant (IQ1_KT/IQ2_KT experts, 105 GiB in memory; Engram IQ4_NL 103 GiB read from disk), ji-farthing from OrcaRouter abliterated",
+   "engine": "ik-llama",
+   "gate": "hf",
+   "repo": "ji-farthing/DeepSeek-V4.1-Flash-1017-Abliterated-ik-llama-GGUF",
+   "revision": "6656c7e4abd4666e6b10d2cf60193048f5711839",
+   "dir": "/content/models/dsv41-ik",
+   "served_id": "deepseek-v4.1-flash-1017-abliterated-b326u",
+   "bytes": 223365353120,
+   "native_ctx": 1048576,
+   "vision": false,
+   "mtp": false,
+   "ngram": true,
+   "recurrent": false,
+   "llama": {
+    "flavor": "ik",
+    "repo": "https://github.com/ikawrakow/ik_llama.cpp",
+    "commit": "39ccfcb873901e0195a95d03589a04c1dde21edf",
+    "dir": "/content/llama-ik",
+    "release": {
+     "repo": "aleffita/collabosm",
+     "tag": "runtime-ik-llama-39ccfcb",
+     "target": "ik-llama-colab-cuda12"
+    },
+    "model_file": "DeepSeek-V4.1-Flash-1017-abliterated-B326u-KT-00001-of-00007.gguf",
+    "include": [
+     "DeepSeek-V4.1-Flash-1017-abliterated-B326u-KT-0000[134567]-of-00007.gguf",
+     "engram-IQ4_NL/*.gguf"
+    ],
+    "flatten": "engram-IQ4_NL",
+    "min_disk_gib": 212,
+    "min_vram_gib": 70,
+    "context": 262144,
+    "kv": "q8_0",
+    "drafting": "off",
+    "args": [
+     "-fa",
+     "on",
+     "-ngl",
+     "999",
+     "-np",
+     "1",
+     "-b",
+     "2048",
+     "-ub",
+     "2048",
+     "--cache-ram",
+     "0",
+     "--swa-compress",
+     "--ctx-checkpoints",
+     "8",
+     "-fidx",
+     "-dple",
+     "--jinja",
+     "-ptcall",
+     "--top-k",
+     "2000"
+    ]
    }
   }
  ],
@@ -918,6 +1106,369 @@
      "v": 75,
      "measured": false,
      "src": "estimate: 2 vCPU-class builds are long and the small card downloads slower. Not measured."
+    }
+   }
+  },
+  {
+   "id": "l4/qwen4-35b-a3b-orca-33g",
+   "gpu": "l4",
+   "model": "qwen4-35b-a3b-orca-33g",
+   "status": "unmeasured",
+   "eta_min": 25,
+   "env": {
+    "LLAMA_ENGINE_ARGS": "-nkvo"
+   },
+   "why": {
+    "en": "NEW, unmeasured. Qwen4 (arch qwen4exp) is not supported by Strata, so this runs on stock llama.cpp b12973 through the new llamacpp engine (prebuilt release asset, compile fallback). 1M is the model's native window (10 sparse-attention + 30 Gated-DeltaNet layers, so the KV cache is small); the 11.5 GB n-gram table stays on disk (mmap). L4 (22.5 GiB): weights alone nearly fill the card, so the KV cache lives in host RAM (-nkvo). First run is a measurement.",
+    "pt": "NOVO, sem medicao. Qwen4 (arch qwen4exp) nao e suportado pelo Strata, entao roda no llama.cpp b12973 original pelo novo engine llamacpp (asset de release pre-compilado, fallback de compilacao). 1M e a janela nativa (10 camadas de atencao esparsa + 30 Gated-DeltaNet, KV pequeno); a tabela n-gram de 11.5 GB fica em disco (mmap)."
+   },
+   "facts": {
+    "weights": {
+     "v": 33.1,
+     "unit": "GB",
+     "measured": true,
+     "src": "Hugging Face tree of orcarouter/Qwen4-35B-A3B-abliterated-GGUF @ b2a21ecd: one GGUF file; 11.5 GB of it is the n-gram table read from disk."
+    },
+    "engine_version": {
+     "v": "llama.cpp b12973",
+     "measured": false,
+     "src": "pinned commit 59b716523f1b; the model card says Qwen4 needs b12969+ and was tested with b12973. Engine built by build-llama-runtime.yml."
+    },
+    "context": {
+     "v": 1048576,
+     "measured": false,
+     "src": "native 1,048,576 window (model card); the card's fidelity numbers are at 2K and its memory numbers at 32K. 1M is untested on every GPU."
+    },
+    "drafting": {
+     "v": "MTP built in (off by default)",
+     "measured": false,
+     "src": "model card: --spec-type draft-mtp --spec-draft-n-max 2 accepted 71-75% of drafts on a coding prompt; switch on with the drafting override."
+    },
+    "vision": {
+     "v": false,
+     "measured": true,
+     "src": "text-only builds (model card)."
+    }
+   }
+  },
+  {
+   "id": "a100-40g/qwen4-35b-a3b-orca-33g",
+   "gpu": "a100-40g",
+   "model": "qwen4-35b-a3b-orca-33g",
+   "status": "unmeasured",
+   "eta_min": 22,
+   "env": {},
+   "why": {
+    "en": "NEW, unmeasured. Qwen4 (arch qwen4exp) is not supported by Strata, so this runs on stock llama.cpp b12973 through the new llamacpp engine (prebuilt release asset, compile fallback). 1M is the model's native window (10 sparse-attention + 30 Gated-DeltaNet layers, so the KV cache is small); the 11.5 GB n-gram table stays on disk (mmap). A100-40G: weights (~21 GiB on GPU) plus the 1M q8_0 KV cache are expected to fit in VRAM; this is the primary target.",
+    "pt": "NOVO, sem medicao. Qwen4 (arch qwen4exp) nao e suportado pelo Strata, entao roda no llama.cpp b12973 original pelo novo engine llamacpp (asset de release pre-compilado, fallback de compilacao). 1M e a janela nativa (10 camadas de atencao esparsa + 30 Gated-DeltaNet, KV pequeno); a tabela n-gram de 11.5 GB fica em disco (mmap)."
+   },
+   "facts": {
+    "weights": {
+     "v": 33.1,
+     "unit": "GB",
+     "measured": true,
+     "src": "Hugging Face tree of orcarouter/Qwen4-35B-A3B-abliterated-GGUF @ b2a21ecd: one GGUF file; 11.5 GB of it is the n-gram table read from disk."
+    },
+    "engine_version": {
+     "v": "llama.cpp b12973",
+     "measured": false,
+     "src": "pinned commit 59b716523f1b; the model card says Qwen4 needs b12969+ and was tested with b12973. Engine built by build-llama-runtime.yml."
+    },
+    "context": {
+     "v": 1048576,
+     "measured": false,
+     "src": "native 1,048,576 window (model card); the card's fidelity numbers are at 2K and its memory numbers at 32K. 1M is untested on every GPU."
+    },
+    "drafting": {
+     "v": "MTP built in (off by default)",
+     "measured": false,
+     "src": "model card: --spec-type draft-mtp --spec-draft-n-max 2 accepted 71-75% of drafts on a coding prompt; switch on with the drafting override."
+    },
+    "vision": {
+     "v": false,
+     "measured": true,
+     "src": "text-only builds (model card)."
+    }
+   }
+  },
+  {
+   "id": "a100-80g-hm/qwen4-35b-a3b-orca-33g",
+   "gpu": "a100-80g-hm",
+   "model": "qwen4-35b-a3b-orca-33g",
+   "status": "unmeasured",
+   "eta_min": 22,
+   "env": {},
+   "why": {
+    "en": "NEW, unmeasured. Qwen4 (arch qwen4exp) is not supported by Strata, so this runs on stock llama.cpp b12973 through the new llamacpp engine (prebuilt release asset, compile fallback). 1M is the model's native window (10 sparse-attention + 30 Gated-DeltaNet layers, so the KV cache is small); the 11.5 GB n-gram table stays on disk (mmap). A100-80G High-RAM: ample headroom for weights, 1M KV and MTP; the expensive card is not needed for this model.",
+    "pt": "NOVO, sem medicao. Qwen4 (arch qwen4exp) nao e suportado pelo Strata, entao roda no llama.cpp b12973 original pelo novo engine llamacpp (asset de release pre-compilado, fallback de compilacao). 1M e a janela nativa (10 camadas de atencao esparsa + 30 Gated-DeltaNet, KV pequeno); a tabela n-gram de 11.5 GB fica em disco (mmap)."
+   },
+   "facts": {
+    "weights": {
+     "v": 33.1,
+     "unit": "GB",
+     "measured": true,
+     "src": "Hugging Face tree of orcarouter/Qwen4-35B-A3B-abliterated-GGUF @ b2a21ecd: one GGUF file; 11.5 GB of it is the n-gram table read from disk."
+    },
+    "engine_version": {
+     "v": "llama.cpp b12973",
+     "measured": false,
+     "src": "pinned commit 59b716523f1b; the model card says Qwen4 needs b12969+ and was tested with b12973. Engine built by build-llama-runtime.yml."
+    },
+    "context": {
+     "v": 1048576,
+     "measured": false,
+     "src": "native 1,048,576 window (model card); the card's fidelity numbers are at 2K and its memory numbers at 32K. 1M is untested on every GPU."
+    },
+    "drafting": {
+     "v": "MTP built in (off by default)",
+     "measured": false,
+     "src": "model card: --spec-type draft-mtp --spec-draft-n-max 2 accepted 71-75% of drafts on a coding prompt; switch on with the drafting override."
+    },
+    "vision": {
+     "v": false,
+     "measured": true,
+     "src": "text-only builds (model card)."
+    }
+   }
+  },
+  {
+   "id": "t4-hm/qwen4-35b-a3b-orca-33g",
+   "gpu": "t4-hm",
+   "model": "qwen4-35b-a3b-orca-33g",
+   "status": "unmeasured",
+   "eta_min": 30,
+   "env": {
+    "LLAMA_ENGINE_ARGS": "-nkvo --n-cpu-moe 99"
+   },
+   "why": {
+    "en": "NEW, unmeasured. Qwen4 (arch qwen4exp) is not supported by Strata, so this runs on stock llama.cpp b12973 through the new llamacpp engine (prebuilt release asset, compile fallback). 1M is the model's native window (10 sparse-attention + 30 Gated-DeltaNet layers, so the KV cache is small); the 11.5 GB n-gram table stays on disk (mmap). T4 High-RAM (15 GiB): routed experts are pinned to host RAM (--n-cpu-moe 99) and the KV cache lives in RAM (-nkvo); expect slow decode.",
+    "pt": "NOVO, sem medicao. Qwen4 (arch qwen4exp) nao e suportado pelo Strata, entao roda no llama.cpp b12973 original pelo novo engine llamacpp (asset de release pre-compilado, fallback de compilacao). 1M e a janela nativa (10 camadas de atencao esparsa + 30 Gated-DeltaNet, KV pequeno); a tabela n-gram de 11.5 GB fica em disco (mmap)."
+   },
+   "facts": {
+    "weights": {
+     "v": 33.1,
+     "unit": "GB",
+     "measured": true,
+     "src": "Hugging Face tree of orcarouter/Qwen4-35B-A3B-abliterated-GGUF @ b2a21ecd: one GGUF file; 11.5 GB of it is the n-gram table read from disk."
+    },
+    "engine_version": {
+     "v": "llama.cpp b12973",
+     "measured": false,
+     "src": "pinned commit 59b716523f1b; the model card says Qwen4 needs b12969+ and was tested with b12973. Engine built by build-llama-runtime.yml."
+    },
+    "context": {
+     "v": 1048576,
+     "measured": false,
+     "src": "native 1,048,576 window (model card); the card's fidelity numbers are at 2K and its memory numbers at 32K. 1M is untested on every GPU."
+    },
+    "drafting": {
+     "v": "MTP built in (off by default)",
+     "measured": false,
+     "src": "model card: --spec-type draft-mtp --spec-draft-n-max 2 accepted 71-75% of drafts on a coding prompt; switch on with the drafting override."
+    },
+    "vision": {
+     "v": false,
+     "measured": true,
+     "src": "text-only builds (model card)."
+    }
+   }
+  },
+  {
+   "id": "l4/qwen4-35b-a3b-orca-31g",
+   "gpu": "l4",
+   "model": "qwen4-35b-a3b-orca-31g",
+   "status": "unmeasured",
+   "eta_min": 25,
+   "env": {
+    "LLAMA_ENGINE_ARGS": "-nkvo"
+   },
+   "why": {
+    "en": "NEW, unmeasured. Qwen4 (arch qwen4exp) is not supported by Strata, so this runs on stock llama.cpp b12973 through the new llamacpp engine (prebuilt release asset, compile fallback). 1M is the model's native window (10 sparse-attention + 30 Gated-DeltaNet layers, so the KV cache is small); the 11.5 GB n-gram table stays on disk (mmap). L4 (22.5 GiB): weights alone nearly fill the card, so the KV cache lives in host RAM (-nkvo). First run is a measurement.",
+    "pt": "NOVO, sem medicao. Qwen4 (arch qwen4exp) nao e suportado pelo Strata, entao roda no llama.cpp b12973 original pelo novo engine llamacpp (asset de release pre-compilado, fallback de compilacao). 1M e a janela nativa (10 camadas de atencao esparsa + 30 Gated-DeltaNet, KV pequeno); a tabela n-gram de 11.5 GB fica em disco (mmap)."
+   },
+   "facts": {
+    "weights": {
+     "v": 30.9,
+     "unit": "GB",
+     "measured": true,
+     "src": "Hugging Face tree of orcarouter/Qwen4-35B-A3B-abliterated-GGUF @ b2a21ecd: one GGUF file; 11.5 GB of it is the n-gram table read from disk."
+    },
+    "engine_version": {
+     "v": "llama.cpp b12973",
+     "measured": false,
+     "src": "pinned commit 59b716523f1b; the model card says Qwen4 needs b12969+ and was tested with b12973. Engine built by build-llama-runtime.yml."
+    },
+    "context": {
+     "v": 1048576,
+     "measured": false,
+     "src": "native 1,048,576 window (model card); the card's fidelity numbers are at 2K and its memory numbers at 32K. 1M is untested on every GPU."
+    },
+    "drafting": {
+     "v": "MTP built in (off by default)",
+     "measured": false,
+     "src": "model card: --spec-type draft-mtp --spec-draft-n-max 2 accepted 71-75% of drafts on a coding prompt; switch on with the drafting override."
+    },
+    "vision": {
+     "v": false,
+     "measured": true,
+     "src": "text-only builds (model card)."
+    }
+   }
+  },
+  {
+   "id": "a100-40g/qwen4-35b-a3b-orca-31g",
+   "gpu": "a100-40g",
+   "model": "qwen4-35b-a3b-orca-31g",
+   "status": "unmeasured",
+   "eta_min": 22,
+   "env": {},
+   "why": {
+    "en": "NEW, unmeasured. Qwen4 (arch qwen4exp) is not supported by Strata, so this runs on stock llama.cpp b12973 through the new llamacpp engine (prebuilt release asset, compile fallback). 1M is the model's native window (10 sparse-attention + 30 Gated-DeltaNet layers, so the KV cache is small); the 11.5 GB n-gram table stays on disk (mmap). A100-40G: weights (~21 GiB on GPU) plus the 1M q8_0 KV cache are expected to fit in VRAM; this is the primary target.",
+    "pt": "NOVO, sem medicao. Qwen4 (arch qwen4exp) nao e suportado pelo Strata, entao roda no llama.cpp b12973 original pelo novo engine llamacpp (asset de release pre-compilado, fallback de compilacao). 1M e a janela nativa (10 camadas de atencao esparsa + 30 Gated-DeltaNet, KV pequeno); a tabela n-gram de 11.5 GB fica em disco (mmap)."
+   },
+   "facts": {
+    "weights": {
+     "v": 30.9,
+     "unit": "GB",
+     "measured": true,
+     "src": "Hugging Face tree of orcarouter/Qwen4-35B-A3B-abliterated-GGUF @ b2a21ecd: one GGUF file; 11.5 GB of it is the n-gram table read from disk."
+    },
+    "engine_version": {
+     "v": "llama.cpp b12973",
+     "measured": false,
+     "src": "pinned commit 59b716523f1b; the model card says Qwen4 needs b12969+ and was tested with b12973. Engine built by build-llama-runtime.yml."
+    },
+    "context": {
+     "v": 1048576,
+     "measured": false,
+     "src": "native 1,048,576 window (model card); the card's fidelity numbers are at 2K and its memory numbers at 32K. 1M is untested on every GPU."
+    },
+    "drafting": {
+     "v": "MTP built in (off by default)",
+     "measured": false,
+     "src": "model card: --spec-type draft-mtp --spec-draft-n-max 2 accepted 71-75% of drafts on a coding prompt; switch on with the drafting override."
+    },
+    "vision": {
+     "v": false,
+     "measured": true,
+     "src": "text-only builds (model card)."
+    }
+   }
+  },
+  {
+   "id": "a100-80g-hm/qwen4-35b-a3b-orca-31g",
+   "gpu": "a100-80g-hm",
+   "model": "qwen4-35b-a3b-orca-31g",
+   "status": "unmeasured",
+   "eta_min": 22,
+   "env": {},
+   "why": {
+    "en": "NEW, unmeasured. Qwen4 (arch qwen4exp) is not supported by Strata, so this runs on stock llama.cpp b12973 through the new llamacpp engine (prebuilt release asset, compile fallback). 1M is the model's native window (10 sparse-attention + 30 Gated-DeltaNet layers, so the KV cache is small); the 11.5 GB n-gram table stays on disk (mmap). A100-80G High-RAM: ample headroom for weights, 1M KV and MTP; the expensive card is not needed for this model.",
+    "pt": "NOVO, sem medicao. Qwen4 (arch qwen4exp) nao e suportado pelo Strata, entao roda no llama.cpp b12973 original pelo novo engine llamacpp (asset de release pre-compilado, fallback de compilacao). 1M e a janela nativa (10 camadas de atencao esparsa + 30 Gated-DeltaNet, KV pequeno); a tabela n-gram de 11.5 GB fica em disco (mmap)."
+   },
+   "facts": {
+    "weights": {
+     "v": 30.9,
+     "unit": "GB",
+     "measured": true,
+     "src": "Hugging Face tree of orcarouter/Qwen4-35B-A3B-abliterated-GGUF @ b2a21ecd: one GGUF file; 11.5 GB of it is the n-gram table read from disk."
+    },
+    "engine_version": {
+     "v": "llama.cpp b12973",
+     "measured": false,
+     "src": "pinned commit 59b716523f1b; the model card says Qwen4 needs b12969+ and was tested with b12973. Engine built by build-llama-runtime.yml."
+    },
+    "context": {
+     "v": 1048576,
+     "measured": false,
+     "src": "native 1,048,576 window (model card); the card's fidelity numbers are at 2K and its memory numbers at 32K. 1M is untested on every GPU."
+    },
+    "drafting": {
+     "v": "MTP built in (off by default)",
+     "measured": false,
+     "src": "model card: --spec-type draft-mtp --spec-draft-n-max 2 accepted 71-75% of drafts on a coding prompt; switch on with the drafting override."
+    },
+    "vision": {
+     "v": false,
+     "measured": true,
+     "src": "text-only builds (model card)."
+    }
+   }
+  },
+  {
+   "id": "t4-hm/qwen4-35b-a3b-orca-31g",
+   "gpu": "t4-hm",
+   "model": "qwen4-35b-a3b-orca-31g",
+   "status": "unmeasured",
+   "eta_min": 30,
+   "env": {
+    "LLAMA_ENGINE_ARGS": "-nkvo --n-cpu-moe 99"
+   },
+   "why": {
+    "en": "NEW, unmeasured. Qwen4 (arch qwen4exp) is not supported by Strata, so this runs on stock llama.cpp b12973 through the new llamacpp engine (prebuilt release asset, compile fallback). 1M is the model's native window (10 sparse-attention + 30 Gated-DeltaNet layers, so the KV cache is small); the 11.5 GB n-gram table stays on disk (mmap). T4 High-RAM (15 GiB): routed experts are pinned to host RAM (--n-cpu-moe 99) and the KV cache lives in RAM (-nkvo); expect slow decode.",
+    "pt": "NOVO, sem medicao. Qwen4 (arch qwen4exp) nao e suportado pelo Strata, entao roda no llama.cpp b12973 original pelo novo engine llamacpp (asset de release pre-compilado, fallback de compilacao). 1M e a janela nativa (10 camadas de atencao esparsa + 30 Gated-DeltaNet, KV pequeno); a tabela n-gram de 11.5 GB fica em disco (mmap)."
+   },
+   "facts": {
+    "weights": {
+     "v": 30.9,
+     "unit": "GB",
+     "measured": true,
+     "src": "Hugging Face tree of orcarouter/Qwen4-35B-A3B-abliterated-GGUF @ b2a21ecd: one GGUF file; 11.5 GB of it is the n-gram table read from disk."
+    },
+    "engine_version": {
+     "v": "llama.cpp b12973",
+     "measured": false,
+     "src": "pinned commit 59b716523f1b; the model card says Qwen4 needs b12969+ and was tested with b12973. Engine built by build-llama-runtime.yml."
+    },
+    "context": {
+     "v": 1048576,
+     "measured": false,
+     "src": "native 1,048,576 window (model card); the card's fidelity numbers are at 2K and its memory numbers at 32K. 1M is untested on every GPU."
+    },
+    "drafting": {
+     "v": "MTP built in (off by default)",
+     "measured": false,
+     "src": "model card: --spec-type draft-mtp --spec-draft-n-max 2 accepted 71-75% of drafts on a coding prompt; switch on with the drafting override."
+    },
+    "vision": {
+     "v": false,
+     "measured": true,
+     "src": "text-only builds (model card)."
+    }
+   }
+  },
+  {
+   "id": "a100-80g-hm/dsv41-flash-ik-kt",
+   "gpu": "a100-80g-hm",
+   "model": "dsv41-flash-ik-kt",
+   "status": "unmeasured",
+   "eta_min": 110,
+   "env": {},
+   "why": {
+    "en": "NEW, unmeasured. DeepSeek-V4.1-Flash-1017 needs ik_llama.cpp (mainline cannot load KT quants; Strata dropped V4.1 after v0.2.13). The 105 GiB of in-memory weights fit the A100-80G High-RAM's 80 GiB VRAM + 167 GiB RAM; the Engram table (IQ4_NL, 103 GiB) is read from disk (-dple). The download is about 208 GiB: the start refuses to fetch it unless the disk has room. Context starts at the 256K the card measured.",
+    "pt": "NOVO, sem medicao. DeepSeek-V4.1-Flash-1017 precisa do ik_llama.cpp (llama.cpp original nao carrega quants KT; Strata largou V4.1 apos a v0.2.13). Os 105 GiB em memoria cabem nos 80 GiB de VRAM + 167 GiB de RAM; a tabela Engram (IQ4_NL, 103 GiB) e lida do disco (-dple). O download e de ~208 GiB: o start recusa baixar se o disco nao tiver espaco. Contexto inicial de 256K, o medido no card."
+   },
+   "facts": {
+    "weights": {
+     "v": 208.0,
+     "unit": "GiB",
+     "measured": true,
+     "src": "Hugging Face tree @ 6656c7e4: six shared splits (105.0 GiB) + the IQ4_NL Engram split (103.0 GiB)."
+    },
+    "engine_version": {
+     "v": "ik_llama.cpp 39ccfcb",
+     "measured": false,
+     "src": "pinned commit; includes the DeepSeek-V4.1 support (PR 2455) and the chat template (PR 2758) the GGUF embeds. The model card's measurements used e34d163. Engine built by build-llama-runtime.yml."
+    },
+    "context": {
+     "v": 262144,
+     "measured": false,
+     "src": "the model card's measured configuration (-c 262144, q8_0 KV); larger windows are untested."
+    },
+    "vision": {
+     "v": false,
+     "measured": true,
+     "src": "text-only."
     }
    }
   }

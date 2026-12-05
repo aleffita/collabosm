@@ -16,8 +16,10 @@ def test_bundled_registry_is_valid_and_meets_614k_floor() -> None:
     reg = recipes.load()
     assert recipes.validate(reg) == []
     rows = recipes.flat(reg)
-    assert len(rows) == 8
+    assert len(rows) == 17
     for row in rows:
+        if row["engine"] in recipes.LLAMA_ENGINES:
+            continue  # the llama.cpp family runs at its card-measured window, no YaRN floor
         ctx_fact = (row["facts"].get("context") or {}).get("v")
         assert isinstance(ctx_fact, int)
         assert ctx_fact >= recipes.MIN_CONTEXT_FLOOR, f"{row['id']} context {ctx_fact} < 614224"
@@ -92,9 +94,92 @@ def test_cli_recipes_commands() -> None:
     runner = CliRunner()
     res_check = runner.invoke(app, ["recipes", "check"])
     assert res_check.exit_code == 0
-    assert "8 recipes" in res_check.stdout
+    assert "17 recipes" in res_check.stdout
 
     res_vmenv = runner.invoke(app, ["recipes", "vmenv", MAYA_RECIPE_ID])
     assert res_vmenv.exit_code == 0
     assert "export MAYA_RESERVE_MB=2048" in res_vmenv.stdout
     assert "export MAYA_CONTEXT=614224" in res_vmenv.stdout
+
+
+QWEN4_IDS = [
+    f"{gpu}/qwen4-35b-a3b-orca-{tag}"
+    for tag in ("33g", "31g")
+    for gpu in ("l4", "a100-40g", "a100-80g-hm", "t4-hm")
+]
+DS_RECIPE_ID = "a100-80g-hm/dsv41-flash-ik-kt"
+
+
+def test_qwen4_recipes_cover_every_gpu_and_default_to_1m_native_context() -> None:
+    reg = recipes.load()
+    _, _, recs = recipes.index(reg)
+    for rid in QWEN4_IDS:
+        assert rid in recs
+        env = recipes.launch_env(reg, rid)
+        assert env["ENGINE"] == "llamacpp"
+        assert env["LLAMA_FLAVOR"] == "mainline"
+        assert env["LLAMA_CONTEXT"] == "1048576"
+        assert env["MODEL_GATE"] == "hf"
+        assert env["LLAMA_RELEASE_TAG"] == "runtime-llamacpp-b12973"
+        assert len(env["LLAMA_COMMIT"]) == 40
+        assert "-ot per_layer_token_embd=CPU" in env["LLAMA_ARGS"]
+    assert recipes.launch_env(reg, "l4/qwen4-35b-a3b-orca-33g")["LLAMA_ENGINE_ARGS"] == "-nkvo"
+    assert "LLAMA_ENGINE_ARGS" not in recipes.launch_env(reg, "a100-40g/qwen4-35b-a3b-orca-33g")
+
+
+def test_deepseek_recipe_pins_ik_llama_and_checks_disk_before_download() -> None:
+    reg = recipes.load()
+    env = recipes.launch_env(reg, DS_RECIPE_ID)
+    assert env["ENGINE"] == "ik-llama"
+    assert env["LLAMA_FLAVOR"] == "ik"
+    assert env["LLAMA_CONTEXT"] == "262144"
+    assert env["LLAMA_FLATTEN"] == "engram-IQ4_NL"
+    assert "engram-IQ4_NL/*.gguf" in env["LLAMA_INCLUDE"]
+    assert int(env["LLAMA_MIN_DISK_GIB"]) >= 208
+    assert "-dple" in env["LLAMA_ARGS"].split()
+
+
+def test_llama_overrides_use_native_cap_not_the_614k_floor() -> None:
+    reg = recipes.load()
+    row = next(r for r in recipes.flat(reg) if r["id"] == DS_RECIPE_ID)
+    out = recipes.normalize_overrides(row, {"context": 131072, "kv": "q4_0", "engine_source": "build"})
+    assert out == {"LLAMA_CONTEXT": "131072", "LLAMA_KV": "q4_0", "LLAMA_ENGINE_SOURCE": "build"}
+    assert recipes.normalize_overrides(row, {"context": 9_999_999})["LLAMA_CONTEXT"] == "1048576"
+    assert recipes.normalize_overrides(row, {"context": 10})["LLAMA_CONTEXT"] == "4096"
+    assert recipes.normalize_overrides(row, {"kv": "bogus"}) == {}
+    # MTP is only wired for the mainline engine
+    assert "LLAMA_DRAFTING" not in recipes.normalize_overrides(row, {"drafting": "mtp"})
+    q = next(r for r in recipes.flat(reg) if r["id"] == "a100-40g/qwen4-35b-a3b-orca-33g")
+    assert recipes.normalize_overrides(q, {"drafting": "mtp"}) == {"LLAMA_DRAFTING": "mtp"}
+
+
+def test_llama_validation_rejects_unpinned_or_unsafe_models() -> None:
+    reg = recipes.load()
+    for mutate, needle in (
+        (lambda ll, m: ll.__setitem__("commit", "main"), "llama.commit"),
+        (lambda ll, m: ll.__setitem__("flavor", "ik"), "llama.flavor"),
+        (lambda ll, m: ll.__setitem__("args", ["-x", "a b; rm -rf /"]), "llama.args"),
+        (lambda ll, m: ll.__setitem__("context", 2_000_000), "llama.context"),
+        (lambda ll, m: ll.__setitem__("kv", "bf16"), "llama.kv"),
+        (lambda ll, m: ll.__setitem__("model_file", "../x.gguf"), "llama.model_file"),
+        (lambda ll, m: ll["release"].__setitem__("tag", ""), "llama.release.tag"),
+        (lambda ll, m: m.__setitem__("revision", "main"), "revision"),
+        (lambda ll, m: m.__setitem__("vision", True), "text-only"),
+    ):
+        bad = copy.deepcopy(reg)
+        m = next(x for x in bad["models"] if x["id"] == "qwen4-35b-a3b-orca-33g")
+        mutate(m["llama"], m)
+        assert any(needle in issue for issue in recipes.validate(bad)), needle
+    mtp_ik = copy.deepcopy(reg)
+    ds = next(x for x in mtp_ik["models"] if x["id"] == "dsv41-flash-ik-kt")
+    ds["llama"]["drafting"] = "mtp"
+    assert any("MTP" in issue for issue in recipes.validate(mtp_ik))
+
+
+def test_llama_vmenv_renders_quoted_args_for_the_vm() -> None:
+    reg = recipes.load()
+    out = recipes.render_vmenv(reg, "l4/qwen4-35b-a3b-orca-33g", environ={})
+    assert "export ENGINE=llamacpp" in out
+    assert "export LLAMA_CONTEXT=1048576" in out
+    assert "export LLAMA_ENGINE_ARGS=-nkvo" in out
+    assert "LLAMA_ARGS='-ngl 99" in out

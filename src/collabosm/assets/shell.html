@@ -430,8 +430,20 @@ const CTX_PRESETS = [
   { v: 786432, label: '768K' },
   { v: 1048576, label: '1M (Full)' },
 ];
+// llama.cpp-family engines run at the model's native window with no YaRN floor.
+const LLAMA_ENGINES = ['llamacpp', 'ik-llama'];
+const LLAMA_CTX_PRESETS = [
+  { v: 32768, label: '32K' },
+  { v: 131072, label: '128K' },
+  { v: 262144, label: '256K' },
+  { v: 524288, label: '512K' },
+  { v: 1048576, label: '1M (Full)' },
+];
 
 const QUICK_PRESETS = [
+  { label: 'A100-40G · Qwen4 1M', gpu: 'a100-40g', recipe: 'a100-40g/qwen4-35b-a3b-orca-33g', ctx: 1048576, kv: 'q8_0', kvr: 0 },
+  { label: 'L4 · Qwen4 1M', gpu: 'l4', recipe: 'l4/qwen4-35b-a3b-orca-33g', ctx: 1048576, kv: 'q8_0', kvr: 0 },
+  { label: 'A100-80G · DeepSeek-V4.1 256K', gpu: 'a100-80g-hm', recipe: 'a100-80g-hm/dsv41-flash-ik-kt', ctx: 262144, kv: 'q8_0', kvr: 0 },
   { label: 'L4 · Orca 614K', gpu: 'l4', recipe: 'l4/qwen38-fn-orca', ctx: 614224, kv: 'k8v4', kvr: 8192 },
   { label: 'L4 · Orca 1M', gpu: 'l4', recipe: 'l4/qwen38-fn-orca', ctx: 1048576, kv: 'k8v4', kvr: 8192 },
   { label: 'T4-HM · Orca 614K', gpu: 't4-hm', recipe: 't4-hm/qwen38-fn-orca', ctx: 614224, kv: 'k8v4', kvr: 4096 },
@@ -533,9 +545,18 @@ function syncCfgFromRecipe(r) {
   cfg.recipe = r.id;
   const e = r.env || {};
   const eng = r.engine || e.ENGINE || 'exl3';
-  const rawCtx = Number(e.STRATA_CONTEXT || e.CACHE_SIZE || e.MAYA_CONTEXT || 614224);
-  cfg.context = Math.max(614224, Math.min(1048576, rawCtx));
-  if (eng === 'strata' || eng === 'strata-orca') {
+  const rawCtx = Number(e.STRATA_CONTEXT || e.CACHE_SIZE || e.MAYA_CONTEXT || e.LLAMA_CONTEXT || 614224);
+  const isLlama = LLAMA_ENGINES.includes(eng);
+  cfg.context = isLlama
+    ? Math.max(4096, Math.min(Number(r.native_ctx || 1048576), rawCtx))
+    : Math.max(614224, Math.min(1048576, rawCtx));
+  if (isLlama) {
+    cfg.kv = e.LLAMA_KV || 'q8_0';
+    cfg.kv_resident = 0;
+    cfg.drafting = e.LLAMA_DRAFTING || 'off';
+    cfg.vision = 'none';
+    cfg.engine_source = e.LLAMA_ENGINE_SOURCE || 'auto';
+  } else if (eng === 'strata' || eng === 'strata-orca') {
     cfg.kv = e.STRATA_KV || 'k8v4';
     cfg.kv_resident = Number(e.STRATA_KV_RESIDENT || (r.gpu === 't4-hm' ? 4096 : r.gpu === 'l4' ? 8192 : r.gpu === 'a100-40g' ? 20480 : 32768));
     cfg.drafting = e.STRATA_DRAFTING || (eng === 'strata-orca' ? 'dflash2' : 'mtp');
@@ -565,7 +586,11 @@ function buildOverrides(r) {
   if (!r) return {};
   const eng = r.engine || (r.env && r.env.ENGINE) || 'exl3';
   const ov = { context: Number(cfg.context) };
-  if (eng === 'strata-orca') {
+  if (LLAMA_ENGINES.includes(eng)) {
+    ov.kv = cfg.kv;
+    ov.engine_source = cfg.engine_source;
+    if (eng === 'llamacpp') ov.drafting = cfg.drafting;
+  } else if (eng === 'strata-orca') {
     ov.kv = cfg.kv;
     ov.kv_resident = Number(cfg.kv_resident);
     ov.drafting = cfg.drafting;
@@ -594,6 +619,29 @@ function estimateFit(g, r) {
   const ctx = Number(cfg.context || 614224);
   const eng = r.engine || (r.env && r.env.ENGINE) || 'exl3';
   const warnings = [];
+
+  // llama.cpp family (Qwen4 / DeepSeek-V4.1): KV bytes per token are an estimate, not a measurement
+  if (LLAMA_ENGINES.includes(eng)) {
+    const bpt = eng === 'ik-llama' ? 4096 : (cfg.kv === 'f16' ? 20480 : cfg.kv === 'q4_0' ? 5760 : 10880);
+    const kvGiB = (ctx * bpt) / (1024 ** 3);
+    const weightsGiB = Number(r.bytes || 0) / (1024 ** 3);
+    const ngramGiB = eng === 'llamacpp' ? 10.7 : 103.0;
+    const gpuWeights = Math.max(0, weightsGiB - ngramGiB);
+    const nkvo = /-nkvo/.test((r.env && r.env.LLAMA_ENGINE_ARGS) || '');
+    const cpuMoe = /--n-cpu-moe/.test((r.env && r.env.LLAMA_ENGINE_ARGS) || '');
+    const vramFixed = (cpuMoe ? 4 : gpuWeights) + (nkvo ? 0 : kvGiB) + 1.5;
+    const ramUsed = (cpuMoe ? gpuWeights : 0) + (nkvo ? kvGiB : 0) + 6;
+    if (vramFixed > vramTotal) warnings.push(`Estimated VRAM ${num(vramFixed, 1)} GiB exceeds ${num(vramTotal, 1)} GiB: offload with -nkvo / --n-cpu-moe (engine args) or a smaller build.`);
+    if (ramUsed > ramTotal - 3) warnings.push(`Host RAM tight (${num(ramUsed, 1)} / ${num(ramTotal, 1)} GiB).`);
+    warnings.push('Estimates only: KV bytes/token are not measured for this model.');
+    if (r.gate === 'hf' && !(st && st.hf)) warnings.push('Gated HF repo: run `hf auth login` (or set HF_TOKEN) on this machine before starting.');
+    return {
+      vramTotal, ramTotal,
+      vramBase: cpuMoe ? 4 : gpuWeights, vramKv: nkvo ? 0 : kvGiB, vramIdx: 0, vramExp: Math.max(0, vramTotal - vramFixed),
+      ramBase: 6, ramKv: nkvo ? kvGiB : 0, ramExp: cpuMoe ? gpuWeights : 0, ramUsed, vramFixed, warnings,
+      note: `${eng} ${cfg.kv} KV @ ${ktok(ctx)} ≈ ${num(kvGiB, 1)} GiB (${nkvo ? 'host RAM, -nkvo' : 'VRAM'}); the ${num(ngramGiB, 1)} GiB n-gram/Engram table is read from disk.`,
+    };
+  }
 
   if (eng === 'strata-orca' || eng === 'strata') {
     const bpc = cfg.kv === 'fp16' ? 2048 : cfg.kv === 'int8' ? 1056 : cfg.kv === 'q4_0' ? 576 : 816; // per QSA layer
@@ -666,7 +714,12 @@ function effectiveEnvChips(r) {
   const eng = r.engine || (r.env && r.env.ENGINE) || 'exl3';
   const chips = [`ENGINE=${eng}`];
   const ctx = Number(ov.context || 614224);
-  if (eng === 'strata-orca' || eng === 'strata') {
+  if (LLAMA_ENGINES.includes(eng)) {
+    chips.push(`LLAMA_CONTEXT=${ctx}`, `LLAMA_KV=${ov.kv || 'q8_0'}`, `ENGINE_SRC=${ov.engine_source || 'auto'}`);
+    if (eng === 'llamacpp') chips.push(`DRAFTING=${ov.drafting || 'off'}`);
+    const xa = (r.env && r.env.LLAMA_ENGINE_ARGS) || '';
+    if (xa) chips.push(xa);
+  } else if (eng === 'strata-orca' || eng === 'strata') {
     chips.push(`STRATA_CONTEXT=${ctx}`);
     chips.push(`STRATA_KV=${ov.kv || 'k8v4'}`);
     if (ov.kv_resident > 0) chips.push(`--kv-resident ${ov.kv_resident}`);
@@ -838,14 +891,29 @@ function renderStudio() {
   }).join('');
 
   // Context + Engine-specific runtime knobs
-  const ctxBtns = CTX_PRESETS.map((p) =>
+  const ctxList = LLAMA_ENGINES.includes(eng) ? LLAMA_CTX_PRESETS.filter((p) => p.v <= Number(r && r.native_ctx || 1048576)) : CTX_PRESETS;
+  const ctxBtns = ctxList.map((p) =>
     `<button type="button" class="seg-btn${Number(cfg.context) === p.v ? ' on' : ''}" data-act="set-cfg" data-k="context" data-v="${p.v}">${p.label}</button>`
   ).join('');
   const nativeCtx = (r && r.native_ctx) || 262144;
   const yarnInfo = Number(cfg.context) > nativeCtx ? `YaRN ×${num(Number(cfg.context) / nativeCtx, 2)} (native ${ktok(nativeCtx)})` : `Native ${ktok(nativeCtx)}`;
 
   let extraKnobs = '';
-  if (eng === 'strata-orca' || eng === 'strata') {
+  if (LLAMA_ENGINES.includes(eng)) {
+    const kvOpts = ['f16', 'q8_0', 'q4_0'].map((v) =>
+      `<button type="button" class="seg-btn${cfg.kv === v ? ' on' : ''}" data-act="set-cfg" data-k="kv" data-v="${v}">${v}</button>`).join('');
+    const srcOpts = [['auto', 'Release, else compile'], ['release', 'Release only'], ['build', 'Compile on box']].map(([v, l]) =>
+      `<button type="button" class="seg-btn${cfg.engine_source === v ? ' on' : ''}" data-act="set-cfg" data-k="engine_source" data-v="${v}">${l}</button>`).join('');
+    extraKnobs += `
+      <div class="knob"><label>KV cache type <span class="faint">q8_0 recommended</span></label><div class="seg-group">${kvOpts}</div></div>
+      <div class="knob"><label>Engine binary source</label><div class="seg-group">${srcOpts}</div></div>`;
+    if (eng === 'llamacpp') {
+      const drOpts = [['off', 'Off'], ['mtp', 'MTP (built-in head)']].map(([v, l]) =>
+        `<button type="button" class="seg-btn${cfg.drafting === v ? ' on' : ''}" data-act="set-cfg" data-k="drafting" data-v="${v}">${l}</button>`).join('');
+      extraKnobs += `
+      <div class="knob"><label>Speculative drafting</label><div class="seg-group">${drOpts}</div></div>`;
+    }
+  } else if (eng === 'strata-orca' || eng === 'strata') {
     const kvOpts = ['k8v4', 'int8', 'q4_0', 'fp16'].map((v) =>
       `<button type="button" class="seg-btn${cfg.kv === v ? ' on' : ''}" data-act="set-cfg" data-k="kv" data-v="${v}">${v}</button>`).join('');
     const kvrOpts = [[4096, '4K'], [8192, '8K'], [20480, '20K'], [32768, '32K'], [0, 'Full VRAM']].map(([v, l]) =>

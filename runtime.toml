@@ -61,3 +61,70 @@ patch_dir = "patches/maya"
 patches = []
 artifact_prefix = "maya-colab-cuda12"
 enabled = false
+
+
+[[runtimes]]
+id = "llamacpp-colab-cuda12"
+engine = "llamacpp"
+description = "Stock ggml-org/llama.cpp llama-server (CUDA 12.9) for Colab T4 sm_75, A100 sm_80 and L4 sm_89; first consumer is orcarouter/Qwen4-35B-A3B-abliterated-GGUF (qwen4 needs b12969+)."
+upstream_repo = "https://github.com/ggml-org/llama.cpp"
+upstream_commit = "59b716523f1ba73be12a9f0f51eb4c072b7fa523"
+upstream_version = "b12973"
+platform = "linux-x86_64"
+backend = "cuda"
+variant = "cuda12"
+cuda_version = "12.9"
+container_image = "nvidia/cuda:12.9.1-devel-ubuntu24.04"
+min_driver = "550.54"
+cuda_archs = ["75", "80", "89"]
+ptx_arch = "89"
+build_vision = false
+cmake_source_dir = "."
+cmake_args = [
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DGGML_CUDA=ON",
+    "-DGGML_NATIVE=OFF",
+    "-DGGML_AVX2=ON",
+    "-DGGML_FMA=ON",
+    "-DGGML_F16C=ON",
+    "-DLLAMA_CURL=OFF",
+]
+patch_dir = "patches/llamacpp"
+patches = []
+artifact_prefix = "llamacpp-colab-cuda12"
+enabled = true
+build_workflow = "build-llama-runtime.yml"
+release_tag = "runtime-llamacpp-b12973"
+
+[[runtimes]]
+id = "ik-llama-colab-cuda12"
+engine = "ik-llama"
+description = "Stock ikawrakow/ik_llama.cpp llama-server (CUDA 12.9) for the Colab A100 (sm_80): DeepSeek-V4.1 KT quants, Engram -dple, DSpark."
+upstream_repo = "https://github.com/ikawrakow/ik_llama.cpp"
+upstream_commit = "39ccfcb873901e0195a95d03589a04c1dde21edf"
+upstream_version = "39ccfcb"
+platform = "linux-x86_64"
+backend = "cuda"
+variant = "cuda12"
+cuda_version = "12.9"
+container_image = "nvidia/cuda:12.9.1-devel-ubuntu24.04"
+min_driver = "550.54"
+cuda_archs = ["80"]
+ptx_arch = "80"
+build_vision = false
+cmake_source_dir = "."
+cmake_args = [
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DGGML_CUDA=ON",
+    "-DGGML_NATIVE=OFF",
+    "-DGGML_AVX2=ON",
+    "-DGGML_FMA=ON",
+    "-DGGML_F16C=ON",
+    "-DLLAMA_CURL=OFF",
+]
+patch_dir = "patches/ik-llama"
+patches = []
+artifact_prefix = "ik-llama-colab-cuda12"
+enabled = true
+build_workflow = "build-llama-runtime.yml"
+release_tag = "runtime-ik-llama-39ccfcb"

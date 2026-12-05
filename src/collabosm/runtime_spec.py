@@ -45,7 +45,10 @@ class RuntimeTarget(BaseModel):
     patches: list[str] = Field(default_factory=list)
     artifact_prefix: str
     enabled: bool = True
-
+    # GitHub Actions workflow file that builds this target (Strata vs llama.cpp family).
+    build_workflow: str = "build-runtime.yml"
+    # Release tag the artifact is published under when it is not the project's latest release.
+    release_tag: str | None = None
     @field_validator("upstream_commit")
     @classmethod
     def _validate_commit(cls, v: str) -> str:
@@ -303,7 +306,7 @@ def dispatch_remote_runtime_build(
         "gh",
         "workflow",
         "run",
-        "build-runtime.yml",
+        target.build_workflow,
         "--repo",
         repo,
         "--ref",
@@ -326,7 +329,7 @@ def dispatch_remote_runtime_build(
                 "--repo",
                 repo,
                 "--workflow",
-                "build-runtime.yml",
+                target.build_workflow,
                 "--limit",
                 "1",
                 "--json",
