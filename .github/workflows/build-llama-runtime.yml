@@ -147,6 +147,7 @@ jobs:
               "-B", "build-engine",
               *json.loads(os.environ["CMAKE_ARGS_JSON"]),
               f"-DCMAKE_CUDA_ARCHITECTURES={os.environ['CMAKE_ARCHS']}",
+              "-DCMAKE_EXE_LINKER_FLAGS=-Wl,-rpath-link,/usr/local/cuda/lib64/stubs",
               "-DCMAKE_C_COMPILER_LAUNCHER=ccache",
               "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache",
               "-DCMAKE_CUDA_COMPILER_LAUNCHER=ccache",
