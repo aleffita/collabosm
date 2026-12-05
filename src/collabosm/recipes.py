@@ -520,7 +520,7 @@ def launch_env(reg: dict[str, Any], rid: str) -> dict[str, str]:
                 "LLAMA_RELEASE_REPO": rel["repo"],
                 "LLAMA_RELEASE_TAG": rel["tag"],
                 "LLAMA_RELEASE_TARGET": rel["target"],
-                "LLAMA_ENGINE_SOURCE": ll.get("engine_source", "auto"),
+                "LLAMA_ENGINE_SOURCE": ll.get("engine_source", "build"),
                 "LLAMA_MODEL_FILE": ll["model_file"],
                 "LLAMA_INCLUDE": ";".join(ll["include"]),
                 "LLAMA_FLATTEN": ll.get("flatten", ""),

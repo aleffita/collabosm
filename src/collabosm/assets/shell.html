@@ -555,7 +555,7 @@ function syncCfgFromRecipe(r) {
     cfg.kv_resident = 0;
     cfg.drafting = e.LLAMA_DRAFTING || 'off';
     cfg.vision = 'none';
-    cfg.engine_source = e.LLAMA_ENGINE_SOURCE || 'auto';
+    cfg.engine_source = e.LLAMA_ENGINE_SOURCE || 'build';
   } else if (eng === 'strata' || eng === 'strata-orca') {
     cfg.kv = e.STRATA_KV || 'k8v4';
     cfg.kv_resident = Number(e.STRATA_KV_RESIDENT || (r.gpu === 't4-hm' ? 4096 : r.gpu === 'l4' ? 8192 : r.gpu === 'a100-40g' ? 20480 : 32768));
