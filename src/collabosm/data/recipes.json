@@ -458,7 +458,7 @@
    "engine": "vllm",
    "gate": "hf",
    "repo": "Alefita/Qwen4-35B-A3B-Orca-W4A16-vLLM",
-   "revision": "0bbc69a2d392ad35b9919a7bc704fda056514f91",
+   "revision": "a0139e2daef27addbc04bc67d589b35ed56be90c",
    "dir": "/content/models/qwen4-orca-w4a16-vllm",
    "served_id": "qwen4-35b-a3b-orca-w4a16",
    "bytes": 42281667704,
@@ -1535,7 +1535,7 @@
    "id": "a100-40g/qwen4-35b-a3b-orca-w4a16-vllm",
    "gpu": "a100-40g",
    "model": "qwen4-35b-a3b-orca-w4a16-vllm",
-   "status": "unmeasured",
+   "status": "verified",
    "eta_min": 12,
    "env": {
     "VLLM_CONTEXT": 131072
@@ -1557,9 +1557,26 @@
      "src": "Native 1M window; A100-40G defaults to 131K for 32 concurrent subagents, A100-80G defaults to 1M."
     },
     "vision": {
-     "v": "Native BF16 image + video",
-     "measured": false,
-     "src": "Untouched Qwen/Qwen4-35B-A3B visual.* encoder spliced into checkpoint."
+     "v": "Verified BF16 image + video (0.21s)",
+     "measured": true,
+     "src": "32x32 red PNG smoke test replied red in 0.21s on A100-40GB, 2026-12-06."
+    },
+    "vram_mib": {
+     "v": 35788,
+     "measured": true,
+     "src": "A100-SXM4-40GB vLLM 0.35.0rc1.dev354 W4A16 + MTP + 131K ctx + FP8 PLE CPU offload (40,960 MiB total, 43.9/83.5 GiB host RAM free), 2026-12-06."
+    },
+    "decode_tps": {
+     "v": 173.7,
+     "unit": "tokens/s",
+     "measured": true,
+     "src": "N=1 single-stream 256 tokens in 1.47s on A100-40GB (MTP active), 2026-12-06."
+    },
+    "concurrency_n16_tps": {
+     "v": 1229.92,
+     "unit": "tokens/s",
+     "measured": true,
+     "src": "N=16 concurrent subagents (3,072 completion tokens in 2.50s = 76.87 tok/s per stream; N=4: 467.89 tok/s; N=8: 780.88 tok/s), 2026-12-06."
     }
    }
   },

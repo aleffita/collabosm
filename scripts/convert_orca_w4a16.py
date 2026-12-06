@@ -158,13 +158,7 @@ def main() -> None:
             shard
             for k, shard in qwen_idx["weight_map"].items()
             if k.startswith("model.visual.")
-            or k.endswith(
-                (
-                    "ple_embedding.layer_multipliers",
-                    "ple_embedding.ngram_heads_offsets",
-                    "ple_embedding.ngram_heads_vocab_sizes",
-                )
-            )
+            or k.startswith("model.language_model.layers.1.ple.")
         }
     )
     visual_tensors: dict[str, torch.Tensor] = {}
@@ -179,14 +173,8 @@ def main() -> None:
         for k, v in sd.items():
             if k.startswith("model.visual."):
                 visual_tensors[k] = v.to(torch.bfloat16) if v.is_floating_point() else v
-            elif k.endswith(
-                (
-                    "ple_embedding.layer_multipliers",
-                    "ple_embedding.ngram_heads_offsets",
-                    "ple_embedding.ngram_heads_vocab_sizes",
-                )
-            ):
-                ple_const_tensors[k] = v.to(torch.int64)
+            elif k.startswith("model.language_model.layers.1.ple.") and ".ngram_embedding.shard_" not in k:
+                ple_const_tensors[k] = v.to(torch.int64) if not v.is_floating_point() else v.to(torch.bfloat16)
         del sd
         os.remove(sp)
         gc.collect()
