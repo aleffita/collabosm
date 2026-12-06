@@ -21,8 +21,10 @@ LLAMA_RELEASE_REPO=${LLAMA_RELEASE_REPO:-aleffita/collabosm}
 LLAMA_CONTEXT=${LLAMA_CONTEXT:-32768}
 LLAMA_KV=${LLAMA_KV:-q8_0}
 LLAMA_DRAFTING=${LLAMA_DRAFTING:-off}
+LLAMA_VISION=${LLAMA_VISION:-none}
 LLAMA_MIN_DISK_GIB=${LLAMA_MIN_DISK_GIB:-60}
 LLAMA_MIN_VRAM_GIB=${LLAMA_MIN_VRAM_GIB:-20}
+LLAMA_DRIVE_CACHE_DIR=${LLAMA_DRIVE_CACHE_DIR:-/content/drive/MyDrive/collabosm/runtimes}
 
 llama_fail() { say "!! llama.cpp: $*"; return 1; }
 
@@ -173,18 +175,58 @@ llama_build_install() {
   find "$src/build" \( -name 'libggml*.so*' -o -name 'libllama*.so*' -o -name 'libmtmd*.so*' \) -exec cp -P {} "$LLAMA_BIN_DIR/" \; 2>/dev/null || true
 }
 
+llama_drive_key() {
+  local cc
+  cc=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | head -1 | tr -d '.[:space:]')
+  [[ "$cc" =~ ^[0-9]{2}$ ]] || return 1
+  echo "${LLAMA_FLAVOR}/${LLAMA_COMMIT}/sm_${cc}"
+}
+
+llama_drive_restore() {
+  [ -d /content/drive/MyDrive ] || return 1
+  local key src
+  key=$(llama_drive_key) || return 1
+  src="$LLAMA_DRIVE_CACHE_DIR/$key"
+  [ -x "$src/llama-server" ] || return 1
+  say "engine: restoring precompiled $LLAMA_FLAVOR from Google Drive ($key)"
+  rm -rf "$LLAMA_BIN_DIR"
+  cp -a "$src" "$LLAMA_BIN_DIR" || return 1
+  chmod 0755 "$LLAMA_SERVER"
+  LD_LIBRARY_PATH="$LLAMA_BIN_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$LLAMA_SERVER" --version >/dev/null 2>&1 || {
+    rm -rf "$LLAMA_BIN_DIR"
+    return 1
+  }
+}
+
+llama_drive_save() {
+  [ -d /content/drive/MyDrive ] || return 0
+  local key dst
+  key=$(llama_drive_key) || return 0
+  dst="$LLAMA_DRIVE_CACHE_DIR/$key"
+  say "engine: caching compiled $LLAMA_FLAVOR to Google Drive ($key)"
+  mkdir -p "$(dirname "$dst")"
+  rm -rf "${dst}.tmp"
+  cp -a "$LLAMA_BIN_DIR" "${dst}.tmp" && rm -rf "$dst" && mv "${dst}.tmp" "$dst" || true
+}
+
 llama_install_engine() {
   if llama_engine_ready; then
     say "engine already installed: $(llama_engine_marker)"
     return 0
   fi
+  if llama_drive_restore; then
+    echo "$(llama_engine_marker)" > "$LLAMA_BIN_DIR/.collabosm-engine"
+    say "engine ready (from Drive cache): $(LD_LIBRARY_PATH="$LLAMA_BIN_DIR" "$LLAMA_SERVER" --version 2>&1 | tail -1)"
+    return 0
+  fi
   case "$LLAMA_ENGINE_SOURCE" in
     release) llama_release_install || { llama_fail "release engine unavailable and LLAMA_ENGINE_SOURCE=release"; return 1; } ;;
-    build)   llama_build_install || return 1 ;;
+    build)   llama_build_install || return 1; llama_drive_save ;;
     auto)
       if ! llama_release_install; then
         say "release engine unavailable; falling back to compiling the pinned commit"
         llama_build_install || return 1
+        llama_drive_save
       fi ;;
   esac
   echo "$(llama_engine_marker)" > "$LLAMA_BIN_DIR/.collabosm-engine"
@@ -230,6 +272,23 @@ print("  %d GGUF file(s), %.1f GB" % (len(list(d.glob("*.gguf"))), total / 1e9))
 PY
   echo "$want" > "$MODEL_DIR/.collabosm-revision"
   say "weights in $(( $(date +%s) - t0 ))s"
+  if [ "$LLAMA_VISION" != none ] && [ -n "${LLAMA_MMPROJ_REPO:-}" ] && [ -n "${LLAMA_MMPROJ_FILE:-}" ]; then
+    local mm_want="$LLAMA_MMPROJ_REPO@${LLAMA_MMPROJ_REVISION:-main}:$LLAMA_MMPROJ_FILE"
+    if [ "$(cat "$MODEL_DIR/.collabosm-mmproj" 2>/dev/null)" = "$mm_want" ] && [ -f "$MODEL_DIR/$LLAMA_MMPROJ_FILE" ]; then
+      say "mmproj already present: $LLAMA_MMPROJ_FILE"
+    else
+      say "downloading vision projector $mm_want -> $MODEL_DIR"
+      python3 - "$LLAMA_MMPROJ_REPO" "${LLAMA_MMPROJ_REVISION:-main}" "$MODEL_DIR" "$LLAMA_MMPROJ_FILE" <<'PY' \
+        || { say "!! mmproj download failed"; return 1; }
+import sys
+from huggingface_hub import hf_hub_download
+repo, rev, d, fname = sys.argv[1:]
+p = hf_hub_download(repo_id=repo, revision=rev, filename=fname, local_dir=d)
+print("  mmproj at", p)
+PY
+      echo "$mm_want" > "$MODEL_DIR/.collabosm-mmproj"
+    fi
+  fi
 }
 
 llama_install() {
@@ -253,6 +312,12 @@ llama_argv() {
   [ -z "${LLAMA_ARGS:-}" ] || printf '%s\n' $LLAMA_ARGS
   if [ "$LLAMA_DRAFTING" = mtp ] && [ "$LLAMA_FLAVOR" = mainline ]; then
     printf '%s\n' --spec-type draft-mtp --spec-draft-n-max 2
+  fi
+  if [ "$LLAMA_VISION" != none ] && [ -n "${LLAMA_MMPROJ_FILE:-}" ] && [ -f "$MODEL_DIR/$LLAMA_MMPROJ_FILE" ]; then
+    printf '%s\n' --mmproj "$MODEL_DIR/$LLAMA_MMPROJ_FILE"
+    if [ "$LLAMA_VISION" = cpu ]; then
+      printf '%s\n' --no-mmproj-offload
+    fi
   fi
   # shellcheck disable=SC2086
   [ -z "${LLAMA_ENGINE_ARGS:-}" ] || printf '%s\n' $LLAMA_ENGINE_ARGS

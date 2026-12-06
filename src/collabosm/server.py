@@ -142,6 +142,78 @@ def app_answers(url: str) -> bool:
         return False
 
 
+def _enrich_models_payload(raw: bytes, control: ControlPlane) -> bytes:
+    """Enrich upstream /v1/models JSON with reasoning, tools, context_length, and modalities."""
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except Exception:
+        return raw
+    if not isinstance(payload, dict):
+        return raw
+
+    active_rid = control.state.get("recipe")
+    by_rid = {r["id"]: r for r in control.recipes}
+    by_served = {r.get("served_id"): r for r in control.recipes if r.get("served_id")}
+    active_r = by_rid.get(active_rid) if active_rid else None
+    active_ov = control.state.get("overrides") or {}
+
+    def _enrich_item(item: dict[str, Any]) -> None:
+        mid = str(item.get("id") or item.get("model") or item.get("name") or "")
+        rec = active_r if (active_r and (not mid or active_r.get("served_id") == mid)) else by_served.get(mid)
+        meta = item.get("meta") if isinstance(item.get("meta"), dict) else {}
+        env = (rec or {}).get("env") or {}
+        ctx = int(
+            meta.get("n_ctx")
+            or active_ov.get("context")
+            or env.get("LLAMA_CONTEXT")
+            or env.get("STRATA_CONTEXT")
+            or env.get("CACHE_SIZE")
+            or env.get("MAYA_CONTEXT")
+            or (rec or {}).get("native_ctx")
+            or 0
+        )
+        vis_override = str(active_ov.get("vision") or "").lower()
+        has_vision = bool((rec or {}).get("vision")) and vis_override not in ("none", "off", "0")
+        has_video = has_vision and ("qwen4" in mid.lower() or "qwen4" in str((rec or {}).get("model_id") or "").lower())
+
+        item["reasoning"] = True
+        if ctx > 0:
+            item["context_length"] = ctx
+            item["context_window"] = ctx
+        item["supported_parameters"] = [
+            "reasoning_effort",
+            "tools",
+            "tool_choice",
+            "temperature",
+            "top_p",
+            "max_tokens",
+        ]
+        caps = [c for c in (item.get("capabilities") or ["completion"]) if isinstance(c, str)]
+        for cap in ("completion", "tools", "reasoning", *(["vision"] if has_vision else [])):
+            if cap not in caps:
+                caps.append(cap)
+        item["capabilities"] = caps
+        arch = item.get("architecture")
+        if not isinstance(arch, dict):
+            arch = {}
+            item["architecture"] = arch
+        mods = ["text"]
+        if has_vision:
+            mods.append("image")
+        if has_video:
+            mods.append("video")
+        arch["input_modalities"] = mods
+        arch.setdefault("output_modalities", ["text"])
+
+    for key in ("data", "models"):
+        seq = payload.get(key)
+        if isinstance(seq, list):
+            for entry in seq:
+                if isinstance(entry, dict):
+                    _enrich_item(entry)
+    return json.dumps(payload).encode("utf-8")
+
+
 def create_app(
     control: ControlPlane,
     settings: ServerSettings | None = None,
@@ -351,6 +423,8 @@ def create_app(
             measured = meter.result()
             if measured:
                 control.note_metrics(measured)
+        if request.method == "GET" and path == "/v1/models" and resp.status_code == 200:
+            data = _enrich_models_payload(data, control)
         return Response(content=data, status_code=resp.status_code, headers=resp_headers)
 
     @app.api_route("/v1/{rest:path}", methods=["GET", "POST"])

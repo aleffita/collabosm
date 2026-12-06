@@ -68,6 +68,10 @@ VM_EXTRA = (
     "LLAMA_CONTEXT",
     "LLAMA_KV",
     "LLAMA_DRAFTING",
+    "LLAMA_VISION",
+    "LLAMA_MMPROJ_REPO",
+    "LLAMA_MMPROJ_REVISION",
+    "LLAMA_MMPROJ_FILE",
     "LLAMA_ENGINE_ARGS",
     "LLAMA_ENGINE_SOURCE",
 )
@@ -146,6 +150,8 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
             out["STRATA_VISION"] = vis
         elif engine == "exl3" and vis in ("on", "off", "1", "0"):
             out["VISION"] = "1" if vis in ("on", "1") else "0"
+        elif engine == "llamacpp" and vis in ("cpu", "gpu", "none"):
+            out["LLAMA_VISION"] = vis
 
     if overrides.get("ple_io") is not None and engine == "strata-orca":
         pio = str(overrides["ple_io"]).strip().lower()
@@ -231,7 +237,15 @@ def _validate_llama(mid: str, m: dict[str, Any]) -> list[str]:
     if not isinstance(args, list) or not all(isinstance(a, str) and LLAMA_ARG_TOKEN.fullmatch(a) for a in args):
         out.append(f"model {mid}: llama.args must be a list of plain argument tokens")
     if m.get("vision"):
-        out.append(f"model {mid}: the llama.cpp recipes are text-only (vision=false)")
+        mm = ll.get("mmproj") or {}
+        if m.get("engine") != "llamacpp":
+            out.append(f"model {mid}: vision mmproj is only wired for the mainline llamacpp engine")
+        elif (
+            not re.fullmatch(r"[\w.-]+/[\w.-]+", str(mm.get("repo", "")))
+            or not re.fullmatch(r"[0-9a-f]{40}", str(mm.get("revision", "")))
+            or not re.fullmatch(r"[\w.\-]+\.gguf", str(mm.get("file", "")))
+        ):
+            out.append(f"model {mid}: vision=true requires llama.mmproj with repo, 40-char revision, and .gguf file")
     if not re.fullmatch(r"[0-9a-f]{40}", str(m.get("revision", ""))):
         out.append(f"model {mid}: llama.cpp model revision must be a pinned 40-character commit")
     return out
@@ -529,6 +543,10 @@ def launch_env(reg: dict[str, Any], rid: str) -> dict[str, str]:
                 "LLAMA_CONTEXT": ll["context"],
                 "LLAMA_KV": ll["kv"],
                 "LLAMA_DRAFTING": ll.get("drafting", "off"),
+                "LLAMA_VISION": "cpu" if m.get("vision") else "none",
+                "LLAMA_MMPROJ_REPO": (ll.get("mmproj") or {}).get("repo", ""),
+                "LLAMA_MMPROJ_REVISION": (ll.get("mmproj") or {}).get("revision", ""),
+                "LLAMA_MMPROJ_FILE": (ll.get("mmproj") or {}).get("file", ""),
                 "LLAMA_ARGS": " ".join(ll["args"]),
             }
         )

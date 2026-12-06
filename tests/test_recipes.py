@@ -164,7 +164,7 @@ def test_llama_validation_rejects_unpinned_or_unsafe_models() -> None:
         (lambda ll, m: ll.__setitem__("model_file", "../x.gguf"), "llama.model_file"),
         (lambda ll, m: ll["release"].__setitem__("tag", ""), "llama.release.tag"),
         (lambda ll, m: m.__setitem__("revision", "main"), "revision"),
-        (lambda ll, m: m.__setitem__("vision", True), "text-only"),
+        (lambda ll, m: (m.__setitem__("vision", True), ll.pop("mmproj", None)), "llama.mmproj"),
     ):
         bad = copy.deepcopy(reg)
         m = next(x for x in bad["models"] if x["id"] == "qwen4-35b-a3b-orca-33g")

@@ -115,3 +115,8 @@ While `stage` is `ready`:
 - `~/.collabosm/ledger.json`: every GPU session, what it cost, and why it ended.
 - Colab takes back a GPU with no kernel activity after about 20 minutes. The app's heartbeat keeps
   one that is in use; traffic through the tunnel alone does not.
+- **Always start and manage Colab GPUs through `collabosm serve`'s Control API** (`POST /control/select`
+  with `confirm: true`), not via standalone `collabosm up` + `--external-endpoint`: `--external-endpoint`
+  runs in external proxy mode with **no Colab kernel heartbeat**, so Colab will reclaim the VM after ~20
+  minutes (producing Cloudflare `HTTP 530` errors). Avoid running ad-hoc `colab exec` commands against an
+  actively serving VM.

@@ -554,7 +554,7 @@ function syncCfgFromRecipe(r) {
     cfg.kv = e.LLAMA_KV || 'q8_0';
     cfg.kv_resident = 0;
     cfg.drafting = e.LLAMA_DRAFTING || 'off';
-    cfg.vision = 'none';
+    cfg.vision = e.LLAMA_VISION || (r.vision ? 'cpu' : 'none');
     cfg.engine_source = e.LLAMA_ENGINE_SOURCE || 'build';
   } else if (eng === 'strata' || eng === 'strata-orca') {
     cfg.kv = e.STRATA_KV || 'k8v4';
@@ -589,7 +589,10 @@ function buildOverrides(r) {
   if (LLAMA_ENGINES.includes(eng)) {
     ov.kv = cfg.kv;
     ov.engine_source = cfg.engine_source;
-    if (eng === 'llamacpp') ov.drafting = cfg.drafting;
+    if (eng === 'llamacpp') {
+      ov.drafting = cfg.drafting;
+      ov.vision = cfg.vision;
+    }
   } else if (eng === 'strata-orca') {
     ov.kv = cfg.kv;
     ov.kv_resident = Number(cfg.kv_resident);
@@ -910,8 +913,11 @@ function renderStudio() {
     if (eng === 'llamacpp') {
       const drOpts = [['off', 'Off'], ['mtp', 'MTP (built-in head)']].map(([v, l]) =>
         `<button type="button" class="seg-btn${cfg.drafting === v ? ' on' : ''}" data-act="set-cfg" data-k="drafting" data-v="${v}">${l}</button>`).join('');
+      const visOpts = [['cpu', 'CPU (0 VRAM)'], ['gpu', 'GPU'], ['none', 'Off']].map(([v, l]) =>
+        `<button type="button" class="seg-btn${cfg.vision === v ? ' on' : ''}" data-act="set-cfg" data-k="vision" data-v="${v}">${l}</button>`).join('');
       extraKnobs += `
-      <div class="knob"><label>Speculative drafting</label><div class="seg-group">${drOpts}</div></div>`;
+      <div class="knob"><label>Speculative drafting</label><div class="seg-group">${drOpts}</div></div>
+      <div class="knob"><label>Vision / Video (mmproj)</label><div class="seg-group">${visOpts}</div></div>`;
     }
   } else if (eng === 'strata-orca' || eng === 'strata') {
     const kvOpts = ['k8v4', 'int8', 'q4_0', 'fp16'].map((v) =>

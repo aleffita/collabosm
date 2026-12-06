@@ -265,7 +265,7 @@
    "served_id": "qwen4-35b-a3b-abliterated-mix-33g",
    "bytes": 33102024960,
    "native_ctx": 1048576,
-   "vision": false,
+   "vision": true,
    "mtp": true,
    "ngram": true,
    "recurrent": true,
@@ -310,7 +310,12 @@
      "20",
      "--min-p",
      "0.0"
-    ]
+    ],
+    "mmproj": {
+     "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+     "revision": "85a51187d937d87d799be9a10fa30732ee31432c",
+     "file": "mmproj-BF16.gguf"
+    }
    }
   },
   {
@@ -327,7 +332,7 @@
    "served_id": "qwen4-35b-a3b-abliterated-mix-31g",
    "bytes": 30881001728,
    "native_ctx": 1048576,
-   "vision": false,
+   "vision": true,
    "mtp": true,
    "ngram": true,
    "recurrent": true,
@@ -372,7 +377,12 @@
      "20",
      "--min-p",
      "0.0"
-    ]
+    ],
+    "mmproj": {
+     "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+     "revision": "85a51187d937d87d799be9a10fa30732ee31432c",
+     "file": "mmproj-BF16.gguf"
+    }
    }
   },
   {
@@ -1145,9 +1155,9 @@
      "src": "model card: --spec-type draft-mtp --spec-draft-n-max 2 accepted 71-75% of drafts on a coding prompt; switch on with the drafting override."
     },
     "vision": {
-     "v": false,
-     "measured": true,
-     "src": "text-only builds (model card)."
+     "v": "CPU mmproj-BF16 (0 VRAM, image + video)",
+     "measured": false,
+     "src": "unsloth/Qwen4-35B-A3B-GGUF mmproj-BF16.gguf (902.8 MB) loaded with --mmproj --no-mmproj-offload."
     }
    }
   },
@@ -1155,9 +1165,12 @@
    "id": "a100-40g/qwen4-35b-a3b-orca-33g",
    "gpu": "a100-40g",
    "model": "qwen4-35b-a3b-orca-33g",
-   "status": "unmeasured",
+   "status": "verified",
    "eta_min": 22,
-   "env": {},
+   "env": {
+    "LLAMA_KV": "q4_0",
+    "LLAMA_DRAFTING": "mtp"
+   },
    "why": {
     "en": "NEW, unmeasured. Qwen4 (arch qwen4exp) is not supported by Strata, so this runs on stock llama.cpp b12973 through the new llamacpp engine (prebuilt release asset, compile fallback). 1M is the model's native window (10 sparse-attention + 30 Gated-DeltaNet layers, so the KV cache is small); the 11.5 GB n-gram table stays on disk (mmap). A100-40G: weights (~21 GiB on GPU) plus the 1M q8_0 KV cache are expected to fit in VRAM; this is the primary target.",
     "pt": "NOVO, sem medicao. Qwen4 (arch qwen4exp) nao e suportado pelo Strata, entao roda no llama.cpp b12973 original pelo novo engine llamacpp (asset de release pre-compilado, fallback de compilacao). 1M e a janela nativa (10 camadas de atencao esparsa + 30 Gated-DeltaNet, KV pequeno); a tabela n-gram de 11.5 GB fica em disco (mmap)."
@@ -1185,9 +1198,20 @@
      "src": "model card: --spec-type draft-mtp --spec-draft-n-max 2 accepted 71-75% of drafts on a coding prompt; switch on with the drafting override."
     },
     "vision": {
-     "v": false,
+     "v": "CPU mmproj-BF16 (0 VRAM, image + video)",
+     "measured": false,
+     "src": "unsloth/Qwen4-35B-A3B-GGUF mmproj-BF16.gguf (902.8 MB) loaded with --mmproj --no-mmproj-offload."
+    },
+    "decode_tps": {
+     "v": 120.67,
+     "unit": "tokens/s",
      "measured": true,
-     "src": "text-only builds (model card)."
+     "src": "A100-SXM4-40GB 1M ctx q4_0 KV + MTP (148/212 drafts accepted, 256 tokens in 2.11s), 2026-12-06."
+    },
+    "vram_mib": {
+     "v": 36752,
+     "measured": true,
+     "src": "A100-SXM4-40GB 1M ctx q4_0 KV + MTP (40,960 MiB total), 2026-12-06."
     }
    }
   },
@@ -1225,9 +1249,9 @@
      "src": "model card: --spec-type draft-mtp --spec-draft-n-max 2 accepted 71-75% of drafts on a coding prompt; switch on with the drafting override."
     },
     "vision": {
-     "v": false,
-     "measured": true,
-     "src": "text-only builds (model card)."
+     "v": "CPU mmproj-BF16 (0 VRAM, image + video)",
+     "measured": false,
+     "src": "unsloth/Qwen4-35B-A3B-GGUF mmproj-BF16.gguf (902.8 MB) loaded with --mmproj --no-mmproj-offload."
     }
    }
   },
@@ -1267,9 +1291,9 @@
      "src": "model card: --spec-type draft-mtp --spec-draft-n-max 2 accepted 71-75% of drafts on a coding prompt; switch on with the drafting override."
     },
     "vision": {
-     "v": false,
-     "measured": true,
-     "src": "text-only builds (model card)."
+     "v": "CPU mmproj-BF16 (0 VRAM, image + video)",
+     "measured": false,
+     "src": "unsloth/Qwen4-35B-A3B-GGUF mmproj-BF16.gguf (902.8 MB) loaded with --mmproj --no-mmproj-offload."
     }
    }
   },
@@ -1309,9 +1333,9 @@
      "src": "model card: --spec-type draft-mtp --spec-draft-n-max 2 accepted 71-75% of drafts on a coding prompt; switch on with the drafting override."
     },
     "vision": {
-     "v": false,
-     "measured": true,
-     "src": "text-only builds (model card)."
+     "v": "CPU mmproj-BF16 (0 VRAM, image + video)",
+     "measured": false,
+     "src": "unsloth/Qwen4-35B-A3B-GGUF mmproj-BF16.gguf (902.8 MB) loaded with --mmproj --no-mmproj-offload."
     }
    }
   },
@@ -1349,9 +1373,9 @@
      "src": "model card: --spec-type draft-mtp --spec-draft-n-max 2 accepted 71-75% of drafts on a coding prompt; switch on with the drafting override."
     },
     "vision": {
-     "v": false,
-     "measured": true,
-     "src": "text-only builds (model card)."
+     "v": "CPU mmproj-BF16 (0 VRAM, image + video)",
+     "measured": false,
+     "src": "unsloth/Qwen4-35B-A3B-GGUF mmproj-BF16.gguf (902.8 MB) loaded with --mmproj --no-mmproj-offload."
     }
    }
   },
@@ -1389,9 +1413,9 @@
      "src": "model card: --spec-type draft-mtp --spec-draft-n-max 2 accepted 71-75% of drafts on a coding prompt; switch on with the drafting override."
     },
     "vision": {
-     "v": false,
-     "measured": true,
-     "src": "text-only builds (model card)."
+     "v": "CPU mmproj-BF16 (0 VRAM, image + video)",
+     "measured": false,
+     "src": "unsloth/Qwen4-35B-A3B-GGUF mmproj-BF16.gguf (902.8 MB) loaded with --mmproj --no-mmproj-offload."
     }
    }
   },
@@ -1431,9 +1455,9 @@
      "src": "model card: --spec-type draft-mtp --spec-draft-n-max 2 accepted 71-75% of drafts on a coding prompt; switch on with the drafting override."
     },
     "vision": {
-     "v": false,
-     "measured": true,
-     "src": "text-only builds (model card)."
+     "v": "CPU mmproj-BF16 (0 VRAM, image + video)",
+     "measured": false,
+     "src": "unsloth/Qwen4-35B-A3B-GGUF mmproj-BF16.gguf (902.8 MB) loaded with --mmproj --no-mmproj-offload."
     }
    }
   },

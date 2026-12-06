@@ -138,3 +138,32 @@ def test_proxy_strips_content_encoding_on_gzip_upstream(make_control, monkeypatc
     assert resp.status_code == 200
     assert "content-encoding" not in {k.lower() for k in resp.headers}
     assert resp.json()["data"][0]["id"] == "qwen3.8-flash-next"
+
+
+def test_models_payload_enrichment_for_qwen4(make_control) -> None:
+    import json
+
+    from collabosm.server import _enrich_models_payload
+
+    cp = make_control()
+    cp.state["recipe"] = "a100-40g/qwen4-35b-a3b-orca-33g"
+    raw = json.dumps(
+        {
+            "object": "list",
+            "data": [
+                {
+                    "id": "qwen4-35b-a3b-abliterated-mix-33g",
+                    "capabilities": ["completion"],
+                    "meta": {"n_ctx": 1048576},
+                }
+            ],
+        }
+    ).encode("utf-8")
+    out = json.loads(_enrich_models_payload(raw, cp).decode("utf-8"))
+    item = out["data"][0]
+    assert item["reasoning"] is True
+    assert item["context_length"] == 1048576
+    assert item["context_window"] == 1048576
+    assert set(item["capabilities"]) >= {"completion", "tools", "reasoning", "vision"}
+    assert "reasoning_effort" in item["supported_parameters"]
+    assert item["architecture"]["input_modalities"] == ["text", "image", "video"]
