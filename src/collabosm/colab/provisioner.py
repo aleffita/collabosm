@@ -28,6 +28,7 @@ KIT = (
     "strata-feed-engine.sh",
     "maya.sh",
     "llamacpp.sh",
+    "vllm.sh",
     "status.py",
     "probe_gpu.py",
 )
@@ -135,7 +136,7 @@ class ColabProvisioner:
                 default_wait = 120
             elif env.get("ENGINE") == "ik-llama":
                 default_wait = 110  # a 208 GiB first download + a disk-bound mmap load
-            elif env.get("ENGINE") == "llamacpp":
+            elif env.get("ENGINE") in ("vllm", "llamacpp"):
                 default_wait = 60
             else:
                 default_wait = 75 if env.get("STRATA_BUILD") == "1" else 50
@@ -154,6 +155,11 @@ class ColabProvisioner:
                 f"kv={env.get('STRATA_KV')} kv_resident={env.get('STRATA_KV_RESIDENT') or 'full'} "
                 f"drafting={env.get('STRATA_DRAFTING')} ple={env.get('STRATA_PLE_IO')} "
                 f"vision={env.get('STRATA_VISION')}"
+            )
+        elif env.get("ENGINE") == "vllm":
+            say(
+                f"  vLLM: context={env.get('VLLM_CONTEXT')} max_seqs={env.get('VLLM_MAX_NUM_SEQS')} "
+                f"kv={env.get('VLLM_KV_DTYPE')} drafting={env.get('VLLM_DRAFTING')}"
             )
         elif env.get("ENGINE") in registry.LLAMA_ENGINES:
             say(

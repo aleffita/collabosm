@@ -13,7 +13,7 @@ from collabosm.config import resolve_recipes_path
 
 STATUSES = ("verified", "unmeasured", "placeholder")
 LLAMA_ENGINES = ("llamacpp", "ik-llama")
-ENGINES = ("exl3", "strata", "maya", "strata-orca", *LLAMA_ENGINES)
+ENGINES = ("exl3", "strata", "maya", "strata-orca", *LLAMA_ENGINES, "vllm")
 LLAMA_KV_TYPES = ("f16", "q8_0", "q5_1", "q5_0", "q4_1", "q4_0", "iq4_nl")
 LLAMA_ARG_TOKEN = re.compile(r"^[\w.=:,/@+\-]+$")
 DEFAULT_RECIPE = "a100-40g/qwen38-27b"
@@ -74,6 +74,19 @@ VM_EXTRA = (
     "LLAMA_MMPROJ_FILE",
     "LLAMA_ENGINE_ARGS",
     "LLAMA_ENGINE_SOURCE",
+    "VLLM_CONTEXT",
+    "VLLM_MAX_NUM_SEQS",
+    "VLLM_MAX_BATCHED_TOKENS",
+    "VLLM_GPU_MEM_UTIL",
+    "VLLM_KV_DTYPE",
+    "VLLM_DRAFTING",
+    "VLLM_ENGRAM_CONFIG",
+    "VLLM_LIMIT_MM",
+    "VLLM_TOOL_PARSER",
+    "VLLM_REASONING_PARSER",
+    "VLLM_SPEC_CONFIG",
+    "VLLM_NIGHTLY",
+    "VLLM_EXTRA_ARGS",
 )
 
 
@@ -92,8 +105,10 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
             # llama.cpp family: no YaRN stretching here, so the window is capped at the
             # model's native context and may go below the 614K Strata floor.
             out["LLAMA_CONTEXT"] = str(max(4096, min(native_ctx, ctx)))
+        elif engine == "vllm":
+            out["VLLM_CONTEXT"] = str(max(4096, min(native_ctx, ctx)))
         ctx = max(MIN_CONTEXT_FLOOR, min(MAX_CONTEXT_CEIL, ctx))
-        if engine in LLAMA_ENGINES:
+        if engine in LLAMA_ENGINES or engine == "vllm":
             pass
         elif engine in ("strata", "strata-orca"):
             out["STRATA_CONTEXT"] = str(ctx)
@@ -143,6 +158,8 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
             out["NDT"] = "4" if dr == "mtp" else "0"
         elif engine == "llamacpp" and dr in ("mtp", "off"):
             out["LLAMA_DRAFTING"] = dr
+        elif engine == "vllm" and dr in ("mtp", "off"):
+            out["VLLM_DRAFTING"] = dr
 
     if overrides.get("vision") is not None:
         vis = str(overrides["vision"]).strip().lower()
@@ -248,6 +265,28 @@ def _validate_llama(mid: str, m: dict[str, Any]) -> list[str]:
             out.append(f"model {mid}: vision=true requires llama.mmproj with repo, 40-char revision, and .gguf file")
     if not re.fullmatch(r"[0-9a-f]{40}", str(m.get("revision", ""))):
         out.append(f"model {mid}: llama.cpp model revision must be a pinned 40-character commit")
+    return out
+
+
+def _validate_vllm(mid: str, m: dict[str, Any]) -> list[str]:
+    """Validate a vLLM model entry."""
+    out: list[str] = []
+    vl = m.get("vllm") or {}
+    if not re.fullmatch(r"[0-9a-f]{40}", str(m.get("revision", ""))):
+        out.append(f"model {mid}: vLLM model revision must be a pinned 40-character commit")
+    native_ctx = m.get("native_ctx")
+    if isinstance(native_ctx, bool) or not isinstance(native_ctx, int) or native_ctx <= 0:
+        out.append(f"model {mid}: native_ctx must be a positive integer")
+        native_ctx = 0
+    ctx = vl.get("context")
+    if isinstance(ctx, bool) or not isinstance(ctx, int) or ctx < 4096 or (native_ctx and ctx > native_ctx):
+        out.append(f"model {mid}: vllm.context must be an integer from 4096 through native_ctx")
+    for key in ("max_num_seqs", "max_batched_tokens", "min_disk_gib", "min_vram_gib"):
+        v = vl.get(key)
+        if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
+            out.append(f"model {mid}: vllm.{key} must be a positive integer")
+    if vl.get("drafting", "off") not in ("mtp", "off"):
+        out.append(f"model {mid}: vllm.drafting must be mtp or off")
     return out
 
 
@@ -384,6 +423,8 @@ def validate(reg: dict[str, Any]) -> list[str]:
 
         if m.get("engine") in LLAMA_ENGINES:
             out.extend(_validate_llama(mid, m))
+        elif m.get("engine") == "vllm":
+            out.extend(_validate_vllm(mid, m))
 
         if m.get("dir") in dirs:
             out.append(f"models {dirs[m['dir']]} and {mid} share {m['dir']}")
@@ -548,6 +589,26 @@ def launch_env(reg: dict[str, Any], rid: str) -> dict[str, str]:
                 "LLAMA_MMPROJ_REVISION": (ll.get("mmproj") or {}).get("revision", ""),
                 "LLAMA_MMPROJ_FILE": (ll.get("mmproj") or {}).get("file", ""),
                 "LLAMA_ARGS": " ".join(ll["args"]),
+            }
+        )
+    elif m.get("engine") == "vllm":
+        vl = m["vllm"]
+        env.update(
+            {
+                "VLLM_CONTEXT": vl["context"],
+                "VLLM_MAX_NUM_SEQS": vl["max_num_seqs"],
+                "VLLM_MAX_BATCHED_TOKENS": vl["max_batched_tokens"],
+                "VLLM_GPU_MEM_UTIL": vl.get("gpu_mem_util", 0.92),
+                "VLLM_KV_DTYPE": vl.get("kv_dtype", "auto"),
+                "VLLM_DRAFTING": vl.get("drafting", "mtp"),
+                "VLLM_MIN_DISK_GIB": vl["min_disk_gib"],
+                "VLLM_MIN_VRAM_GIB": vl["min_vram_gib"],
+                "VLLM_NIGHTLY": 1 if vl.get("nightly", True) else 0,
+                "VLLM_ENGRAM_CONFIG": vl.get("engram_config", ""),
+                "VLLM_LIMIT_MM": vl.get("limit_mm", ""),
+                "VLLM_TOOL_PARSER": vl.get("tool_parser", ""),
+                "VLLM_REASONING_PARSER": vl.get("reasoning_parser", ""),
+                "VLLM_SPEC_CONFIG": vl.get("spec_config", ""),
             }
         )
     env.update(r.get("env") or {})

@@ -83,6 +83,9 @@ nvidia-smi --query-gpu=name,driver_version,compute_cap --format=csv,noheader | s
 if [ "${ENGINE:-exl3}" = "maya" ]; then
   . /content/maya.sh
   maya_install || fail "Maya install (see the lines above)"
+elif [ "${ENGINE:-exl3}" = "vllm" ]; then
+  . /content/vllm.sh
+  vllm_install || fail "vLLM install (see the lines above)"
 elif [ "${ENGINE:-exl3}" = "llamacpp" ] || [ "${ENGINE:-exl3}" = "ik-llama" ]; then
   # llama.cpp family: prebuilt release engine (or a pinned compile) + GGUF at a pinned revision
   . /content/llamacpp.sh

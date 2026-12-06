@@ -16,10 +16,10 @@ def test_bundled_registry_is_valid_and_meets_614k_floor() -> None:
     reg = recipes.load()
     assert recipes.validate(reg) == []
     rows = recipes.flat(reg)
-    assert len(rows) == 17
+    assert len(rows) == 19
     for row in rows:
-        if row["engine"] in recipes.LLAMA_ENGINES:
-            continue  # the llama.cpp family runs at its card-measured window, no YaRN floor
+        if row["engine"] in recipes.LLAMA_ENGINES or row["engine"] == "vllm":
+            continue  # llama.cpp and vLLM run at native/configured window, no YaRN floor
         ctx_fact = (row["facts"].get("context") or {}).get("v")
         assert isinstance(ctx_fact, int)
         assert ctx_fact >= recipes.MIN_CONTEXT_FLOOR, f"{row['id']} context {ctx_fact} < 614224"
@@ -94,7 +94,7 @@ def test_cli_recipes_commands() -> None:
     runner = CliRunner()
     res_check = runner.invoke(app, ["recipes", "check"])
     assert res_check.exit_code == 0
-    assert "17 recipes" in res_check.stdout
+    assert "19 recipes" in res_check.stdout
 
     res_vmenv = runner.invoke(app, ["recipes", "vmenv", MAYA_RECIPE_ID])
     assert res_vmenv.exit_code == 0
@@ -183,3 +183,16 @@ def test_llama_vmenv_renders_quoted_args_for_the_vm() -> None:
     assert "export LLAMA_CONTEXT=1048576" in out
     assert "export LLAMA_ENGINE_ARGS=-nkvo" in out
     assert "LLAMA_ARGS='-ngl 99" in out
+
+
+def test_vllm_orca_recipe_pins_and_env() -> None:
+    reg = recipes.load()
+    env = recipes.launch_env(reg, "a100-40g/qwen4-35b-a3b-orca-w4a16-vllm")
+    assert env["ENGINE"] == "vllm"
+    assert env["MODEL_REPO"] == "Alefita/Qwen4-35B-A3B-Orca-W4A16-vLLM"
+    assert env["MODEL_GATE"] == "hf"
+    assert env["VLLM_CONTEXT"] == "131072"
+    assert env["VLLM_MAX_NUM_SEQS"] == "32"
+    assert env["VLLM_TOOL_PARSER"] == "qwen4"
+    assert env["VLLM_REASONING_PARSER"] == "qwen4"
+    assert "cpu_offload" in env["VLLM_ENGRAM_CONFIG"]

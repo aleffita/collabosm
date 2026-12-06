@@ -20,7 +20,7 @@ def test_core_routes_and_webui_bridges(make_control) -> None:
     body = st.json()
     assert body["stage"] == "idle"
     assert "fake" not in body
-    assert len(body["recipes"]) == 17
+    assert len(body["recipes"]) == 19
 
     # Shell and embedded WebUI both serve cleanly
     shell = client.get("/")

@@ -166,6 +166,7 @@ def _enrich_models_payload(raw: bytes, control: ControlPlane) -> bytes:
             meta.get("n_ctx")
             or active_ov.get("context")
             or env.get("LLAMA_CONTEXT")
+            or env.get("VLLM_CONTEXT")
             or env.get("STRATA_CONTEXT")
             or env.get("CACHE_SIZE")
             or env.get("MAYA_CONTEXT")

@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "updated": "2026-12-05",
+ "updated": "2026-12-06",
  "about": "Which GPU runs which model, and how. scripts/recipe.py turns a recipe id into the environment scripts/up.sh launches with; the frontend lists what is here. Every number carries {v, measured, src}: measured means read on that card, anything else is an estimate and says so.",
  "gpus": [
   {
@@ -447,6 +447,41 @@
      "--top-k",
      "2000"
     ]
+   }
+  },
+  {
+   "id": "qwen4-35b-a3b-orca-w4a16-vllm",
+   "name": "Qwen4-35B-A3B Uncensored (vLLM)",
+   "short": "Orca W4A16 vLLM",
+   "params": "35B-A3B MoE + 20.5B FP8 PLE + BF16 Vision",
+   "quant": "W4A16 compressed-tensors (Marlin sm_80, symmetric g128) converted from orcarouter/Mix-33G + untouched BF16 visual + FP8 PLE",
+   "engine": "vllm",
+   "gate": "hf",
+   "repo": "Alefita/Qwen4-35B-A3B-Orca-W4A16-vLLM",
+   "revision": "0bbc69a2d392ad35b9919a7bc704fda056514f91",
+   "dir": "/content/models/qwen4-orca-w4a16-vllm",
+   "served_id": "qwen4-35b-a3b-orca-w4a16",
+   "bytes": 42281667704,
+   "native_ctx": 1048576,
+   "vision": true,
+   "mtp": true,
+   "ngram": true,
+   "recurrent": true,
+   "vllm": {
+    "context": 131072,
+    "max_num_seqs": 32,
+    "max_batched_tokens": 8192,
+    "gpu_mem_util": 0.92,
+    "kv_dtype": "auto",
+    "drafting": "mtp",
+    "min_disk_gib": 55,
+    "min_vram_gib": 36,
+    "nightly": true,
+    "engram_config": "{\"cpu_offload\": true}",
+    "limit_mm": "{\"image\": 40, \"video\": 4}",
+    "tool_parser": "qwen4",
+    "reasoning_parser": "qwen4",
+    "spec_config": "{\"method\": \"mtp\", \"num_speculative_tokens\": 1, \"index_share_for_mtp_iteration\": true}"
    }
   }
  ],
@@ -1493,6 +1528,70 @@
      "v": false,
      "measured": true,
      "src": "text-only."
+    }
+   }
+  },
+  {
+   "id": "a100-40g/qwen4-35b-a3b-orca-w4a16-vllm",
+   "gpu": "a100-40g",
+   "model": "qwen4-35b-a3b-orca-w4a16-vllm",
+   "status": "unmeasured",
+   "eta_min": 12,
+   "env": {
+    "VLLM_CONTEXT": 131072
+   },
+   "why": {
+    "en": "Milestone 0 vLLM W4A16 baseline converted from orcarouter/Mix-33G with untouched BF16 vision/video and FP8 PLE offloaded to host RAM. Built for 16-32+ concurrent subagents via PagedAttention + Automatic Prefix Caching.",
+    "pt": "Baseline Milestone 0 vLLM W4A16 convertida do orcarouter/Mix-33G com vision/video BF16 intacto e PLE FP8 na RAM do host. Otimizado para 16-32+ subagentes em paralelo via PagedAttention + Automatic Prefix Caching."
+   },
+   "facts": {
+    "weights": {
+     "v": 39.4,
+     "unit": "GiB",
+     "measured": true,
+     "src": "Private HF repo Alefita/Qwen4-35B-A3B-Orca-W4A16-vLLM (21.2 GB W4A16 + 20.5 GB FP8 PLE + 0.56 GB MTP)."
+    },
+    "context": {
+     "v": 131072,
+     "measured": false,
+     "src": "Native 1M window; A100-40G defaults to 131K for 32 concurrent subagents, A100-80G defaults to 1M."
+    },
+    "vision": {
+     "v": "Native BF16 image + video",
+     "measured": false,
+     "src": "Untouched Qwen/Qwen4-35B-A3B visual.* encoder spliced into checkpoint."
+    }
+   }
+  },
+  {
+   "id": "a100-80g-hm/qwen4-35b-a3b-orca-w4a16-vllm",
+   "gpu": "a100-80g-hm",
+   "model": "qwen4-35b-a3b-orca-w4a16-vllm",
+   "status": "unmeasured",
+   "eta_min": 12,
+   "env": {
+    "VLLM_CONTEXT": 1048576
+   },
+   "why": {
+    "en": "Milestone 0 vLLM W4A16 baseline converted from orcarouter/Mix-33G with untouched BF16 vision/video and FP8 PLE offloaded to host RAM. Built for 16-32+ concurrent subagents via PagedAttention + Automatic Prefix Caching.",
+    "pt": "Baseline Milestone 0 vLLM W4A16 convertida do orcarouter/Mix-33G com vision/video BF16 intacto e PLE FP8 na RAM do host. Otimizado para 16-32+ subagentes em paralelo via PagedAttention + Automatic Prefix Caching."
+   },
+   "facts": {
+    "weights": {
+     "v": 39.4,
+     "unit": "GiB",
+     "measured": true,
+     "src": "Private HF repo Alefita/Qwen4-35B-A3B-Orca-W4A16-vLLM (21.2 GB W4A16 + 20.5 GB FP8 PLE + 0.56 GB MTP)."
+    },
+    "context": {
+     "v": 1048576,
+     "measured": false,
+     "src": "Native 1M window; A100-40G defaults to 131K for 32 concurrent subagents, A100-80G defaults to 1M."
+    },
+    "vision": {
+     "v": "Native BF16 image + video",
+     "measured": false,
+     "src": "Untouched Qwen/Qwen4-35B-A3B visual.* encoder spliced into checkpoint."
     }
    }
   }

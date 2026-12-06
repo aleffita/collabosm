@@ -545,12 +545,18 @@ function syncCfgFromRecipe(r) {
   cfg.recipe = r.id;
   const e = r.env || {};
   const eng = r.engine || e.ENGINE || 'exl3';
-  const rawCtx = Number(e.STRATA_CONTEXT || e.CACHE_SIZE || e.MAYA_CONTEXT || e.LLAMA_CONTEXT || 614224);
+  const rawCtx = Number(e.STRATA_CONTEXT || e.CACHE_SIZE || e.MAYA_CONTEXT || e.LLAMA_CONTEXT || e.VLLM_CONTEXT || 614224);
   const isLlama = LLAMA_ENGINES.includes(eng);
-  cfg.context = isLlama
+  const isVllm = eng === 'vllm';
+  cfg.context = (isLlama || isVllm)
     ? Math.max(4096, Math.min(Number(r.native_ctx || 1048576), rawCtx))
     : Math.max(614224, Math.min(1048576, rawCtx));
-  if (isLlama) {
+  if (isVllm) {
+    cfg.kv = e.VLLM_KV_DTYPE || 'auto';
+    cfg.kv_resident = 0;
+    cfg.drafting = e.VLLM_DRAFTING || 'mtp';
+    cfg.vision = r.vision ? 'gpu' : 'none';
+  } else if (isLlama) {
     cfg.kv = e.LLAMA_KV || 'q8_0';
     cfg.kv_resident = 0;
     cfg.drafting = e.LLAMA_DRAFTING || 'off';
@@ -586,7 +592,9 @@ function buildOverrides(r) {
   if (!r) return {};
   const eng = r.engine || (r.env && r.env.ENGINE) || 'exl3';
   const ov = { context: Number(cfg.context) };
-  if (LLAMA_ENGINES.includes(eng)) {
+  if (eng === 'vllm') {
+    ov.drafting = cfg.drafting;
+  } else if (LLAMA_ENGINES.includes(eng)) {
     ov.kv = cfg.kv;
     ov.engine_source = cfg.engine_source;
     if (eng === 'llamacpp') {
@@ -717,7 +725,9 @@ function effectiveEnvChips(r) {
   const eng = r.engine || (r.env && r.env.ENGINE) || 'exl3';
   const chips = [`ENGINE=${eng}`];
   const ctx = Number(ov.context || 614224);
-  if (LLAMA_ENGINES.includes(eng)) {
+  if (eng === 'vllm') {
+    chips.push(`VLLM_CONTEXT=${ctx}`, `MAX_SEQS=${(r.env && r.env.VLLM_MAX_NUM_SEQS) || 32}`, `DRAFTING=${ov.drafting || 'mtp'}`, 'APC=on');
+  } else if (LLAMA_ENGINES.includes(eng)) {
     chips.push(`LLAMA_CONTEXT=${ctx}`, `LLAMA_KV=${ov.kv || 'q8_0'}`, `ENGINE_SRC=${ov.engine_source || 'auto'}`);
     if (eng === 'llamacpp') chips.push(`DRAFTING=${ov.drafting || 'off'}`);
     const xa = (r.env && r.env.LLAMA_ENGINE_ARGS) || '';
@@ -894,7 +904,7 @@ function renderStudio() {
   }).join('');
 
   // Context + Engine-specific runtime knobs
-  const ctxList = LLAMA_ENGINES.includes(eng) ? LLAMA_CTX_PRESETS.filter((p) => p.v <= Number(r && r.native_ctx || 1048576)) : CTX_PRESETS;
+  const ctxList = (LLAMA_ENGINES.includes(eng) || eng === 'vllm') ? LLAMA_CTX_PRESETS.filter((p) => p.v <= Number(r && r.native_ctx || 1048576)) : CTX_PRESETS;
   const ctxBtns = ctxList.map((p) =>
     `<button type="button" class="seg-btn${Number(cfg.context) === p.v ? ' on' : ''}" data-act="set-cfg" data-k="context" data-v="${p.v}">${p.label}</button>`
   ).join('');
