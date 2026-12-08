@@ -191,7 +191,7 @@ def test_vllm_orca_recipe_pins_and_env() -> None:
     assert env["ENGINE"] == "vllm"
     assert env["MODEL_REPO"] == "Alefita/Qwen4-35B-A3B-Orca-W4A16-vLLM"
     assert env["MODEL_GATE"] == "hf"
-    assert env["VLLM_CONTEXT"] == "131072"
+    assert env["VLLM_CONTEXT"] == "1048576"
     assert env["VLLM_MAX_NUM_SEQS"] == "32"
     assert env["VLLM_TOOL_PARSER"] == "qwen4"
     assert env["VLLM_REASONING_PARSER"] == "qwen4"

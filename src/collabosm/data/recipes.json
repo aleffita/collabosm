@@ -1538,7 +1538,7 @@
    "status": "verified",
    "eta_min": 12,
    "env": {
-    "VLLM_CONTEXT": 131072
+    "VLLM_CONTEXT": 1048576
    },
    "why": {
     "en": "Milestone 0 vLLM W4A16 baseline converted from orcarouter/Mix-33G with untouched BF16 vision/video and FP8 PLE offloaded to host RAM. Built for 16-32+ concurrent subagents via PagedAttention + Automatic Prefix Caching.",
