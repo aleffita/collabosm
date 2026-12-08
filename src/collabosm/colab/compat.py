@@ -11,7 +11,8 @@ from typing import Any
 
 
 def ensure_termios_compat() -> None:
-    """Allow importing colab_cli on Windows where termios/tty are unavailable."""
+    """Allow importing colab_cli on Windows where termios/tty are unavailable, and default to Public API."""
+    os.environ.setdefault("COLAB_CLI_PUBLIC_API", "1")
     try:
         import termios  # noqa: F401
     except ImportError:
