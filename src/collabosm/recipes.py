@@ -169,6 +169,8 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
             out["VISION"] = "1" if vis in ("on", "1") else "0"
         elif engine == "llamacpp" and vis in ("cpu", "gpu", "none"):
             out["LLAMA_VISION"] = vis
+        elif engine == "vllm" and vis in ("on", "off", "1", "0", "gpu", "none"):
+            out["VLLM_LIMIT_MM"] = '{"image": 40, "video": 4}' if vis in ("on", "1", "gpu") else '{"image": 0, "video": 0}'
 
     if overrides.get("ple_io") is not None and engine == "strata-orca":
         pio = str(overrides["ple_io"]).strip().lower()

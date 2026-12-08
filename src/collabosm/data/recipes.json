@@ -1611,6 +1611,72 @@
      "src": "Untouched Qwen/Qwen4-35B-A3B visual.* encoder spliced into checkpoint."
     }
    }
+  },
+  {
+   "id": "l4/qwen4-35b-a3b-orca-w4a16-vllm",
+   "gpu": "l4",
+   "model": "qwen4-35b-a3b-orca-w4a16-vllm",
+   "status": "unmeasured",
+   "eta_min": 14,
+   "env": {
+    "VLLM_CONTEXT": 1048576,
+    "VLLM_EXTRA_ARGS": "--kv-cache-memory 2500000000"
+   },
+   "why": {
+    "en": "Qwen4-35B-A3B Orca W4A16 on L4 via vLLM (FP8 PLE offloaded to host RAM). Unmeasured on L4.",
+    "pt": "Qwen4-35B-A3B Orca W4A16 na L4 via vLLM (PLE FP8 na RAM do host). Nao medido na L4."
+   },
+   "facts": {
+    "weights": {
+     "v": 39.4,
+     "unit": "GiB",
+     "measured": true,
+     "src": "Alefita/Qwen4-35B-A3B-Orca-W4A16-vLLM (21.2 GB W4A16 + 20.5 GB FP8 PLE + 0.56 GB MTP)."
+    },
+    "context": {
+     "v": 1048576,
+     "measured": false,
+     "src": "Configured 1048576 window on L4."
+    },
+    "vision": {
+     "v": "Native BF16 image + video",
+     "measured": false,
+     "src": "Untouched Qwen/Qwen4-35B-A3B visual.* encoder."
+    }
+   }
+  },
+  {
+   "id": "t4-hm/qwen4-35b-a3b-orca-w4a16-vllm",
+   "gpu": "t4-hm",
+   "model": "qwen4-35b-a3b-orca-w4a16-vllm",
+   "status": "unmeasured",
+   "eta_min": 18,
+   "env": {
+    "VLLM_CONTEXT": 131072,
+    "VLLM_EXTRA_ARGS": "--cpu-offload-gb 8"
+   },
+   "why": {
+    "en": "Qwen4-35B-A3B Orca W4A16 on T4-HM via vLLM (FP8 PLE offloaded to host RAM). Unmeasured on T4-HM.",
+    "pt": "Qwen4-35B-A3B Orca W4A16 na T4-HM via vLLM (PLE FP8 na RAM do host). Nao medido na T4-HM."
+   },
+   "facts": {
+    "weights": {
+     "v": 39.4,
+     "unit": "GiB",
+     "measured": true,
+     "src": "Alefita/Qwen4-35B-A3B-Orca-W4A16-vLLM (21.2 GB W4A16 + 20.5 GB FP8 PLE + 0.56 GB MTP)."
+    },
+    "context": {
+     "v": 131072,
+     "measured": false,
+     "src": "Configured 131072 window on T4-HM."
+    },
+    "vision": {
+     "v": "Native BF16 image + video",
+     "measured": false,
+     "src": "Untouched Qwen/Qwen4-35B-A3B visual.* encoder."
+    }
+   }
   }
  ]
 }

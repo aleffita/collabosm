@@ -16,7 +16,7 @@ def test_bundled_registry_is_valid_and_meets_614k_floor() -> None:
     reg = recipes.load()
     assert recipes.validate(reg) == []
     rows = recipes.flat(reg)
-    assert len(rows) == 19
+    assert len(rows) == 21
     for row in rows:
         if row["engine"] in recipes.LLAMA_ENGINES or row["engine"] == "vllm":
             continue  # llama.cpp and vLLM run at native/configured window, no YaRN floor
@@ -94,7 +94,7 @@ def test_cli_recipes_commands() -> None:
     runner = CliRunner()
     res_check = runner.invoke(app, ["recipes", "check"])
     assert res_check.exit_code == 0
-    assert "19 recipes" in res_check.stdout
+    assert "21 recipes" in res_check.stdout
 
     res_vmenv = runner.invoke(app, ["recipes", "vmenv", MAYA_RECIPE_ID])
     assert res_vmenv.exit_code == 0

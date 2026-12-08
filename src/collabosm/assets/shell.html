@@ -441,6 +441,8 @@ const LLAMA_CTX_PRESETS = [
 ];
 
 const QUICK_PRESETS = [
+  { label: 'A100-40G · Qwen4 vLLM 1M', gpu: 'a100-40g', recipe: 'a100-40g/qwen4-35b-a3b-orca-w4a16-vllm', ctx: 1048576, kv: 'auto', kvr: 0 },
+  { label: 'L4 · Qwen4 vLLM 1M', gpu: 'l4', recipe: 'l4/qwen4-35b-a3b-orca-w4a16-vllm', ctx: 1048576, kv: 'auto', kvr: 0 },
   { label: 'A100-40G · Qwen4 1M', gpu: 'a100-40g', recipe: 'a100-40g/qwen4-35b-a3b-orca-33g', ctx: 1048576, kv: 'q8_0', kvr: 0 },
   { label: 'L4 · Qwen4 1M', gpu: 'l4', recipe: 'l4/qwen4-35b-a3b-orca-33g', ctx: 1048576, kv: 'q8_0', kvr: 0 },
   { label: 'A100-80G · DeepSeek-V4.1 256K', gpu: 'a100-80g-hm', recipe: 'a100-80g-hm/dsv41-flash-ik-kt', ctx: 262144, kv: 'q8_0', kvr: 0 },
@@ -594,6 +596,7 @@ function buildOverrides(r) {
   const ov = { context: Number(cfg.context) };
   if (eng === 'vllm') {
     ov.drafting = cfg.drafting;
+    ov.vision = cfg.vision;
   } else if (LLAMA_ENGINES.includes(eng)) {
     ov.kv = cfg.kv;
     ov.engine_source = cfg.engine_source;
@@ -630,6 +633,24 @@ function estimateFit(g, r) {
   const ctx = Number(cfg.context || 614224);
   const eng = r.engine || (r.env && r.env.ENGINE) || 'exl3';
   const warnings = [];
+
+  // vLLM W4A16 (Qwen4-35B-A3B Orca + FP8 PLE offloaded to host RAM)
+  if (eng === 'vllm') {
+    const offGb = /--cpu-offload-gb\s+(\d+)/.exec((r.env && r.env.VLLM_EXTRA_ARGS) || '');
+    const cpuOff = offGb ? Number(offGb[1]) : 0;
+    const weightsVram = Math.max(4, 20.6 - cpuOff);
+    const kvVram = Math.max(1.5, Math.min(14.5, (ctx / 131072) * 3.5));
+    const vramFixed = weightsVram + kvVram;
+    const ramUsed = 20.5 + cpuOff + 6.0;
+    if (vramFixed > vramTotal) warnings.push(`Estimated VRAM (${num(vramFixed, 1)} GiB) exceeds ${num(vramTotal, 1)} GiB — lower context or use --kv-cache-memory.`);
+    if (ramUsed > ramTotal - 3) warnings.push(`Host RAM tight (${num(ramUsed, 1)} / ${num(ramTotal, 1)} GiB).`);
+    return {
+      vramTotal, ramTotal,
+      vramBase: weightsVram, vramKv: kvVram, vramIdx: 0, vramExp: Math.max(0, vramTotal - vramFixed),
+      ramBase: 6.0, ramKv: 0, ramExp: 20.5 + cpuOff, ramUsed, vramFixed, warnings,
+      note: `vLLM W4A16 Marlin + MTP (${ktok(ctx)} ctx, APC on); 20.5 GiB FP8 PLE offloaded to host RAM.`,
+    };
+  }
 
   // llama.cpp family (Qwen4 / DeepSeek-V4.1): KV bytes per token are an estimate, not a measurement
   if (LLAMA_ENGINES.includes(eng)) {
@@ -882,7 +903,15 @@ function renderStudio() {
     </button>`;
   }).join('');
 
-  const modelCards = forGpu.map((x) => {
+  const availEngines = ['all', ...new Set(forGpu.map((x) => x.engine || (x.env && x.env.ENGINE) || 'exl3'))];
+  if (!cfg.engine || !availEngines.includes(cfg.engine)) cfg.engine = 'all';
+  const engineBtns = availEngines.map((eName) => {
+    const label = eName === 'all' ? 'All Runtimes' : eName;
+    return `<button type="button" class="seg-btn${cfg.engine === eName ? ' on' : ''}" data-act="pick-engine" data-id="${esc(eName)}">${esc(label)}</button>`;
+  }).join('');
+  const filteredModels = cfg.engine === 'all' ? forGpu : forGpu.filter((x) => (x.engine || (x.env && x.env.ENGINE) || 'exl3') === cfg.engine);
+
+  const modelCards = filteredModels.map((x) => {
     const on = x.id === cfg.recipe;
     const xeng = x.engine || (x.env && x.env.ENGINE) || 'exl3';
     const w = x.facts && x.facts.weights ? `${num(x.facts.weights.v, 1)} GiB` : '';
@@ -912,7 +941,15 @@ function renderStudio() {
   const yarnInfo = Number(cfg.context) > nativeCtx ? `YaRN ×${num(Number(cfg.context) / nativeCtx, 2)} (native ${ktok(nativeCtx)})` : `Native ${ktok(nativeCtx)}`;
 
   let extraKnobs = '';
-  if (LLAMA_ENGINES.includes(eng)) {
+  if (eng === 'vllm') {
+    const drOpts = [['mtp', 'MTP (built-in)'], ['off', 'Off']].map(([v, l]) =>
+      `<button type="button" class="seg-btn${cfg.drafting === v ? ' on' : ''}" data-act="set-cfg" data-k="drafting" data-v="${v}">${l}</button>`).join('');
+    const visOpts = [['gpu', 'On (BF16 Image + Video)'], ['none', 'Off']].map(([v, l]) =>
+      `<button type="button" class="seg-btn${cfg.vision === v ? ' on' : ''}" data-act="set-cfg" data-k="vision" data-v="${v}">${l}</button>`).join('');
+    extraKnobs += `
+      <div class="knob"><label>Vision / Video</label><div class="seg-group">${visOpts}</div></div>
+      <div class="knob"><label>Speculative drafting</label><div class="seg-group">${drOpts}</div></div>`;
+  } else if (LLAMA_ENGINES.includes(eng)) {
     const kvOpts = ['f16', 'q8_0', 'q4_0'].map((v) =>
       `<button type="button" class="seg-btn${cfg.kv === v ? ' on' : ''}" data-act="set-cfg" data-k="kv" data-v="${v}">${v}</button>`).join('');
     const srcOpts = [['auto', 'Release, else compile'], ['release', 'Release only'], ['build', 'Compile on box']].map(([v, l]) =>
@@ -1076,7 +1113,8 @@ function renderStudio() {
         <div class="gpu-grid">${gpuCards}</div>
       </section>
       <section class="card">
-        <div class="card-head"><h3 class="card-title">2. Model &amp; Quantization</h3><span class="muted" style="font-size:12px">${forGpu.length} compatible on ${esc(g ? g.card : '')}</span></div>
+        <div class="card-head"><h3 class="card-title">2. Model &amp; Quantization</h3><span class="muted" style="font-size:12px">${filteredModels.length} compatible on ${esc(g ? g.card : '')}</span></div>
+        <div class="knob" style="margin-bottom:10px"><label>Runtime / Engine</label><div class="seg-group">${engineBtns}</div></div>
         <div class="model-list">${modelCards}</div>
       </section>
       <section class="card">
@@ -1380,6 +1418,13 @@ document.addEventListener('click', async (e) => {
       render();
     }
     return;
+  }
+  if (act === 'pick-engine') {
+    cfg.engine = btn.dataset.id;
+    const forG = recipes().filter((x) => x.gpu === cfg.gpu);
+    const matches = cfg.engine === 'all' ? forG : forG.filter((x) => (x.engine || (x.env && x.env.ENGINE) || 'exl3') === cfg.engine);
+    if (matches.length && !matches.some((x) => x.id === cfg.recipe)) syncCfgFromRecipe(matches[0]);
+    saveCfg(); render(); return;
   }
   if (act === 'pick-gpu') {
     cfg.gpu = btn.dataset.id;
