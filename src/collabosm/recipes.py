@@ -160,15 +160,25 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
             out["NDT"] = "4" if dr == "mtp" else "0"
         elif engine == "llamacpp" and dr in ("mtp", "off"):
             out["LLAMA_DRAFTING"] = dr
-        elif engine == "vllm" and dr in ("mtp", "off"):
+        elif engine == "vllm" and dr in ("mtp", "ngram", "off"):
             out["VLLM_DRAFTING"] = dr
+            if dr == "ngram" and overrides.get("spec_tokens") is None:
+                out["VLLM_SPEC_CONFIG"] = json.dumps(
+                    {"method": "ngram", "num_speculative_tokens": 5, "prompt_lookup_min": 2, "prompt_lookup_max": 4}
+                )
 
     if overrides.get("spec_tokens") is not None:
         st_n = max(1, min(8, int(overrides["spec_tokens"])))
         if engine == "vllm":
-            out["VLLM_SPEC_CONFIG"] = json.dumps(
-                {"method": "mtp", "num_speculative_tokens": st_n, "index_share_for_mtp_iteration": True}
-            )
+            dr_eff = str(overrides.get("drafting", "mtp")).lower()
+            if dr_eff == "ngram":
+                out["VLLM_SPEC_CONFIG"] = json.dumps(
+                    {"method": "ngram", "num_speculative_tokens": st_n, "prompt_lookup_min": 2, "prompt_lookup_max": 4}
+                )
+            else:
+                out["VLLM_SPEC_CONFIG"] = json.dumps(
+                    {"method": "mtp", "num_speculative_tokens": st_n, "index_share_for_mtp_iteration": True}
+                )
         elif engine == "llamacpp":
             out["LLAMA_ENGINE_ARGS"] = f"--spec-draft-n-max {st_n}"
         elif engine == "exl3":
@@ -303,8 +313,8 @@ def _validate_vllm(mid: str, m: dict[str, Any]) -> list[str]:
         v = vl.get(key)
         if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
             out.append(f"model {mid}: vllm.{key} must be a positive integer")
-    if vl.get("drafting", "off") not in ("mtp", "off"):
-        out.append(f"model {mid}: vllm.drafting must be mtp or off")
+    if vl.get("drafting", "off") not in ("mtp", "ngram", "off"):
+        out.append(f"model {mid}: vllm.drafting must be mtp, ngram, or off")
     return out
 
 

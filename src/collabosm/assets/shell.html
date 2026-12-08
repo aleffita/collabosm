@@ -954,7 +954,7 @@ function renderStudio() {
       `<button type="button" class="seg-btn${cfg.kv === v ? ' on' : ''}" data-act="set-cfg" data-k="kv" data-v="${v}">${l}</button>`).join('');
     const seqOpts = [8, 16, 32, 64].map((v) =>
       `<button type="button" class="seg-btn${Number(cfg.max_num_seqs || 32) === v ? ' on' : ''}" data-act="set-cfg" data-k="max_num_seqs" data-v="${v}">${v}</button>`).join('');
-    const drOpts = [['mtp', 'MTP (built-in)'], ['off', 'Off']].map(([v, l]) =>
+    const drOpts = [['mtp', 'MTP (built-in)'], ['ngram', 'N-gram (prompt lookup)'], ['off', 'Off']].map(([v, l]) =>
       `<button type="button" class="seg-btn${cfg.drafting === v ? ' on' : ''}" data-act="set-cfg" data-k="drafting" data-v="${v}">${l}</button>`).join('');
     const spOpts = [1, 2, 3, 4].map((v) =>
       `<button type="button" class="seg-btn${Number(cfg.spec_tokens || 1) === v ? ' on' : ''}" data-act="set-cfg" data-k="spec_tokens" data-v="${v}">${v}</button>`).join('');
@@ -968,7 +968,7 @@ function renderStudio() {
       <div class="knob"><label>Max Prediction Tokens</label><div class="seg-group">${maxTokOpts}</div></div>
       <div class="knob"><label>Vision / Video</label><div class="seg-group">${visOpts}</div></div>
       <div class="knob"><label>Speculative drafting</label><div class="seg-group">${drOpts}</div></div>
-      ${cfg.drafting === 'mtp' ? `<div class="knob"><label>Speculative Draft Tokens</label><div class="seg-group">${spOpts}</div></div>` : ''}`;
+      ${(cfg.drafting === 'mtp' || cfg.drafting === 'ngram') ? `<div class="knob"><label>Speculative Draft Tokens</label><div class="seg-group">${spOpts}</div></div>` : ''}`;
   } else if (LLAMA_ENGINES.includes(eng)) {
     const kvOpts = ['f16', 'q8_0', 'q4_0'].map((v) =>
       `<button type="button" class="seg-btn${cfg.kv === v ? ' on' : ''}" data-act="set-cfg" data-k="kv" data-v="${v}">${v}</button>`).join('');

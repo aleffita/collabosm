@@ -116,7 +116,7 @@ vllm_start() {
   if [ -n "${VLLM_REASONING_PARSER:-}" ]; then
     argv+=(--reasoning-parser "$VLLM_REASONING_PARSER")
   fi
-  if [ "$VLLM_DRAFTING" = "mtp" ] && [ -n "${VLLM_SPEC_CONFIG:-}" ]; then
+  if [ "$VLLM_DRAFTING" != "off" ] && [ -n "${VLLM_SPEC_CONFIG:-}" ]; then
     argv+=(--speculative-config "$VLLM_SPEC_CONFIG")
   fi
   if [ -n "${VLLM_EXTRA_ARGS:-}" ]; then
