@@ -557,6 +557,9 @@ function syncCfgFromRecipe(r) {
     cfg.kv = e.VLLM_KV_DTYPE || 'auto';
     cfg.kv_resident = 0;
     cfg.drafting = e.VLLM_DRAFTING || 'mtp';
+    cfg.spec_tokens = 1;
+    cfg.max_num_seqs = Number(e.VLLM_MAX_NUM_SEQS || 32);
+    cfg.max_new_tokens = Number(e.MAX_NEW_TOKENS || 32768);
     cfg.vision = r.vision ? 'gpu' : 'none';
   } else if (isLlama) {
     cfg.kv = e.LLAMA_KV || 'q8_0';
@@ -595,13 +598,18 @@ function buildOverrides(r) {
   const eng = r.engine || (r.env && r.env.ENGINE) || 'exl3';
   const ov = { context: Number(cfg.context) };
   if (eng === 'vllm') {
+    ov.kv = cfg.kv;
     ov.drafting = cfg.drafting;
+    if (cfg.drafting === 'mtp') ov.spec_tokens = Number(cfg.spec_tokens || 1);
+    ov.max_num_seqs = Number(cfg.max_num_seqs || 32);
+    ov.max_new_tokens = Number(cfg.max_new_tokens || 32768);
     ov.vision = cfg.vision;
   } else if (LLAMA_ENGINES.includes(eng)) {
     ov.kv = cfg.kv;
     ov.engine_source = cfg.engine_source;
     if (eng === 'llamacpp') {
       ov.drafting = cfg.drafting;
+      if (cfg.drafting === 'mtp') ov.spec_tokens = Number(cfg.spec_tokens || 2);
       ov.vision = cfg.vision;
     }
   } else if (eng === 'strata-orca') {
@@ -942,13 +950,25 @@ function renderStudio() {
 
   let extraKnobs = '';
   if (eng === 'vllm') {
+    const kvOpts = [['auto', 'Auto (BF16)'], ['fp8', 'FP8']].map(([v, l]) =>
+      `<button type="button" class="seg-btn${cfg.kv === v ? ' on' : ''}" data-act="set-cfg" data-k="kv" data-v="${v}">${l}</button>`).join('');
+    const seqOpts = [8, 16, 32, 64].map((v) =>
+      `<button type="button" class="seg-btn${Number(cfg.max_num_seqs || 32) === v ? ' on' : ''}" data-act="set-cfg" data-k="max_num_seqs" data-v="${v}">${v}</button>`).join('');
     const drOpts = [['mtp', 'MTP (built-in)'], ['off', 'Off']].map(([v, l]) =>
       `<button type="button" class="seg-btn${cfg.drafting === v ? ' on' : ''}" data-act="set-cfg" data-k="drafting" data-v="${v}">${l}</button>`).join('');
+    const spOpts = [1, 2, 3, 4].map((v) =>
+      `<button type="button" class="seg-btn${Number(cfg.spec_tokens || 1) === v ? ' on' : ''}" data-act="set-cfg" data-k="spec_tokens" data-v="${v}">${v}</button>`).join('');
+    const maxTokOpts = [[8192, '8K'], [16384, '16K'], [32768, '32K'], [65536, '64K']].map(([v, l]) =>
+      `<button type="button" class="seg-btn${Number(cfg.max_new_tokens || 32768) === v ? ' on' : ''}" data-act="set-cfg" data-k="max_new_tokens" data-v="${v}">${l}</button>`).join('');
     const visOpts = [['gpu', 'On (BF16 Image + Video)'], ['none', 'Off']].map(([v, l]) =>
       `<button type="button" class="seg-btn${cfg.vision === v ? ' on' : ''}" data-act="set-cfg" data-k="vision" data-v="${v}">${l}</button>`).join('');
     extraKnobs += `
+      <div class="knob"><label>KV Cache Dtype</label><div class="seg-group">${kvOpts}</div></div>
+      <div class="knob"><label>Max Concurrent Seqs (--max-num-seqs)</label><div class="seg-group">${seqOpts}</div></div>
+      <div class="knob"><label>Max Prediction Tokens</label><div class="seg-group">${maxTokOpts}</div></div>
       <div class="knob"><label>Vision / Video</label><div class="seg-group">${visOpts}</div></div>
-      <div class="knob"><label>Speculative drafting</label><div class="seg-group">${drOpts}</div></div>`;
+      <div class="knob"><label>Speculative drafting</label><div class="seg-group">${drOpts}</div></div>
+      ${cfg.drafting === 'mtp' ? `<div class="knob"><label>Speculative Draft Tokens</label><div class="seg-group">${spOpts}</div></div>` : ''}`;
   } else if (LLAMA_ENGINES.includes(eng)) {
     const kvOpts = ['f16', 'q8_0', 'q4_0'].map((v) =>
       `<button type="button" class="seg-btn${cfg.kv === v ? ' on' : ''}" data-act="set-cfg" data-k="kv" data-v="${v}">${v}</button>`).join('');

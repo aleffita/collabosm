@@ -143,6 +143,8 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
             out["STRATA_KV"] = kv
         elif engine == "exl3" and kv in ("4", "6", "8"):
             out["CACHE_QUANT"] = kv
+        elif engine == "vllm" and kv in ("auto", "fp8"):
+            out["VLLM_KV_DTYPE"] = kv
         elif engine in LLAMA_ENGINES and kv in LLAMA_KV_TYPES:
             out["LLAMA_KV"] = kv
 
@@ -161,6 +163,20 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
         elif engine == "vllm" and dr in ("mtp", "off"):
             out["VLLM_DRAFTING"] = dr
 
+    if overrides.get("spec_tokens") is not None:
+        st_n = max(1, min(8, int(overrides["spec_tokens"])))
+        if engine == "vllm":
+            out["VLLM_SPEC_CONFIG"] = json.dumps(
+                {"method": "mtp", "num_speculative_tokens": st_n, "index_share_for_mtp_iteration": True}
+            )
+        elif engine == "llamacpp":
+            out["LLAMA_ENGINE_ARGS"] = f"--spec-draft-n-max {st_n}"
+        elif engine == "exl3":
+            out["NDT"] = str(st_n)
+    if overrides.get("max_num_seqs") is not None and engine == "vllm":
+        out["VLLM_MAX_NUM_SEQS"] = str(max(1, min(128, int(overrides["max_num_seqs"]))))
+    if overrides.get("max_new_tokens") is not None:
+        out["MAX_NEW_TOKENS"] = str(max(256, min(131072, int(overrides["max_new_tokens"]))))
     if overrides.get("vision") is not None:
         vis = str(overrides["vision"]).strip().lower()
         if engine in ("strata", "strata-orca") and vis in ("cpu", "gpu", "none"):
