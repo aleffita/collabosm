@@ -185,7 +185,9 @@ class ColabProvisioner:
                 say("   accept the model's terms and sign in: `hf auth login` (or export HF_TOKEN)")
                 return 2
 
-        say(f"restoring/creating the {env['ACCELERATOR']} box, shape {env['SHAPE']} (session: {session})")
+        if session == "collabosm":
+            session = ""
+        say(f"restoring/creating the {env['ACCELERATOR']} box, shape {env['SHAPE']}")
         max_vram = 45.0 if env.get("ENGINE") == "strata" and env.get("STRATA_BUILD") == "1" else None
         rc, _res = self.client.restore_or_create(
             session,
@@ -200,6 +202,8 @@ class ColabProvisioner:
                 f"!! restore failed (rc={rc}). 6 = a box below {env['MIN_VRAM_GIB']} GiB was drawn and stopped."
             )
             return rc
+        session = (_res or {}).get("session") or session
+        env["SESSION"] = session
 
         with tempfile.TemporaryDirectory(prefix="collabosm-up-") as work_str:
             work = Path(work_str)
@@ -264,7 +268,16 @@ class ColabProvisioner:
                 say("when you are done: collabosm down   (stopping is the whole point)")
                 return 0
             if stage in ("serve_failed", "serve_timeout"):
-                say(f"!! serve.sh reported stage={stage} - see /content/serve.log on the VM")
+                _src, sout = self.client.exec_code(
+                    session,
+                    "import os\nfor p in ('/content/serve.log','/content/bootstrap.log'):\n"
+                    " if os.path.exists(p):\n  print(f'=== {p} ===')\n  print(''.join(open(p).readlines()[-60:]))\n",
+                    timeout=30.0,
+                    refresh=True,
+                )
+                if sout:
+                    indented(sout)
+                say(f"!! serve.sh reported stage={stage} - end of /content/serve.log is above")
                 return 8
             if stage == "ready_no_tunnel":
                 say("!! the API is healthy on the VM but no tunnel URL was published - see /content/tunnel.log")

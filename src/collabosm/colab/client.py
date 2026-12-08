@@ -423,13 +423,13 @@ class ColabClient:
             acc = getattr(getattr(assignment, "accelerator", None), "value", "?")
             return f"{assignment.endpoint} accel={acc} shape={_attached_shape(assignment)}"
 
-        def _claimed(except_name: str) -> set[str]:
+        def _claimed(except_name: str) -> dict[str, str]:
             try:
                 reg = json.loads(COLAB_REGISTRY.read_text(encoding="utf-8"))
             except Exception:
-                return set()
+                return {}
             return {
-                rec["endpoint"]
+                rec["endpoint"]: name
                 for name, rec in reg.items()
                 if name != except_name and isinstance(rec, dict) and rec.get("endpoint")
             }
@@ -491,11 +491,13 @@ class ColabClient:
             adopt = [
                 a
                 for a in live
-                if a.endpoint not in caught
+                if (not session or a.endpoint not in caught)
                 and getattr(getattr(a, "accelerator", None), "value", "") == accelerator
             ]
             if adopt and not force_new:
                 a = adopt[0]
+                if not session and a.endpoint in caught:
+                    session = caught[a.endpoint]
                 legacy_keep_alive(state.client, a.endpoint)
                 _register(
                     a.endpoint,
@@ -610,6 +612,7 @@ class ColabClient:
                         result["stopped"] = True
                     return 11, result
 
+        result["session"] = session
         emit(f"[restore] ready: session '{session}' -> {endpoint}")
         return 0, result
 

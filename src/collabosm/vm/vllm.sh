@@ -5,7 +5,7 @@
 # support is present), downloads the pinned HF model revision into MODEL_DIR,
 # and starts `vllm serve` on loopback :$PORT behind the box API key.
 
-VLLM_CONTEXT=${VLLM_CONTEXT:-131072}
+VLLM_CONTEXT=${VLLM_CONTEXT:-1131072}
 VLLM_MAX_NUM_SEQS=${VLLM_MAX_NUM_SEQS:-32}
 VLLM_MAX_BATCHED_TOKENS=${VLLM_MAX_BATCHED_TOKENS:-8192}
 VLLM_GPU_MEM_UTIL=${VLLM_GPU_MEM_UTIL:-0.92}
@@ -38,20 +38,25 @@ vllm_preflight() {
 }
 
 vllm_install_runtime() {
-  if python3 -c "import vllm" 2>/dev/null; then
-    say "vllm already importable: $(python3 -c 'import vllm; print(vllm.__version__)' 2>/dev/null)"
-    return 0
-  fi
-  local t0; t0=$(date +%s)
-  if [ "$VLLM_NIGHTLY" = "1" ]; then
-    say "installing vLLM nightly (cp38-abi3 wheel, Qwen4 MoE support)"
-    python3 -m pip install --no-cache-dir --pre \
-      --extra-index-url https://wheels.vllm.ai/nightly \
-      vllm hf_xet || { vllm_fail "vLLM nightly pip install failed"; return 1; }
-  else
-    say "installing vLLM from PyPI"
-    python3 -m pip install --no-cache-dir vllm hf_xet || { vllm_fail "vLLM pip install failed"; return 1; }
-  fi
+
+  git clone https://github.com/vllm-project/vllm.git
+  cd vllm
+  VLLM_USE_PRECOMPILED=1 uv pip install --editable . --torch-backend=auto
+  vllm download-kernels
+  # if python3 -c "import vllm" 2>/dev/null; then
+  #   say "vllm already importable: $(python3 -c 'import vllm; print(vllm.__version__)' 2>/dev/null)"
+  #   return 0
+  # fi
+  # local t0; t0=$(date +%s)
+  # if [ "$VLLM_NIGHTLY" = "1" ]; then
+  #   say "installing vLLM nightly (cp38-abi3 wheel, Qwen4 MoE support)"
+  #   python3 -m pip install --no-cache-dir --upgrade --pre \
+  #     --extra-index-url https://wheels.vllm.ai/nightly \
+  #     vllm hf_xet || { vllm_fail "vLLM nightly pip install failed"; return 1; }
+  # else
+  #   say "installing vLLM from PyPI"
+  #   python3 -m pip install --no-cache-dir vllm hf_xet || { vllm_fail "vLLM pip install failed"; return 1; }
+  # fi
   python3 -c "import vllm; print('vllm', vllm.__version__)" || { vllm_fail "vllm still not importable"; return 1; }
   say "vLLM installed in $(( $(date +%s) - t0 ))s"
 }

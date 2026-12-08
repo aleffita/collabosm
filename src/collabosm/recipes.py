@@ -185,6 +185,58 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
             out["NDT"] = str(st_n)
     if overrides.get("max_num_seqs") is not None and engine == "vllm":
         out["VLLM_MAX_NUM_SEQS"] = str(max(1, min(128, int(overrides["max_num_seqs"]))))
+    if overrides.get("gpu_mem_util") is not None and engine == "vllm":
+        out["VLLM_GPU_MEM_UTIL"] = f"{max(0.5, min(0.98, float(overrides['gpu_mem_util']))):.2f}"
+    if overrides.get("max_batched_tokens") is not None and engine == "vllm":
+        out["VLLM_MAX_BATCHED_TOKENS"] = str(max(512, min(65536, int(overrides["max_batched_tokens"]))))
+    if (overrides.get("cpu_offload_gb") is not None or overrides.get("kv_offload_gb") is not None or overrides.get("kv_cache_vram_gb") is not None) and engine == "vllm":
+        vllm_extra = []
+        if overrides.get("cpu_offload_gb") is not None:
+            gb = max(0, min(64, int(overrides["cpu_offload_gb"])))
+            if gb > 0:
+                vllm_extra.append(f"--cpu-offload-gb {gb}")
+        if overrides.get("kv_cache_vram_gb") is not None:
+            kv_vram = max(0, min(160, int(overrides["kv_cache_vram_gb"])))
+            if kv_vram > 0:
+                vllm_extra.append(f"--kv-cache-memory {kv_vram * 1073741824}")
+        if overrides.get("kv_offload_gb") is not None:
+            kv_gb = max(0, min(256, int(overrides["kv_offload_gb"])))
+            if kv_gb > 0:
+                vllm_extra.append(f"--kv-offloading-backend native --kv-offloading-size {kv_gb}")
+        out["VLLM_EXTRA_ARGS"] = " ".join(vllm_extra)
+    llama_keys = ("moe_offload_layers", "kv_offload", "moe_cache_mib", "moe_cache_cpu_share", "load_mode", "threads", "ubatch")
+    if any(overrides.get(k) is not None for k in llama_keys) and engine == "llamacpp":
+        import re
+        prev = out.get("LLAMA_ENGINE_ARGS", "")
+        for pat in (r"--n-cpu-moe\s+\d+", r"--moe-cache-mib\s+\d+", r"--moe-cache-cpu-share\s+[\d.]+", r"-lm\s+\w+", r"-t\s+\d+", r"-ub\s+\d+"):
+            prev = re.sub(pat, "", prev)
+        prev = re.sub(r"(?:^|\s)-nkvo(?=\s|$)", " ", prev).strip()
+        parts = [prev] if prev else []
+        n_moe = 0
+        if overrides.get("moe_offload_layers") is not None:
+            n_moe = max(0, min(64, int(overrides["moe_offload_layers"])))
+            if n_moe > 0:
+                parts.append(f"--n-cpu-moe {n_moe}")
+        if str(overrides.get("kv_offload", "")).strip().lower() in ("ram", "cpu", "1", "true", "on"):
+            parts.append("-nkvo")
+        # MoE expert cache and load mode only matter while routed experts stay in host memory.
+        if n_moe > 0:
+            cache_mib = max(0, min(262144, int(overrides.get("moe_cache_mib") or 0)))
+            if cache_mib > 0:
+                parts.append(f"--moe-cache-mib {cache_mib}")
+                share = max(0.0, min(0.95, float(overrides.get("moe_cache_cpu_share") or 0)))
+                if share > 0:
+                    parts.append(f"--moe-cache-cpu-share {share:.2f}")
+            lm = str(overrides.get("load_mode") or "mmap").strip().lower()
+            if lm in ("mlock", "dio", "none"):
+                parts.append(f"-lm {lm}")
+        threads = int(overrides.get("threads") or 0)
+        if threads > 0:
+            parts.append(f"-t {max(1, min(128, threads))}")
+        ubatch = int(overrides.get("ubatch") or 0)
+        if ubatch > 0:
+            parts.append(f"-ub {max(32, min(8192, ubatch))}")
+        out["LLAMA_ENGINE_ARGS"] = " ".join(parts).strip()
     if overrides.get("max_new_tokens") is not None:
         out["MAX_NEW_TOKENS"] = str(max(256, min(131072, int(overrides["max_new_tokens"]))))
     if overrides.get("vision") is not None:
