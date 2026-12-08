@@ -97,6 +97,26 @@ def _why(exc: Exception) -> str:
     return text.replace("\n", " ")[:200]
 
 
+def _load_creds(auth_mod: Any, creds_cls: Any) -> Any | None:
+    """Load saved OAuth credentials from colab-cli 0.8+ keyring or 0.7 file."""
+    if hasattr(auth_mod, "_get_token_from_keyring"):
+        raw = auth_mod._get_token_from_keyring()
+        if raw:
+            return creds_cls.from_authorized_user_info(json.loads(raw))
+    path = getattr(auth_mod, "TOKEN_CONFIG_PATH", None) or getattr(auth_mod, "LEGACY_TOKEN_PATH", None)
+    if path and os.path.exists(path):
+        return creds_cls.from_authorized_user_file(path)
+    return None
+
+
+def _save_creds(auth_mod: Any, creds_json: str) -> None:
+    """Persist OAuth credentials via colab-cli 0.8+ keyring or 0.7 file."""
+    if hasattr(auth_mod, "_save_token_to_keyring"):
+        auth_mod._save_token_to_keyring(creds_json)
+        return
+    _save_token(creds_json, auth_mod.TOKEN_CONFIG_PATH)
+
+
 def auth_status() -> dict[str, Any]:
     """Inspect and refresh (in-memory) the saved Google Colab OAuth credentials."""
     ensure_termios_compat()
@@ -105,14 +125,13 @@ def auth_status() -> dict[str, Any]:
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
 
-    path = auth.TOKEN_CONFIG_PATH
     out: dict[str, Any] = {"version": colab_cli_version(), "token": "none", "account": None}
-    if not os.path.exists(path):
-        return out
     try:
-        creds = Credentials.from_authorized_user_file(path)
+        creds = _load_creds(auth, Credentials)
     except Exception as exc:
         out.update(token="invalid", error=type(exc).__name__)
+        return out
+    if creds is None:
         return out
     if not creds.refresh_token:
         out.update(token="invalid", error="no refresh token")
@@ -166,7 +185,7 @@ def run_oauth_login(port: int = 0, timeout: int = LOGIN_TIMEOUT_S) -> int:
         print("AUTH_ERROR no refresh token was issued", flush=True)
         return 1
     try:
-        _save_token(creds.to_json(), auth.TOKEN_CONFIG_PATH)
+        _save_creds(auth, creds.to_json())
     except Exception as exc:
         print(f"AUTH_ERROR could not save the token: {_why(exc)}", flush=True)
         return 1
@@ -184,14 +203,12 @@ def auth_logout() -> tuple[bool, str]:
     """Revoke and delete the local Google Colab OAuth token."""
     ensure_termios_compat()
     from colab_cli import auth
+    from google.oauth2.credentials import Credentials
 
-    path = auth.TOKEN_CONFIG_PATH
-    if not os.path.exists(path):
-        return True, "ok"
     revoked = False
     try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
-        token = data.get("refresh_token") or data.get("token")
+        creds = _load_creds(auth, Credentials)
+        token = (creds.refresh_token or creds.token) if creds else None
         if token:
             req = urllib.request.Request(
                 REVOKE_URL,
@@ -203,7 +220,12 @@ def auth_logout() -> tuple[bool, str]:
     except Exception:
         revoked = False
     try:
-        os.remove(path)
+        if hasattr(auth, "clear_oauth_token"):
+            auth.clear_oauth_token()
+        else:
+            path = getattr(auth, "TOKEN_CONFIG_PATH", None)
+            if path and os.path.exists(path):
+                os.remove(path)
     except OSError as exc:
         return False, _why(exc)
     return True, "ok" if revoked else "ok revoke_failed"
