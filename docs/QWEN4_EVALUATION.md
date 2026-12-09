@@ -90,7 +90,7 @@ todos os níveis de concorrência de cada perfil.
 | 16 | 67,86 | 58,85 | 9,12 s | 9,48 s |
 | 32 | 88,54 | 61,29 | 16,75 s | 44,70 s |
 
-O custo em regime na taxa observada de 2,73 CU/h ficou em **8,57 CU por milhão**
+O custo em regime na taxa observada de 2,73 CU/h ficou em **8,56 CU por milhão**
 de tokens com MTP 1 na rajada de 32 clientes. Com MTP 3, ficou em **12,37 CU
 por milhão** na mesma carga. O perfil ativo ao término foi MTP 1.
 
