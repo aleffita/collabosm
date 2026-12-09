@@ -44,7 +44,7 @@ recipes_app = typer.Typer(help="Inspect and validate GPU/model recipes.")
 auth_app = typer.Typer(help="Manage Google Colab OAuth authentication.")
 build_app = typer.Typer(help="Validate custom patches and build Python/CUDA runtime artifacts.")
 release_app = typer.Typer(help="Prepare, tag, and publish SemVer releases and changelogs.")
-flow_app = typer.Typer(help="Corporate GitFlow branch lifecycle automation (master + develop).")
+flow_app = typer.Typer(help="Create topic branches from main and open draft PRs back to main.")
 app.add_typer(recipes_app, name="recipes")
 app.add_typer(auth_app, name="auth")
 app.add_typer(build_app, name="build")
@@ -537,10 +537,10 @@ def release_changelog_cmd(
 @release_app.command("prepare")
 def release_prepare_cmd(
     bump: Annotated[str, typer.Argument(help="major | minor | patch | rc | explicit SemVer (e.g. 0.3.0)")],
-    branch: Annotated[bool, typer.Option("--branch/--no-branch", help="Create GitFlow release/<tag> branch.")] = True,
+    branch: Annotated[bool, typer.Option("--branch/--no-branch", help="Create a release/<tag> topic branch.")] = True,
     dry_run: Annotated[bool, typer.Option("--dry-run", help="Preview changes without modifying files.")] = False,
 ) -> None:
-    """Bump SemVer, update CHANGELOG.md, and optionally create a GitFlow release branch."""
+    """Bump SemVer, update CHANGELOG.md, and optionally create a release topic branch."""
     root = runtime_spec.find_repo_root()
     cur = release.current_version(root)
     nxt = cur.bump(bump)
@@ -590,16 +590,16 @@ def release_publish_cmd(
 
 @flow_app.command("status")
 def flow_status_cmd() -> None:
-    """Show GitFlow branch topology and active work branches."""
+    """Show the trunk and local topic branches."""
     root = runtime_spec.find_repo_root()
     console.print_json(json.dumps(gitflow.flow_status(root)))
 
 
 @flow_app.command("init")
 def flow_init_cmd(
-    push: Annotated[bool, typer.Option("--push", help="Push master and develop to origin.")] = False,
+    push: Annotated[bool, typer.Option("--push", help="Push main to origin when setting up a new remote.")] = False,
 ) -> None:
-    """Ensure GitFlow branches (`master` + `develop`) exist."""
+    """Verify that the local main branch exists."""
     root = runtime_spec.find_repo_root()
     try:
         notes = gitflow.init_flow(root, push=push)
@@ -615,7 +615,7 @@ def flow_start_cmd(
     kind: Annotated[str, typer.Argument(help="feature | patch | release | hotfix")],
     name: Annotated[str, typer.Argument(help="Short lowercase branch slug (e.g. qsa-int8-indexer)")],
 ) -> None:
-    """Create a GitFlow work branch from the proper base (`develop` or `master`)."""
+    """Create a topic branch from local main."""
     root = runtime_spec.find_repo_root()
     try:
         created = gitflow.start_branch(root, kind, name)
@@ -630,7 +630,7 @@ def flow_finish_cmd(
     title: Annotated[str | None, typer.Option("--title", "-t", help="Conventional PR title.")] = None,
     local: Annotated[bool, typer.Option("--local", help="Merge locally (--no-ff) instead of opening a PR.")] = False,
 ) -> None:
-    """Finish active GitFlow branch: push and open PR via `gh` (or `--local` merge)."""
+    """Push the active topic branch and open a draft PR to main."""
     root = runtime_spec.find_repo_root()
     try:
         res = gitflow.finish_branch(root, open_pr=not local, local_merge=local, title=title)

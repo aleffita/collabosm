@@ -371,36 +371,12 @@ session ID da CLI e socket exclusivo por endpoint. Não copiar o proxy dependent
 estado Antigravity/Gemini da máquina do autor. Compilação de Basalt e métricas G4 não
 criam um requisito para este fork; primeiro explorar as releases já disponíveis.
 
-## CI e governança entregues nesta branch (R0)
+## CI e governança (R0)
 
-Os quatro workflows antigos foram substituídos por `checks.yml`: push de branches de
-trabalho/integração e tags SemVer, pull requests e merge queue. Não há workflow_dispatch,
-compilação CUDA nem publicação automática. Build Python continua como validação de
-distribuição e artefato temporário de revisão, separado de release pública.
-
-Actions fixadas em SHA, permissões read-only, checkout sem credencial persistida,
-timeouts, cancelamento por branch e retenção curta. Testes Linux Python 3.12/3.13 e
-Windows Python 3.12; Windows testa o código portátil, não comprova Colab nativo. Ubuntu
-é sinal de CI Linux, não substitui validação da integração WSL nesta máquina.
-Gate final **Quality & Governance** depende de todos os jobs e falha se algum falhar,
-for cancelado ou pulado. Mantém o contexto requerido no ruleset já existente.
-Dependabot propõe atualização semanal das Actions fixadas; não faz merge/promoção.
-
-`collabosm build runtime` retorna mensagem explícita de aposentadoria e não despacha
-ação remota. O inventário de source/patch é preservado; `build check-patches` é local.
-PRs criados pelo helper de GitFlow passam a ser drafts; `codex/*` mira `develop`.
-Publicação, merge e release continuam exigindo autorização específica.
-
-Existe proposta concreta em `.github/rulesets/integration-proposed.json`: PR obrigatório,
-uma aprovação humana, resolução de discussões e checks em base atualizada. **Arquivo
-versionado não aplica regras no GitHub.** O ruleset observado no remoto continua sem
-aprovação obrigatória. Aplicar a proposta após revisar conta revisora e bootstrap do gate;
-autor do PR não pode fornecer a própria aprovação. Não há push/PR/merge nesta entrega.
-
-Não migrar nomes `master/develop` por estética. Manter upstream sync como PR independente;
-trabalho em branches pequenas, integração em `develop`, release/hotfix por PR para master.
-O commit local inicial já descende de `origin/develop`; a branch desta entrega mantém
-esse trabalho. Novos tópicos partem de develop atualizado, sem rebase/force-push de terceiros.
+O fork usa `main` como trunk. O workflow [checks.yml](../.github/workflows/checks.yml)
+roda a matriz Linux/Windows, valida catálogo, patches, scripts e pacote Python.
+O gate **Quality & Governance** agrega os jobs. Builds CUDA ficam na manutenção
+de artefatos. Fluxo e comandos em [Contribuição](../CONTRIBUTING.md).
 
 ## Ordem de execução e cortes de revisão
 

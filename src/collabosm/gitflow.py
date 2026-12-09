@@ -1,4 +1,4 @@
-"""Corporate GitFlow automation (`master` + `develop` + feature/release/hotfix/patch branches)."""
+"""Create short-lived work branches and integrate them into the trunk."""
 
 from __future__ import annotations
 
@@ -14,8 +14,7 @@ SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 
 @dataclass(frozen=True, slots=True)
 class GitFlowConfig:
-    prod_branch: str = "master"
-    dev_branch: str = "develop"
+    trunk: str = "main"
     feature_prefix: str = "feature/"
     release_prefix: str = "release/"
     hotfix_prefix: str = "hotfix/"
@@ -32,26 +31,19 @@ class GitFlowConfig:
             raise ValueError(f"unknown flow branch kind {kind!r} (expected: {', '.join(mapping)})")
         return mapping[kind]
 
-    def base_for(self, kind: str) -> str:
-        if kind == "hotfix":
-            return self.prod_branch
-        return self.dev_branch
-
     def target_for_branch(self, branch: str) -> tuple[str, str]:
-        """Return (kind, pr_target_branch) for an active GitFlow branch."""
-        if branch.startswith("codex/"):
-            return "feature", self.dev_branch
-        if branch.startswith(self.feature_prefix):
-            return "feature", self.dev_branch
+        """Return the work branch kind and PR base."""
+        if branch.startswith(("codex/", self.feature_prefix)):
+            return "feature", self.trunk
         if branch.startswith(self.patch_prefix):
-            return "patch", self.dev_branch
+            return "patch", self.trunk
         if branch.startswith(self.release_prefix):
-            return "release", self.prod_branch
+            return "release", self.trunk
         if branch.startswith(self.hotfix_prefix):
-            return "hotfix", self.prod_branch
+            return "hotfix", self.trunk
         raise ValueError(
-            f"branch {branch!r} is not a GitFlow work branch "
-            f"({self.feature_prefix}*, {self.patch_prefix}*, {self.release_prefix}*, {self.hotfix_prefix}*)"
+            f"branch {branch!r} is not a work branch "
+            f"(codex/*, {self.feature_prefix}*, {self.patch_prefix}*, {self.release_prefix}*, {self.hotfix_prefix}*)"
         )
 
 
@@ -95,10 +87,8 @@ def flow_status(repo_root: Path, cfg: GitFlowConfig | None = None) -> dict[str, 
     return {
         "current": cur,
         "clean": is_clean(repo_root),
-        "prod_branch": cfg.prod_branch,
-        "dev_branch": cfg.dev_branch,
-        "has_prod": cfg.prod_branch in branches,
-        "has_dev": cfg.dev_branch in branches,
+        "trunk": cfg.trunk,
+        "has_trunk": cfg.trunk in branches,
         "work_branches": work,
     }
 
@@ -106,23 +96,15 @@ def flow_status(repo_root: Path, cfg: GitFlowConfig | None = None) -> dict[str, 
 def init_flow(repo_root: Path, *, push: bool = False, cfg: GitFlowConfig | None = None) -> list[str]:
     cfg = cfg or GitFlowConfig()
     if not is_clean(repo_root):
-        raise RuntimeError("working tree is dirty; commit or stash before initializing GitFlow")
-    notes: list[str] = []
-    if not branch_exists(repo_root, cfg.prod_branch):
-        raise RuntimeError(f"production branch {cfg.prod_branch!r} does not exist locally")
-    if not branch_exists(repo_root, cfg.dev_branch):
-        res = _git(repo_root, "branch", cfg.dev_branch, cfg.prod_branch)
-        if res.returncode != 0:
-            raise RuntimeError(f"failed creating {cfg.dev_branch}: {res.stderr.strip()}")
-        notes.append(f"created branch {cfg.dev_branch} from {cfg.prod_branch}")
-    else:
-        notes.append(f"branch {cfg.dev_branch} already exists")
+        raise RuntimeError("working tree is dirty; commit or stash before checking the trunk")
+    if not branch_exists(repo_root, cfg.trunk):
+        raise RuntimeError(f"trunk branch {cfg.trunk!r} does not exist locally")
+    notes = [f"trunk branch {cfg.trunk} exists"]
     if push:
-        for b in (cfg.prod_branch, cfg.dev_branch):
-            p = _git(repo_root, "push", "-u", "origin", b)
-            if p.returncode != 0:
-                raise RuntimeError(f"failed pushing {b}: {p.stderr.strip()}")
-            notes.append(f"pushed {b} -> origin/{b}")
+        result = _git(repo_root, "push", "-u", "origin", cfg.trunk)
+        if result.returncode != 0:
+            raise RuntimeError(f"failed pushing {cfg.trunk}: {result.stderr.strip()}")
+        notes.append(f"pushed {cfg.trunk} -> origin/{cfg.trunk}")
     return notes
 
 
@@ -140,9 +122,9 @@ def start_branch(
     if not SLUG_RE.fullmatch(clean_name):
         raise ValueError(f"invalid branch slug {name!r}; use lowercase alphanumeric, '.', '_' or '-'")
     prefix = cfg.prefix_for(kind)
-    base = cfg.base_for(kind)
+    base = cfg.trunk
     if not branch_exists(repo_root, base):
-        raise RuntimeError(f"base branch {base!r} missing locally; run `collabosm flow init` first")
+        raise RuntimeError(f"trunk branch {base!r} does not exist locally")
     full = f"{prefix}{clean_name}"
     if branch_exists(repo_root, full):
         raise RuntimeError(f"branch {full!r} already exists")
@@ -160,7 +142,7 @@ def finish_branch(
     title: str | None = None,
     cfg: GitFlowConfig | None = None,
 ) -> dict[str, Any]:
-    """Push active GitFlow branch and open a PR (default corporate flow) or merge locally."""
+    """Push a work branch and open a draft PR, or merge locally."""
     cfg = cfg or GitFlowConfig()
     if not is_clean(repo_root):
         raise RuntimeError("working tree is dirty; commit changes before finishing branch")
@@ -174,10 +156,6 @@ def finish_branch(
         m1 = _git(repo_root, "merge", "--no-ff", branch, "-m", f"Merge branch '{branch}' into {target}")
         if m1.returncode != 0:
             raise RuntimeError(f"merge failed: {m1.stderr.strip()}")
-        if kind in ("release", "hotfix") and target != cfg.dev_branch and branch_exists(repo_root, cfg.dev_branch):
-            _git(repo_root, "checkout", cfg.dev_branch)
-            _git(repo_root, "merge", "--no-ff", target, "-m", f"Back-merge {target} into {cfg.dev_branch}")
-            _git(repo_root, "checkout", target)
         return {"mode": "local", "branch": branch, "kind": kind, "target": target}
 
     push = _git(repo_root, "push", "-u", "origin", branch)
