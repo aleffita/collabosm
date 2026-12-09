@@ -85,6 +85,21 @@ def test_build_cli_targets_and_check_patches() -> None:
     assert "ok:" in res_p.stdout
 
 
+def test_runtime_dispatch_is_retired_without_starting_processes(monkeypatch) -> None:
+    from collabosm import runtime_spec
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("retired runtime build must not invoke external tools")
+
+    monkeypatch.setattr(runtime_spec.subprocess, "run", forbidden)
+    target = runtime_spec.load_runtime_manifest().runtimes[0]
+    rc, message = runtime_spec.dispatch_remote_runtime_build(
+        target, repo="example/repo", ref="develop", tag="v0.0.0", watch=True
+    )
+    assert rc == 2
+    assert "retired" in message
+
+
 def _usable_bash() -> str | None:
     cand = shutil.which("bash")
     if not cand:

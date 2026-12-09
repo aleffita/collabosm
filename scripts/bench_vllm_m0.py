@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import io
 import json
 import subprocess
 import time
@@ -31,10 +30,11 @@ def get_hw() -> dict:
         ["nvidia-smi", "--query-gpu=name,memory.used,memory.total", "--format=csv,noheader"]
     ).decode().strip()
     mem = {}
-    for line in open("/proc/meminfo"):
-        k, v = line.split(":", 1)
-        if k in ("MemTotal", "MemAvailable"):
-            mem[k] = round(int(v.strip().split()[0]) / 1048576, 1)
+    with open("/proc/meminfo", encoding="utf-8") as meminfo:
+        for line in meminfo:
+            k, v = line.split(":", 1)
+            if k in ("MemTotal", "MemAvailable"):
+                mem[k] = round(int(v.strip().split()[0]) / 1048576, 1)
     return {"gpu": vram, "ram_gib": mem}
 
 

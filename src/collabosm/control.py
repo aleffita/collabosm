@@ -17,6 +17,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
@@ -25,8 +26,20 @@ from collabosm import recipes as registry
 from collabosm.colab.auth import ColabAuth
 from collabosm.colab.client import ColabClient, KeepaliveResult
 from collabosm.colab.compat import hf_token_present
-from collabosm.config import ServerSettings
+from collabosm.config import PACKAGE_DIR, VM_DIR, ServerSettings
+from collabosm.credentials import new_key
 from collabosm.ledger import LedgerStore
+from collabosm.lifecycle import (
+    EVENT_MARK,
+    ControllerLease,
+    OperationJournal,
+    load_allocation,
+    save_allocation,
+)
+from collabosm.payloads import sync_payloads
+from collabosm.redaction import redact
+from collabosm.telemetry import VM_TELEMETRY
+from collabosm.transport import SSHTransport
 
 STAGE_SPAN = {
     "requesting": (0.0, 8.0),
@@ -59,7 +72,7 @@ STATUS_EVERY_S = 20
 LINK_FAILS_TO_ASK_VM = 3
 SESSIONS_EVERY_S = 300
 NO_ADOPT_AFTER_STOP_S = 120
-BALANCE_EVERY_S = 300
+BALANCE_EVERY_S = 60
 KEEPALIVE_EVERY_S = 180
 KEEPALIVE_FIRST_S = 30
 HEARTBEAT_EVERY_S = 600
@@ -97,6 +110,7 @@ class ColabAuthProtocol(Protocol):
 
 
 class ColabBackendProtocol(Protocol):
+    def supported_gpus(self) -> list[str] | None: ...
     def fetch_balance(self) -> dict[str, Any]: ...
     def list_sessions(self, *, timeout: float = 120.0) -> tuple[list[dict[str, Any]] | None, str, bool]: ...
     def fetch_file(self, session: str, remote_path: str, *, timeout: float = 90.0) -> str | None: ...
@@ -145,6 +159,10 @@ class _SubprocessJobHandle:
 class SubprocessProvisionLauncher:
     """Spawns `python -m collabosm.colab.provisioner up` inside the active uv environment."""
 
+    def __init__(self, state_dir: Path) -> None:
+        self.state_dir = state_dir
+
+
     def launch_up(
         self, *, session: str, recipe: dict[str, Any], recipes_file: Path
     ) -> tuple[ProvisionJobHandle, str]:
@@ -163,7 +181,7 @@ class SubprocessProvisionLauncher:
         ]
         for k, v in (recipe.get("overrides") or {}).items():
             argv += ["--override", f"{k}={v}"]
-        env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
+        env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1", COLLABOSM_STATE_DIR=str(self.state_dir))
         proc = subprocess.Popen(
             argv,
             stdout=subprocess.PIPE,
@@ -183,7 +201,7 @@ def _note(key: str, **args: Any) -> dict[str, Any]:
 
 
 def _sanitize(text: str) -> str:
-    return text.replace("\x00", "").replace("\r", "")
+    return redact(text)
 
 
 def root_of(base: str) -> str:
@@ -366,7 +384,19 @@ class ControlPlane:
     ) -> None:
         self.settings = settings or ServerSettings()
         self.state_dir = self.settings.state_dir
-        self.session = self.settings.session
+        self._lease = ControllerLease(self.state_dir) if start_background and os.name != "nt" else None
+        prefs = self.state_dir / "preferences.json"
+        if prefs.exists():
+            self.settings = ServerSettings.model_validate({**self.settings.model_dump(), **json.loads(prefs.read_text())})
+        self.allocation = load_allocation(self.state_dir)
+        self.session = (self.allocation or {}).get("session") or self.settings.session
+        self.operation_id = uuid.uuid4().hex
+        self.operation_created_endpoint: str | None = None
+        self.journal = OperationJournal(self.state_dir)
+        self._ssh = SSHTransport(self.state_dir)
+        self._recover_stale_ssh = self.settings.recover_stale_ssh
+        self.worker_ready = False
+        self.active_requests = 0
         self.budget_cu = float(self.settings.budget_cu)
         self.idle_stop_min = int(self.settings.idle_stop_min)
         self.max_session_h = float(self.settings.max_session_h)
@@ -376,12 +406,20 @@ class ControlPlane:
 
         self._reg = registry.load(self.settings.recipes_file)
         self.recipes, self.gpus, self.models = registry.catalog_views(self._reg)
+        rates_path = self.state_dir / "observed-rates.json"
+        learned = json.loads(rates_path.read_text()) if rates_path.exists() else {}
+        for row in self.recipes:
+            sample = learned.get(row["gpu"])
+            if sample:
+                row["rate_observation"] = sample
+                row["cu_per_hour"] = sample["cu_per_hour"]
         self._http_get = http_get
         self._hf_present = hf_checker
         self._client: ColabBackendProtocol = colab_client or ColabClient()
-        self._launcher: ProvisionLauncherProtocol = launcher or SubprocessProvisionLauncher()
+        self._launcher: ProvisionLauncherProtocol = launcher or SubprocessProvisionLauncher(self.state_dir)
 
         self.lock = threading.RLock()
+        self._public_key_lock = threading.Lock()
         self._stop_event = threading.Event()
         self._job: ProvisionJobHandle | None = None
         self.job_recipe: dict[str, Any] | None = None
@@ -405,7 +443,7 @@ class ControlPlane:
         self.no_adopt_until = 0.0
         self.server_last_request = 0.0
         self.last_session_count: int | None = None
-        self.known_endpoint: str | None = None
+        self.known_endpoint: str | None = (self.allocation or {}).get("endpoint")
         self.keepalive_busy = False
         self.sessions_failed = False
         self.absent_since: float | None = None
@@ -417,7 +455,7 @@ class ControlPlane:
             self.known_endpoint = str(open_ep)
 
         self.state: dict[str, Any] = {
-            "stage": "idle",
+            "stage": "failed" if self.allocation else "idle",
             "progress": 0.0,
             "note": _note("idle.pick"),
             "foot": _note("foot.control"),
@@ -427,6 +465,8 @@ class ControlPlane:
             "recipes": self.recipes,
             "gpus": self.gpus,
             "models": self.models,
+            "default_recipe": self._reg.get("default_recipe") or registry.DEFAULT_RECIPE,
+            "accelerators": None,
             "budget_cu": self.budget_cu,
             "cu_used": 0.0,
             "cu_left": self.budget_cu,
@@ -451,6 +491,9 @@ class ControlPlane:
             "cli": {"colab": "unknown", "where": "uv", "command": None, "checked_at": None},
             "confirm": None,
             "outgoing_model": None,
+            "on_start_failure": self.settings.on_start_failure,
+            "transport": self.settings.transport,
+            "public_tunnel": self.settings.public_tunnel,
         }
         self._refresh_money()
 
@@ -477,9 +520,14 @@ class ControlPlane:
             threading.Thread(target=self._watch, daemon=True).start()
             threading.Thread(target=self._link_loop, daemon=True).start()
             threading.Thread(target=self._probe_cli, daemon=True).start()
+            threading.Thread(target=self._telemetry_loop, daemon=True).start()
 
     def shutdown(self) -> None:
         self._stop_event.set()
+        if self._lease:
+            self._lease.close()
+        # A bounded ControlPersist master can be reused by the next app process.
+        # Only allocation release owns transport teardown.
 
     # ---- money & keys ---------------------------------------------------- #
 
@@ -492,12 +540,100 @@ class ControlPlane:
         except OSError:
             pass
         key = "sk-local-" + secrets.token_hex(12)
-        try:
-            self.state_dir.mkdir(parents=True, exist_ok=True)
-            path.write_text(key + "\n", encoding="utf-8")
-        except OSError:
-            pass
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            out.write(key + "\n")
+            out.flush()
+            os.fsync(out.fileno())
         return key
+
+    def preferences(self, values: dict[str, Any]) -> dict[str, Any]:
+        with self.lock:
+            if self._job or self.state["stage"] in ("requesting", "uploading", "bootstrapping", "loading", "stopping"):
+                return {"ok": False, "code": "busy"}
+            allowed = {"on_start_failure", "transport", "public_tunnel", "idle_stop_min", "max_session_h", "budget_cu"}
+            update = {k: v for k, v in values.items() if k in allowed}
+            candidate = ServerSettings.model_validate({**self.settings.model_dump(), **update})
+            path = self.state_dir / "preferences.json"
+            temp = path.with_suffix(".tmp")
+            temp.write_text(json.dumps({k: getattr(candidate, k) for k in allowed}), encoding="utf-8")
+            os.replace(temp, path)
+            self.settings = candidate
+            self.idle_stop_min, self.max_session_h = candidate.idle_stop_min, candidate.max_session_h
+            self.budget_cu = candidate.budget_cu
+            self.ledger.budget_cu = candidate.budget_cu
+            self.state.update({k: getattr(candidate, k) for k in allowed})
+            self.state["confirm"] = None
+        return {"ok": True, "code": "saved"}
+
+    def public_keys(self, *, label: str | None = None, revoke: str | None = None) -> dict[str, Any]:
+        with self._public_key_lock:
+            return self._public_keys_locked(label=label, revoke=revoke)
+
+    def _public_keys_locked(self, *, label: str | None = None, revoke: str | None = None) -> dict[str, Any]:
+        if (self.state.get("publication") or {}).get("stage") == "starting":
+            return {"ok": False, "code": "publication_busy"}
+        if not self.session:
+            return {"ok": False, "code": "not_live"}
+        raw = self._client.fetch_file(self.session, "/content/public-keys.json")
+        if not raw:
+            return {"ok": False, "code": "publication_disabled"}
+        manifest = json.loads(raw)
+        secret = None
+        if label is not None:
+            row, secret = new_key(label)
+            manifest["keys"].append(row)
+        if revoke:
+            for row in manifest["keys"]:
+                if row["id"] == revoke:
+                    row["revoked_at"] = time.time()
+        if label is not None or revoke:
+            code = ("import pathlib,os\n"
+                    "import json\n"
+                    f"assert json.loads(pathlib.Path('/content/public-keys.json').read_text())['generation']=={manifest['generation']!r}, 'Tunnel generation changed; retry'\n"
+                    f"p=pathlib.Path('/content/public-keys.tmp');p.write_text({json.dumps(manifest)!r});p.chmod(0o600)\n"
+                    "os.replace(p, '/content/public-keys.json')\nprint('KEYS_UPDATED')")
+            ok, out = self._client.exec_code(self.session, code, timeout=30, refresh=True)
+            if not ok or "KEYS_UPDATED" not in out:
+                return {"ok": False, "code": "update_failed"}
+        return {"ok": True, "generation": manifest["generation"], "secret": secret,
+                "keys": [{k: v for k, v in row.items() if k != "sha256"} for row in manifest["keys"]]}
+
+    def publication(self, action: str) -> dict[str, Any]:
+        if action not in ("start", "rotate", "stop"):
+            return {"ok": False, "code": "invalid_action"}
+        with self.lock:
+            if not self.session or self.state["stage"] != "ready":
+                return {"ok": False, "code": "not_ready"}
+            if (self.state.get("publication") or {}).get("stage") == "starting":
+                return {"ok": False, "code": "busy"}
+            self.state["publication"] = {"stage": "starting"}
+            session, token = self.session, self.epoch
+        threading.Thread(target=self._publication_job, args=(action, session, token), daemon=True).start()
+        return {"ok": True, "code": "publication_queued"}
+
+    def _publication_job(self, action: str, session: str, token: int) -> None:
+        try:
+            sources = {"publication.py": VM_DIR / "publication.py", "public_gateway.py": VM_DIR / "public_gateway.py",
+                       "credentials.py": PACKAGE_DIR / "credentials.py", "runtime_artifacts.py": PACKAGE_DIR / "runtime_artifacts.py",
+                       "runtime-artifacts.json": PACKAGE_DIR / "data/runtime-artifacts.json"}
+            with self._public_key_lock:
+                sync_payloads(self._client, session, sources)
+            code = ("import subprocess\np=subprocess.run(['python3','/content/publication.py',"
+                    f"{action!r}],capture_output=True,text=True,timeout=180)\nprint(p.stdout)")
+            ok, out = self._client.exec_code(session, code, timeout=190)
+            result = next((json.loads(line[12:]) for line in out.splitlines() if line.startswith("PUBLICATION ")), None)
+            if not ok or result is None:
+                raise RuntimeError("Public gateway did not report a result")
+            with self.lock:
+                if self.epoch == token:
+                    self.state["publication"] = result
+            self.journal.record(self.operation_id, "publication", action=action, stage=result["stage"])
+        except Exception as exc:
+            with self.lock:
+                if self.epoch == token:
+                    self.state["publication"] = {"stage": "failed", "error": str(exc)}
 
     def _refresh_money(self) -> None:
         summary = self.ledger.summary()
@@ -507,6 +643,8 @@ class ControlPlane:
     # ---- public API contract --------------------------------------------- #
 
     def _idle_now(self, now: float) -> float | None:
+        if self.active_requests:
+            return 0.0
         policy = self.state.get("idle_policy")
         if policy == "off":
             return None
@@ -516,6 +654,8 @@ class ControlPlane:
         return now - last
 
     def _in_use(self, now: float) -> bool:
+        if self.active_requests:
+            return True
         last = self.last_activity
         if self.state.get("idle_policy") == "server":
             last = max(last, self.server_last_request)
@@ -534,13 +674,8 @@ class ControlPlane:
             st["ledger_open"] = op is not None
             st["coupling"] = self.coupling
             st["downing"] = self.downing
-            bal = self.state.get("balance") or {}
-            rate = (
-                bal.get("rate")
-                if bal.get("rate") and bal.get("assignments") == 1
-                else (op or {}).get("cu_per_hour")
-            )
-            st["session_cu"] = round(self.state["session_hours"] * rate, 2) if op and rate else None
+            st["session_cu"] = (round(self.ledger.cost_until(op, self.ledger.billed_until(op)), 3)
+                                if op and op.get("cu_per_hour") is not None else None)
         st["endpoint"]["key"] = bool(st["endpoint"].get("key"))
         st["local_key"] = self.local_key
         st["tunnel"] = tunnel_view(st)
@@ -548,6 +683,16 @@ class ControlPlane:
         st["colab"] = self.colab.snapshot()
         st["hf"] = self._hf_present()
         st["ledger"] = self.ledger.recent_entries(12)
+        st["allocation"] = self.allocation
+        st["operation_id"] = self.operation_id
+        st["events"] = self.journal.recent()
+        st["active_requests"] = self.active_requests
+        st["lifecycle"] = {
+            "allocation": "allocated" if self.allocation else "none",
+            "runtime": st["stage"],
+            "transport": "connected" if st.get("link", {}).get("ok") else "disconnected",
+            "publication": (st.get("publication") or {}).get("stage", "disabled"),
+        }
         return st
 
     def select(
@@ -555,6 +700,7 @@ class ControlPlane:
         recipe_id: str | None,
         confirm: bool = False,
         overrides: dict[str, Any] | None = None,
+        replace_endpoint: str | None = None,
     ) -> dict[str, Any]:
         base_recipe = next((r for r in self.recipes if r["id"] == recipe_id), None)
         if base_recipe is None:
@@ -573,15 +719,22 @@ class ControlPlane:
             if stage == "attached":
                 return {"ok": False, "code": "attached", "base": self.external}
             if (
-                stage in ("requesting", "uploading", "bootstrapping", "loading", "stopping")
+                stage in ("requesting", "uploading", "bootstrapping", "loading", "stopping", "runtime_stopping")
                 or self.coupling
                 or self.downing
+                or (self.state.get("publication") or {}).get("stage") == "starting"
             ):
                 return {"ok": False, "code": "busy", "stage": "stopping" if self.downing else stage}
-            if stage == "ready":
-                if self.state["live_model"] == recipe["model"] or self.state.get("adopted"):
-                    return {"ok": True, "code": "already"}
-                return {"ok": False, "code": "stop_first"}
+            # Reconcile and stop an existing runtime even after a local app restart.
+            # Allocation identity is independent of the last observed runtime state.
+            recipe["restart_runtime"] = bool(self.allocation)
+            allocated_recipe = next((r for r in self.recipes if r["id"] == (self.allocation or {}).get("recipe")), None)
+            different_gpu = bool(allocated_recipe and allocated_recipe["gpu"] != recipe["gpu"])
+            if replace_endpoint and (not different_gpu or replace_endpoint != (self.allocation or {}).get("endpoint")
+                                     or replace_endpoint != self.known_endpoint):
+                return {"ok": False, "code": "allocation_changed"}
+            if different_gpu and not replace_endpoint:
+                return {"ok": False, "code": "allocation_hardware_mismatch", "card": allocated_recipe["card"]}
             if self.ledger.has_open and self.ledger.stale:
                 return {"ok": False, "code": "stale_ledger"}
             if not recipe["runnable"]:
@@ -590,15 +743,23 @@ class ControlPlane:
                 return {"ok": False, "code": "hf_token", "recipe": recipe["id"]}
             if colab["stage"] != "connected":
                 return {"ok": False, "code": "colab_setup", "stage": colab["stage"]}
+            accelerators = self.state["accelerators"]
+            new_allocation = not self.allocation or different_gpu
+            if new_allocation and accelerators is not None and recipe["accelerator"] not in accelerators:
+                return {"ok": False, "code": "accelerator_unsupported"}
 
             bal = self.state.get("balance") or {}
-            left = bal["cu"] if bal.get("cu") is not None else self.state["cu_left"]
-            need = round(recipe["cu_per_hour"] * ((recipe["eta_min"] + 5) / 60.0), 2)
-            if left < max(3.0, need):
-                return {"ok": False, "code": "budget", "cu_left": round(left, 1), "cu_need": round(need, 1)}
+            ledger_left = self.ledger.summary()["cu_left"]
+            left = min(float(bal["cu"]), ledger_left) if bal.get("cu") is not None else ledger_left
+            rate = recipe["cu_per_hour"]
+            need = round(rate * ((recipe["eta_min"] + 5) / 60.0), 2) if rate is not None else None
+            if left < max(3.0, need or 0):
+                return {"ok": False, "code": "budget", "cu_left": round(left, 1), "cu_need": need}
 
             eff_ctx = (
-                recipe["env"].get("STRATA_CONTEXT")
+                recipe["env"].get("LLAMA_CONTEXT")
+                or recipe["env"].get("VLLM_CONTEXT")
+                or recipe["env"].get("STRATA_CONTEXT")
                 or recipe["env"].get("CACHE_SIZE")
                 or recipe["env"].get("MAYA_CONTEXT")
             )
@@ -614,19 +775,31 @@ class ControlPlane:
                 "gated": recipe.get("gate") == "hf",
                 "rate_measured": bool((recipe["facts"].get("cu_per_hour") or {}).get("measured")),
                 "cu_per_hour": recipe["cu_per_hour"],
-                "usd_per_hour": round(recipe["cu_per_hour"] * 0.0999, 2),
+                "rate_observation": recipe.get("rate_observation"),
+                "usd_per_hour": None,
                 "eta_min": recipe["eta_min"],
                 "cu_estimate": need,
                 "budget_cu": self.budget_cu,
                 "cu_left": round(left, 2),
-                "cu_left_after": round(left - need, 2),
+                "cu_left_after": round(left - need, 2) if need is not None else None,
                 "balance_real": bal.get("cu") is not None,
                 "idle_stop_min": self.idle_stop_min,
                 "max_session_h": self.max_session_h,
+                "reuse_allocation": bool(self.allocation) and not different_gpu,
+                "restart_runtime": recipe["restart_runtime"] and not different_gpu,
+                "replace_endpoint": replace_endpoint,
+                "allocation_card": allocated_recipe["card"] if allocated_recipe else None,
             }
             if not confirm:
                 self.state["confirm"] = warn
                 return {"ok": True, "code": "confirm_required", "warning": warn}
+            if different_gpu:
+                recipe["restart_runtime"] = False
+                self.state.update(stage="stopping", note=_note("stopping", reason="replace_gpu"), confirm=None)
+                self.stop_wanted = True
+                self.epoch += 1
+                threading.Thread(target=self._do_stop, args=("replace_gpu", 0.0, recipe), daemon=True).start()
+                return {"ok": True, "code": "replacing_allocation", "recipe": recipe["id"]}
             self.state.update(stage="requesting", confirm=None)
 
         self._start_job(recipe)
@@ -637,8 +810,10 @@ class ControlPlane:
             self.state["confirm"] = None
         return {"ok": True, "code": "cancelled"}
 
-    def stop(self, reason: str = "manual") -> dict[str, Any]:
+    def stop(self, reason: str = "manual", expected_endpoint: str | None = None) -> dict[str, Any]:
         with self.lock:
+            if expected_endpoint and expected_endpoint != self.known_endpoint:
+                return {"ok": False, "code": "allocation_changed"}
             stage = self.state["stage"]
             if stage == "attached":
                 self.state.update(
@@ -669,7 +844,7 @@ class ControlPlane:
             self.epoch += 1
             job = self._job
 
-        cu = self.ledger.close_session(reason)
+        cu = 0.0  # Billing remains open until the exact allocation is confirmed absent.
         if running_job and job is not None:
             job.terminate()
         threading.Thread(target=self._do_stop, args=(reason, cu), daemon=True).start()
@@ -705,6 +880,32 @@ class ControlPlane:
                 if (self.state.get("note") or {}).get("k") == "coupling":
                     self.state["note"] = before
 
+    def stop_runtime(self) -> dict[str, Any]:
+        """Unload the model while retaining allocation, billing and cached files."""
+        with self.lock:
+            if not self.allocation:
+                return {"ok": False, "code": "no_allocation"}
+            if self.state["stage"] == "runtime_stopped":
+                return {"ok": True, "code": "runtime_stopped"}
+            if self.state["stage"] not in ("ready", "failed") or self.coupling or (self.state.get("publication") or {}).get("stage") == "starting":
+                return {"ok": False, "code": "busy"}
+            self.epoch += 1
+            token = self.epoch
+            self.state.update(stage="runtime_stopping", note=_note("runtime.stopping"),
+                              endpoint=dict(NO_ENDPOINT), live_model=None)
+        threading.Thread(target=self._pause_runtime, args=(token,), daemon=True).start()
+        return {"ok": True, "code": "runtime_stopping", "allocation_preserved": True}
+
+    def _pause_runtime(self, token: int) -> None:
+        ok = self._stop_runtime_owned()
+        with self.lock:
+            if self.epoch != token:
+                return
+            self.state.update(stage="runtime_stopped" if ok else "failed",
+                              note=_note("runtime.stopped" if ok else "fail.runtime_stop"),
+                              metrics=None, link=dict(NO_LINK))
+        self.journal.record(self.operation_id, "runtime_paused", ok=ok, session=self.session)
+
     # ---- HTTP layer helpers ---------------------------------------------- #
 
     def backend_base(self) -> str | None:
@@ -732,12 +933,24 @@ class ControlPlane:
             self.state["outgoing_model"] = model
             self.last_activity = time.time()
 
-    def note_metrics(self, metrics: dict[str, Any]) -> None:
+    def note_metrics(self, metrics: dict[str, Any], epoch: int | None = None) -> None:
         with self.lock:
+            if epoch is not None and epoch != self.epoch:
+                return
             self.state["metrics"] = dict(metrics, via="app")
 
     def touch(self) -> None:
         self.last_activity = time.time()
+
+    def request_started(self) -> None:
+        with self.lock:
+            self.active_requests += 1
+            self.last_activity = time.time()
+
+    def request_finished(self) -> None:
+        with self.lock:
+            self.active_requests = max(0, self.active_requests - 1)
+            self.last_activity = time.time()
 
     # ---- Colab auth actions ---------------------------------------------- #
 
@@ -770,13 +983,21 @@ class ControlPlane:
 
     def _start_job(self, recipe: dict[str, Any]) -> None:
         with self.lock:
+            self.operation_id = uuid.uuid4().hex
+            self.operation_created_endpoint = None
+            self.worker_ready = False
+            recipe["overrides"] = dict(recipe.get("overrides") or {}, COLLABOSM_TRANSPORT=self.settings.transport,
+                                       COLLABOSM_PUBLIC_TUNNEL="1" if self.settings.public_tunnel or self.settings.transport == "cloudflare" else "0")
+            self.journal.record(self.operation_id, "requested", recipe=recipe["id"], session=self.session,
+                                runtime_overrides=recipe.get("overrides") or {})
             self.epoch += 1
             self.job_recipe = recipe
             self.job_started = time.time()
             self.stage_started = time.time()
             self.stop_wanted = False
             self.started_here = True
-            self.charge_started = time.time()
+            if not self.charge_started:
+                self.charge_started = float((self.ledger.open_entry or {}).get("start") or time.time())
             self.last_activity = time.time()
             self.state.update(
                 stage="requesting",
@@ -792,12 +1013,14 @@ class ControlPlane:
                 link=dict(NO_LINK),
                 foot=_note("foot.billing", card=recipe["card"], cuph=recipe["cu_per_hour"]),
             )
-        self.ledger.open_session(recipe["id"], recipe["cu_per_hour"])
         self._balance_soon()
         threading.Thread(target=self._beat, daemon=True).start()
         threading.Thread(target=self._run_job, args=(recipe,), daemon=True).start()
 
     def _run_job(self, recipe: dict[str, Any]) -> None:
+        if recipe.get("restart_runtime") and not self._stop_runtime_owned():
+            self._fail(_note("fail.runtime_stop"), "Could not confirm the previous runtime stopped; VM preserved")
+            return
         try:
             job, cmd = self._launcher.launch_up(
                 session=self.session, recipe=recipe, recipes_file=self.settings.recipes_file
@@ -822,7 +1045,7 @@ class ControlPlane:
 
         if self.stop_wanted:
             return
-        if rc == 0 and self.state["stage"] == "ready":
+        if rc == 0 and self.worker_ready:
             self._after_ready()
             return
         if rc == 0:
@@ -839,14 +1062,76 @@ class ControlPlane:
         with self.lock:
             self.state["endpoint"]["key_pending"] = False
         if r.get("code") != "coupled":
-            self._log(f"!! READY, but the control plane could not couple ({r.get('code')}) -- chat will 503")
+            self._fail(_note("fail.couple", code=r.get("code")), "Runtime started; authenticated gateway check failed")
 
-    def _run_down(self) -> None:
+    def _stop_runtime_owned(self) -> bool:
+        if not self.session or not self.known_endpoint:
+            return False
+        owned = bool((self.allocation or {}).get("owned") or self.journal.owns_endpoint(self.known_endpoint))
+        code = """import os,json,pathlib,signal,time,urllib.request
+receipt=pathlib.Path('/content/.runtime-process.json')
+pids=[]
+if receipt.exists():
+    rec=json.loads(receipt.read_text()); pid=int(rec['pid'])
+    try:
+        if pathlib.Path(f'/proc/{pid}/stat').read_text().split()[21]==rec['start_ticks']: pids.append(pid)
+    except OSError: pass
+elif OWNED:
+    for entry in pathlib.Path('/proc').iterdir():
+        if not entry.name.isdigit(): continue
+        try:
+            if os.readlink(entry/'exe') == '/content/llama/bin/llama-server': pids.append(int(entry.name))
+        except OSError: pass
+bootstrap=pathlib.Path('/content/.collabosm-bootstrap.json')
+if bootstrap.exists():
+    rec=json.loads(bootstrap.read_text()); pid=int(rec['pid'])
+    try:
+        if pathlib.Path(f'/proc/{pid}/stat').read_text().split()[21]==rec['start_ticks']: pids.append(pid)
+    except OSError: pass
+if pids:
+    identities={pid:pathlib.Path(f'/proc/{pid}/stat').read_text().split()[21] for pid in pids}
+    # The bootstrap is a private session leader; its group includes engine workers.
+    groups=set()
+    for pid in pids:
+        try:
+            if os.getpgid(pid)==pid: groups.add(pid)
+        except ProcessLookupError: pass
+    for group in groups: os.killpg(group,signal.SIGTERM)
+    for pid in pids:
+        try: os.kill(pid,signal.SIGTERM)
+        except ProcessLookupError: pass
+    time.sleep(2)
+    for pid in pids:
+        try:
+            if pathlib.Path(f'/proc/{pid}/stat').read_text().split()[21]==identities[pid]:
+                if pid in groups: os.killpg(pid,signal.SIGKILL)
+                else: os.kill(pid,signal.SIGKILL)
+        except OSError: pass
+healthy=False
+try:
+    healthy=urllib.request.urlopen('http://127.0.0.1:8090/health',timeout=2).status==200
+except Exception: pass
+if healthy: print('RUNTIME_IDENTITY_MISSING_OR_STILL_RUNNING')
+else:
+    for name in ('STATUS','endpoint.json','.collabosm-bootstrap.json','.runtime-process.json'):
+        pathlib.Path('/content',name).unlink(missing_ok=True)
+    print('RUNTIME_STOPPED')
+"""
+        ok, output = self._client.exec_code(self.session, f"OWNED={owned!r}\n" + code, timeout=30)
+        self.journal.record(self.operation_id, "runtime_stop", ok=ok and "RUNTIME_STOPPED" in output)
+        return ok and "RUNTIME_STOPPED" in output
+
+    def _run_down(self) -> bool:
         ep = self.known_endpoint if self.known_endpoint and ENDPOINT_ID.match(self.known_endpoint) else None
         lines: list[str] = []
-        self._client.stop_session(self.session, ep, on_line=lines.append)
+        if not self.session or not ep:
+            self._log("!! No unambiguous allocation identity; refusing shutdown")
+            return False
+        rc = self._client.stop_session(self.session, ep, on_line=lines.append)
         for line in lines[-8:]:
             self._log(line)
+        sessions, _raw, _signin = self._client.list_sessions()
+        return rc == 0 and sessions is not None and not any(s.get("endpoint") == ep for s in sessions)
 
     def _let_go(self) -> None:
         self.epoch += 1
@@ -867,40 +1152,54 @@ class ControlPlane:
             heartbeat=dict(NO_BEAT),
         )
 
-    def _do_stop(self, reason: str, cu: float) -> None:
-        self._run_down()
+    def _do_stop(self, reason: str, cu: float, replacement: dict[str, Any] | None = None) -> None:
+        if not self._run_down():
+            with self.lock:
+                self.state.update(stage="failed", note=_note("stop.failed"))
+            self.journal.record(self.operation_id, "stop_failed", endpoint=self.known_endpoint)
+            return
+        cu = self.ledger.close_session(reason)
+        (self.state_dir / "allocation.json").unlink(missing_ok=True)
+        self._ssh.close()
         with self.lock:
+            self.allocation = None
+            self.session = ""
+            self.known_endpoint = None
             self._let_go()
+            self.journal.record(self.operation_id, "allocation_released", reason=reason)
             self.state.update(
-                stage="stopped",
+                stage="requesting" if replacement else "stopped",
                 progress=0.0,
                 note=_note("stopped", reason=reason, cu=round(cu, 2)),
                 foot=_note("foot.stopped", reason=reason),
             )
         self._refresh_money()
+        if replacement:
+            self._start_job(replacement)
+            return
         self._probe_sessions()
         self._balance_soon()
 
-    def _fail(self, note: dict[str, Any], why: str, vm_possible: bool = True) -> None:
-        cu = self.ledger.close_session("failed")
-        note["a"]["autostop"] = "running" if vm_possible else "none"
+    def _fail(self, note: dict[str, Any], why: str, vm_possible: bool = True, *, during_start: bool = True) -> None:
+        if not vm_possible and not self.allocation:
+            self.ledger.close_session("not_allocated")
         with self.lock:
-            self._let_go()
+            release = bool(during_start and vm_possible and self.settings.on_start_failure == "release_created"
+                           and self.known_endpoint and self.known_endpoint == self.operation_created_endpoint
+                           and self.known_endpoint == (self.allocation or {}).get("endpoint"))
+            note["a"]["autostop"] = "running" if release else "preserved"
             self.state.update(
-                stage="failed",
+                stage="stopping" if release else "failed",
                 note=note,
                 metrics=None,
-                foot=_note("foot.failed", cu=round(cu, 2)),
+                foot=_note("foot.preserved"),
             )
+        self.journal.record(self.operation_id, "failed", allocation_preserved=not release, reason=why)
         self._log("!! " + why)
         self._refresh_money()
-        if not vm_possible:
+        if not release:
             return
-        self._run_down_marked()
-        with self.lock:
-            if self.state["stage"] == "failed":
-                self.state["note"]["a"]["autostop"] = "done"
-        self._probe_sessions()
+        self._do_stop("start_failed", 0.0)
 
     def _vm_gone(self, token: int | None = None) -> None:
         with self.lock:
@@ -908,6 +1207,10 @@ class ControlPlane:
                 return
         cu = self.ledger.close_session("vm_gone")
         with self.lock:
+            self.allocation = None
+            self.session = ""
+            self.known_endpoint = None
+            (self.state_dir / "allocation.json").unlink(missing_ok=True)
             self._let_go()
             self.state.update(
                 stage="stopped",
@@ -917,7 +1220,6 @@ class ControlPlane:
             )
         self._log(f"[fe] our session is gone -- billing closed at {cu:.2f} CU")
         self._refresh_money()
-        threading.Thread(target=self._run_down_marked, daemon=True).start()
 
     def _run_down_marked(self) -> None:
         with self.lock:
@@ -936,7 +1238,9 @@ class ControlPlane:
         if text:
             try:
                 ep = json.loads(text)
-                found.update(url=ep.get("url"), key=ep.get("key"), stage="ready", recipe=ep.get("recipe"))
+                found.update(url=ep.get("url"), key=ep.get("key"), port=ep.get("port"),
+                             stage="ready", recipe=ep.get("recipe"), publication=ep.get("publication"),
+                             runtime_config=ep.get("runtime_config"))
             except ValueError:
                 pass
         if not found.get("url") or not found.get("key"):
@@ -957,7 +1261,7 @@ class ControlPlane:
     def _recipe_for(
         self, ours: dict[str, Any] | None, server: dict[str, Any] | None, hint: str | None = None
     ) -> dict[str, Any]:
-        named = (server or {}).get("recipe") or hint
+        named = (server or {}).get("recipe") or hint or (self.allocation or {}).get("recipe")
         found = next((r for r in self.recipes if r["id"] == named), None)
         if found:
             return found
@@ -994,7 +1298,7 @@ class ControlPlane:
         )
         with self.lock:
             if not self.charge_started:
-                self.charge_started = time.time()
+                self.charge_started = float((self.ledger.open_entry or {}).get("start") or time.time())
         return recipe
 
     def _learn_endpoint(self, ep: str | None) -> None:
@@ -1014,6 +1318,9 @@ class ControlPlane:
             gone = self.absent_since is not None and time.time() - self.absent_since >= GONE_AFTER_S
             open_entry = self.ledger.has_open
         if ours is None:
+            if gone and self.allocation:
+                self._vm_gone(token)
+                return {"ok": False, "code": "not_live"}
             if gone and stage == "ready":
                 self._vm_gone(token)
             elif gone and open_entry and stage in ("idle", "stopped", "failed"):
@@ -1027,9 +1334,19 @@ class ControlPlane:
             return {"ok": False, "code": "not_live"}
         if why in ("probe", "startup") and time.time() < self.no_adopt_until:
             return {"ok": False, "code": "cooling"}
+        if why == "startup" and self._recover_stale_ssh:
+            self._recover_stale_ssh = False
+            if self.allocation and ours.get("name") == self.session and ours.get("endpoint") == self.known_endpoint:
+                self._ssh.ensure(self.session, self.known_endpoint, recover_stale=True)
         if ours.get("name") != self.session:
             self._keep_alive(ping=False)
         found = self._discover()
+        with self.lock:
+            self.state["publication"] = found.get("publication")
+            self.state["runtime_configuration"] = found.get("runtime_config")
+        if self.settings.transport == "ssh" and self.known_endpoint and self.session:
+            found["public_url"] = found.get("url")
+            found["url"] = self._ssh.ensure(self.session, self.known_endpoint, int(found.get("port") or 8090))
         url, key = (found.get("url") or "").rstrip("/"), found.get("key")
         code, ms = 0, None
         if url and key:
@@ -1050,6 +1367,8 @@ class ControlPlane:
             }
         mcode, models, _ = self._http_get(url + "/v1/models", key, 10.0)
         ids = [m.get("id") for m in (models or {}).get("data") or []] if mcode == 200 else []
+        if mcode != 200 or not ids:
+            return {"ok": False, "code": "authentication_failed" if mcode in (401, 403) else "models_failed"}
         scode, server, _ = self._http_get(url + "/v1/status", key, 15.0)
         server = server if scode == 200 and isinstance(server, dict) else None
         if server is not None and not server.get("recipe") and found.get("recipe"):
@@ -1129,7 +1448,7 @@ class ControlPlane:
     def _absorb_server(self, server: dict[str, Any] | None, root: str) -> None:
         now = time.time()
         machine = (server or {}).get("machine")
-        local = _local_machine(self.state_dir) if not machine and root and _is_loopback(root) else None
+        local = _local_machine(self.state_dir) if self.external and not machine and root and _is_loopback(root) else None
         with self.lock:
             if server is not None:
                 self.state["server"], self.state["server_at"] = server, now
@@ -1188,7 +1507,7 @@ class ControlPlane:
 
     def _log(self, line: str) -> None:
         with self.lock:
-            self.log.append(line.rstrip())
+            self.log.append(redact(line.rstrip()))
 
     def _set_stage(self, stage: str, note: dict[str, Any] | None = None) -> None:
         with self.lock:
@@ -1201,6 +1520,7 @@ class ControlPlane:
                 return
             if cur != stage:
                 self.stage_started = time.time()
+                self.journal.record(self.operation_id, "stage", stage=stage)
             floor = STAGE_SPAN.get(stage, (100.0, 100.0))[0]
             self.state["stage"] = stage
             self.state["progress"] = max(self.state["progress"], floor)
@@ -1210,6 +1530,21 @@ class ControlPlane:
     def _absorb(self, raw: str) -> None:
         line = raw.strip()
         if not line:
+            return
+        if line.startswith(EVENT_MARK):
+            event = json.loads(line[len(EVENT_MARK):])
+            if event.get("type") == "allocation":
+                event["owned"] = bool(event.get("created") or self.journal.owns_endpoint(event["endpoint"]))
+                self.allocation = event
+                self.session = event["session"]
+                save_allocation(self.state_dir, event)
+                if self.job_recipe:
+                    self.ledger.open_session(self.job_recipe["id"], self.job_recipe["cu_per_hour"])
+                self._learn_endpoint(event["endpoint"])
+                if event.get("created"):
+                    self.operation_created_endpoint = event["endpoint"]
+                self.journal.record(self.operation_id, "allocation", session=self.session, endpoint=event["endpoint"],
+                                    created=event.get("created", False))
             return
         self._log(line)
         if "restoring/creating the " in line:
@@ -1221,6 +1556,8 @@ class ControlPlane:
             return
         m = re.search(r"\[restore\] ready: session '([^']+)' -> (\S+)", line)
         if m:
+            if not self.session:
+                self.session = m.group(1)
             if m.group(1) == self.session:
                 self._learn_endpoint(m.group(2))
             return
@@ -1234,13 +1571,14 @@ class ControlPlane:
             self._set_stage("bootstrapping", _note("waiting"))
             return
         if re.search(r"\] READY$", line):
+            self.worker_ready = True
             with self.lock:
                 self.state["progress"] = 99.0
                 self.last_activity = time.time()
                 if self.job_recipe:
                     self.state["live_model"] = self.job_recipe["model"]
                     self.state["selected"] = self.job_recipe["id"]
-            self._set_stage("ready", _note("ready.fetching"))
+            self._set_stage("loading", _note("ready.fetching"))
             return
         m = re.search(r"stage:\s+stage=(\w+)", line)
         if m:
@@ -1276,14 +1614,11 @@ class ControlPlane:
                 stage = self.state["stage"]
                 if stage in ("ready", "failed", "stopped", "idle", "stopping"):
                     return
-                floor, ceil = STAGE_SPAN.get(stage, (0.0, 0.0))
-                elapsed = time.time() - self.stage_started
-                grown = floor + (ceil - floor) * min(1.0, elapsed / STAGE_SECS.get(stage, 120.0))
-                self.state["progress"] = round(max(self.state["progress"], grown), 1)
                 overdue = time.time() - self.job_started > 75 * 60
             if overdue:
-                self._log("[fe] job ran past 75 min -- stopping")
-                self.stop("job_timeout")
+                if self._job:
+                    self._job.terminate()
+                self._fail(_note("fail.timeout"), "Provisioning timeout; applying selected preservation policy")
                 return
 
     def _link_loop(self) -> None:
@@ -1291,18 +1626,42 @@ class ControlPlane:
         while not self._stop_event.wait(LINK_EVERY_S):
             self._link_tick(mem)
 
+    def _telemetry_loop(self) -> None:
+        while not self._stop_event.wait(10):
+            with self.lock:
+                session, endpoint = self.session, self.known_endpoint
+                allowed = (bool(self.allocation) and not self.downing and not self.coupling
+                           and self.state["stage"] != "failed" and self.settings.transport == "ssh")
+            if not allowed or not session or not endpoint:
+                continue
+            ok, output = self._client.exec_code(session, VM_TELEMETRY, timeout=8)
+            try:
+                sample = next(json.loads(line[13:]) for line in output.splitlines() if line.startswith("VM_TELEMETRY ")) if ok else None
+            except (ValueError, StopIteration):
+                sample = None
+            with self.lock:
+                if endpoint != self.known_endpoint or self._stop_event.is_set():
+                    continue
+                if sample:
+                    self.state.update(machine=sample, machine_at=sample["at"], machine_source="ssh_telemetry", machine_error=None)
+                else:
+                    self.state["machine_error"] = "Telemetry temporarily unavailable; showing the last sample"
+
     def _link_tick(self, mem: dict[str, Any]) -> None:
         with self.lock:
             stage = self.state["stage"]
             base = self.state["endpoint"].get("base")
             key = self.state["endpoint"].get("key")
             busy = self.coupling
+            epoch = self.epoch
         if stage not in ("ready", "attached") or not base or busy:
             return
         root = root_of(base)
         code, _, ms = self._http_get(root + "/health", None, 10.0)
         now = time.time()
         with self.lock:
+            if self.epoch != epoch or self.state["stage"] != stage:
+                return
             link = self.state["link"]
             was_down = link.get("ok") is False
             link["checked_at"] = now
@@ -1340,18 +1699,24 @@ class ControlPlane:
             if now - mem["last_status"] >= STATUS_EVERY_S:
                 mem["last_status"] = now
                 scode, server, _ = self._http_get(root + "/v1/status", key, 15.0)
-                if scode == 200 and isinstance(server, dict):
-                    self._absorb_server(server, root)
-                elif scode in (404, 405):
-                    self._absorb_server(None, root)
+                with self.lock:
+                    if self.epoch != epoch or self.state["stage"] != stage:
+                        return
+                    if scode == 200 and isinstance(server, dict):
+                        self._absorb_server(server, root)
+                    elif scode in (404, 405):
+                        self._absorb_server(None, root)
             return
 
         if stage == "ready" and (
             fails == LINK_FAILS_TO_ASK_VM or (fails > LINK_FAILS_TO_ASK_VM and fails % 3 == 0)
         ):
             with self.lock:
-                self.state["note"] = _note("link.down", stage="?")
-            self._log(f"[fe] {root} stopped answering ({fails} checks) -- asking the VM where it is")
+                if self.epoch != epoch or self.state["stage"] != stage:
+                    return
+                self._log(f"[fe] {root} stopped answering ({fails} checks) -- asking the VM where it is")
+                self._fail(_note("link.down", stage="?"), "Gateway health check failed; reconcile runtime and transport",
+                           during_start=False)
             threading.Thread(target=self.couple, args=("rediscover",), daemon=True).start()
 
     def _watch(self) -> None:
@@ -1368,11 +1733,11 @@ class ControlPlane:
             with self.lock:
                 stage = self.state["stage"]
                 op = self.ledger.open_entry
-                idle = self._idle_now(now) if stage == "ready" and op else None
+                idle = self._idle_now(now) if stage in ("ready", "failed", "runtime_stopped") and op else None
                 self.state["idle_left_s"] = (
                     None if idle is None else int(max(0, self.idle_stop_min * 60 - idle))
                 )
-                holding = stage == "ready" and bool(op) and self._in_use(now)
+                holding = stage in ("requesting", "uploading", "bootstrapping", "loading", "ready", "runtime_stopped", "runtime_stopping") and bool(op) and self._in_use(now)
                 self.state["keepalive"]["holding"] = holding
                 hold_every = (
                     KEEPALIVE_EVERY_S if self.state["keepalive"].get("at") else KEEPALIVE_FIRST_S
@@ -1382,8 +1747,11 @@ class ControlPlane:
                 busy = self.coupling
             if op:
                 self.ledger.touch_seen(60.0)
-            if stage == "ready" and op:
-                if idle is not None and idle > self.idle_stop_min * 60:
+            if stage in ("requesting", "uploading", "bootstrapping", "loading", "ready", "failed", "runtime_stopped", "runtime_stopping") and op:
+                if self.ledger.summary()["cu_left"] <= 0:
+                    self._log("[fe] configured compute-unit budget exhausted -- releasing the allocation")
+                    self.stop("budget")
+                elif idle is not None and idle > self.idle_stop_min * 60:
                     self._log(f"[fe] idle for {int(idle / 60)} min -- stopping the VM")
                     self.stop("idle")
                 elif in_charge_h > self.max_session_h:
@@ -1436,6 +1804,14 @@ class ControlPlane:
                     if beat and current:
                         if res.heartbeat is not None:
                             hb.update(at=now, ok=True, err=None, data=res.heartbeat)
+                            data = res.heartbeat
+                            gpu = data.get("gpu") or {}
+                            machine = {
+                                "gpu": dict(gpu, used_mib=gpu.get("mem_used_mib"), total_mib=gpu.get("mem_total_mib")),
+                                "ram": data.get("ram"), "disk": data.get("disk"),
+                                "uptime_s": data.get("uptime_s"),
+                            }
+                            self.state.update(machine=machine, machine_at=now, machine_source="colab_kernel")
                         else:
                             hb.update(ok=False, err=res.heartbeat_error or "no answer")
                 elif current:
@@ -1494,6 +1870,23 @@ class ControlPlane:
             return
         with self.lock:
             self.state["balance"] = bal
+            active = self.job_recipe or next((r for r in self.recipes if r["id"] == self.state.get("selected")), None)
+            if active and self.allocation and bal.get("assignments") == 1 and bal.get("rate") is not None:
+                rate = float(bal["rate"])
+                if rate > 0:
+                    self.ledger.observe_rate(rate)
+                    observed = {"at": bal.get("checked_at", time.time()), "cu_per_hour": rate,
+                                "source": "colab_account_single_assignment", "gpu": active["gpu"]}
+                    path = self.state_dir / "observed-rates.json"
+                    learned = json.loads(path.read_text()) if path.exists() else {}
+                    learned[active["gpu"]] = observed
+                    tmp = path.with_suffix(".tmp")
+                    tmp.write_text(json.dumps(learned), encoding="utf-8")
+                    os.replace(tmp, path)
+                    for row in self.recipes:
+                        if row["gpu"] == active["gpu"]:
+                            row["cu_per_hour"] = rate
+                            row["rate_observation"] = observed
 
     def _balance_soon(self) -> None:
         threading.Thread(target=self._probe_balance, daemon=True).start()
@@ -1518,10 +1911,9 @@ class ControlPlane:
         with self.lock:
             self.sessions_failed = False
             for s in sessions:
-                named = s.get("name") == self.session
+                named = bool(self.session) and s.get("name") == self.session
                 s["ours"] = named or (
-                    s.get("name") in (None, "?")
-                    and bool(s.get("endpoint"))
+                    bool(s.get("endpoint"))
                     and s.get("endpoint") == self.known_endpoint
                 )
                 if named and s.get("endpoint"):
@@ -1550,6 +1942,11 @@ class ControlPlane:
         return sessions
 
     def _probe_cli(self) -> None:
+        discover = getattr(self._client, "supported_gpus", None)
+        if discover is not None:
+            accelerators = discover()
+            with self.lock:
+                self.state["accelerators"] = accelerators
         snap = self.colab.probe()
         self._sync_cli(snap)
         if snap["stage"] != "connected":

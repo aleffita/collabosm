@@ -1,0 +1,261 @@
+{
+  "schema_version": 1,
+  "runtimes": {
+    "llamacpp-b12973-cu128-linux-x86_64": {
+      "engine": "llamacpp",
+      "version": "b12973",
+      "source_repo": "https://github.com/ggml-org/llama.cpp",
+      "source_commit": "59b716523f1ba73be12a9f0f51eb4c072b7fa523",
+      "platform": "linux-x86_64",
+      "cuda": "12.8",
+      "cuda_archs": [
+        "75",
+        "80",
+        "86",
+        "89",
+        "90"
+      ],
+      "glibc_min": "2.38",
+      "driver_min": "570.26",
+      "verification": "CPU version smoke passed; CUDA/model candidate",
+      "provenance": "GitHub release asset API SHA-256 digests, checked 2026-12-09",
+      "artifacts": [
+        {
+          "filename": "llama-b12973-bin-ubuntu-cuda-12.8-x64.tar.gz",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12973/llama-b12973-bin-ubuntu-cuda-12.8-x64.tar.gz",
+          "sha256": "82b3f9079add7d141315bb194bd8b2e875b8c00f1960f9e16227be2a38733f36",
+          "size": 229761544
+        },
+        {
+          "filename": "cudart-llama-b12973-bin-ubuntu-cuda-12.8-x64.tar.gz",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12973/cudart-llama-b12973-bin-ubuntu-cuda-12.8-x64.tar.gz",
+          "sha256": "3e17b4e70e317ae2074fa100e1483526e9666b557eea2b7ec156a0f5d231738b",
+          "size": 594373582
+        }
+      ]
+    },
+    "vllm-qwen4-8fd55d77-cu132-py312": {
+      "engine": "vllm",
+      "version": "0.35.0rc1.dev641+g8fd55d77f",
+      "source_repo": "https://github.com/vllm-project/vllm",
+      "source_commit": "8fd55d77fceec38d4d3367dbfca98f33733f88fc",
+      "platform": "linux-x86_64",
+      "python": "3.12",
+      "cuda": "13.2",
+      "cuda_archs": [
+        "80",
+        "86",
+        "89",
+        "90",
+        "120"
+      ],
+      "glibc_min": "2.35",
+      "driver_min": "595.0",
+      "driver_policy": "Conservative CUDA 13.2 driver family; lowering requires a successful compatibility trial.",
+      "requirements_file": "vllm-cu132-py312.lock",
+      "requirements_sha256": "34b43800c97a47caded59100d5433c010855088d726f042e93e658395c1d91e5",
+      "verification": "Wheel SHA-256 and no-source-build dependency resolution verified; GPU/model candidate",
+      "artifacts": [
+        {
+          "filename": "vllm-0.35.0rc1.dev641+g8fd55d77f-cp38-abi3-manylinux_2_28_x86_64.whl",
+          "url": "https://wheels.vllm.ai/8fd55d77fceec38d4d3367dbfca98f33733f88fc/vllm-0.35.0rc1.dev641%2Bg8fd55d77f-cp38-abi3-manylinux_2_28_x86_64.whl",
+          "size": 216969137,
+          "sha256": "0f6b29de42081412ad39f4e5db37017c7d92b4838bfa1f82bbe7580d31e59ff0"
+        }
+      ],
+      "kernels": {
+        "flashinfer_version": "0.7.6.post1",
+        "cuda": "13.0",
+        "provenance": "FlashInfer v0.7.6.post1 GitHub release asset size/SHA-256 and wheel index, checked 2026-12-09; CUDA13.2 selects nearest published same-major CUDA13.0 cache per pinned FlashInfer CLI.",
+        "providers": {
+          "80": "sm80",
+          "86": "sm80",
+          "89": "sm89",
+          "90": "sm90a",
+          "120": "sm120f"
+        },
+        "optional_providers": [
+          "sm80",
+          "sm89",
+          "sm90a",
+          "sm100a",
+          "sm103a",
+          "sm120f"
+        ],
+        "artifacts": {
+          "cubin": {
+            "filename": "flashinfer_cubin-0.7.6.post1-py3-none-any.whl",
+            "package": "flashinfer-cubin",
+            "version": "0.7.6.post1",
+            "url": "https://github.com/flashinfer-ai/flashinfer/releases/download/v0.7.6.post1/flashinfer_cubin-0.7.6.post1-py3-none-any.whl",
+            "size": 1778975827,
+            "sha256": "7ff64fe6c98280d915f84e2b25b5f9320d51e7b1eccb14002bd9a2173413e72d"
+          },
+          "shim": {
+            "filename": "flashinfer_jit_cache-0.7.6.post1+cu130-cp39-abi3-manylinux_2_28_x86_64.whl",
+            "package": "flashinfer-jit-cache",
+            "version": "0.7.6.post1+cu130",
+            "url": "https://github.com/flashinfer-ai/flashinfer/releases/download/v0.7.6.post1/flashinfer_jit_cache-0.7.6.post1%2Bcu130-cp39-abi3-manylinux_2_28_x86_64.whl",
+            "size": 4525,
+            "sha256": "85b8e689e0fb087bd36459b1ed293a7298b584b20620b01dac7b86188f7809fb"
+          },
+          "sm80": {
+            "filename": "flashinfer_jit_cache_sm80-0.7.6.post1+cu130-cp39-abi3-manylinux_2_28_x86_64.whl",
+            "package": "flashinfer-jit-cache-sm80",
+            "version": "0.7.6.post1+cu130",
+            "url": "https://github.com/flashinfer-ai/flashinfer/releases/download/v0.7.6.post1/flashinfer_jit_cache_sm80-0.7.6.post1%2Bcu130-cp39-abi3-manylinux_2_28_x86_64.whl",
+            "size": 161956088,
+            "sha256": "d9f909a7226fcb56353c97e224e6845e1c26ade9009225962b1aa11cc1ea39cd"
+          },
+          "sm89": {
+            "filename": "flashinfer_jit_cache_sm89-0.7.6.post1+cu130-cp39-abi3-manylinux_2_28_x86_64.whl",
+            "package": "flashinfer-jit-cache-sm89",
+            "version": "0.7.6.post1+cu130",
+            "url": "https://github.com/flashinfer-ai/flashinfer/releases/download/v0.7.6.post1/flashinfer_jit_cache_sm89-0.7.6.post1%2Bcu130-cp39-abi3-manylinux_2_28_x86_64.whl",
+            "size": 160759043,
+            "sha256": "cbfb3e0314f317312cbfaa10d3deea756f3e8953558bbb2ab50fc17dd7904add"
+          },
+          "sm90a": {
+            "filename": "flashinfer_jit_cache_sm90a-0.7.6.post1+cu130-cp39-abi3-manylinux_2_28_x86_64.whl",
+            "package": "flashinfer-jit-cache-sm90a",
+            "version": "0.7.6.post1+cu130",
+            "url": "https://github.com/flashinfer-ai/flashinfer/releases/download/v0.7.6.post1/flashinfer_jit_cache_sm90a-0.7.6.post1%2Bcu130-cp39-abi3-manylinux_2_28_x86_64.whl",
+            "size": 345323403,
+            "sha256": "37e1ab6b0db53e4863c40a8b06f13434aba3bbb645c2b02b93230fc80fe5b4c0"
+          },
+          "sm120f": {
+            "filename": "flashinfer_jit_cache_sm120f-0.7.6.post1+cu130-cp39-abi3-manylinux_2_28_x86_64.whl",
+            "package": "flashinfer-jit-cache-sm120f",
+            "version": "0.7.6.post1+cu130",
+            "url": "https://github.com/flashinfer-ai/flashinfer/releases/download/v0.7.6.post1/flashinfer_jit_cache_sm120f-0.7.6.post1%2Bcu130-cp39-abi3-manylinux_2_28_x86_64.whl",
+            "size": 249345550,
+            "sha256": "652f8fd8f08ac0b746af5d208b5327aff1f4d3a7c3dee7ef01bf745051bd8710"
+          }
+        }
+      }
+    },
+    "cuda-compat-13-2-59511213": {
+      "engine": "cuda-compat",
+      "version": "595.112.13-1ubuntu1",
+      "source_repo": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2204/x86_64/",
+      "source_commit": "nvidia-package-595.112.13",
+      "platform": "linux-x86_64",
+      "cuda": "13.2",
+      "cuda_archs": [
+        "80",
+        "86",
+        "89",
+        "90"
+      ],
+      "glibc_min": "2.35",
+      "driver_min": "580.0",
+      "verification": "NVIDIA package index SHA-256; live cuInit/API probe required",
+      "artifacts": [
+        {
+          "filename": "cuda-compat-13-2_595.112.13-1ubuntu1_amd64.deb",
+          "url": "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2204/x86_64/cuda-compat-13-2_595.112.13-1ubuntu1_amd64.deb",
+          "size": 96378750,
+          "sha256": "545c6c7f8df9fbb230f65f5d23521fbf344d0880f19ef843f09b4ccdab94e703"
+        }
+      ]
+    },
+    "llamacpp-b13099-cu128-linux-x86_64": {
+      "engine": "llamacpp",
+      "version": "b13099",
+      "source_repo": "https://github.com/ggml-org/llama.cpp",
+      "source_commit": "6668410446f992b372f645730ba25ec98c2439ea",
+      "platform": "linux-x86_64",
+      "cuda": "12.8",
+      "cuda_archs": [
+        "75",
+        "80",
+        "86",
+        "89",
+        "90",
+        "120"
+      ],
+      "glibc_min": "2.38",
+      "driver_min": "570.26",
+      "verification": "L4 decode verified. Blackwell architecture present in tagged upstream release workflow; G4 inference candidate.",
+      "provenance": "GitHub release b13099 asset API SHA-256 digests, checked 2026-12-09; contains q8_0 sparse CUDA attention fix 9b2d8001a3c9a1451e5de7cc480833801b8f4b82",
+      "artifacts": [
+        {
+          "filename": "llama-b13099-bin-ubuntu-cuda-12.8-x64.tar.gz",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13099/llama-b13099-bin-ubuntu-cuda-12.8-x64.tar.gz",
+          "sha256": "360c79f4cb79da97e8f3ed77a017b7c9354f4645aee6920a029053c1197c9cf4",
+          "size": 230578929
+        },
+        {
+          "filename": "cudart-llama-b13099-bin-ubuntu-cuda-12.8-x64.tar.gz",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13099/cudart-llama-b13099-bin-ubuntu-cuda-12.8-x64.tar.gz",
+          "sha256": "66d28f0e4087e57a95bbb4f5c4dff9b70f9c424d269abe7ecacef8556298c334",
+          "size": 594379732
+        }
+      ]
+    },
+    "strata-qwen4-0177-cu130-linux-x86_64": {
+      "engine": "strata-qwen4",
+      "version": "0.1.77",
+      "source_repo": "https://github.com/Niko1221/Strata",
+      "source_commit": "3f72fa282604d2405e00a73c928c5076bc0c0df0",
+      "source_scope": "Preparation split/MTP tools byte-matched to source_commit; bundled Control COMMIT c6957016d3345de2c4e1c8121cbf5f11dc6e0250. Engine BUILD.json identifies release0.1.77, not a source commit.",
+      "platform": "linux-x86_64",
+      "cuda": "13.0",
+      "cuda_archs": [
+        "75",
+        "86",
+        "89",
+        "120"
+      ],
+      "glibc_min": "2.34",
+      "driver_min": "580.65",
+      "verification": "Both release archives SHA-256 checked locally; bundled Python import and engine --version passed on WSL. --help prints then segfaults on local WSL; assigned L4 model validation pending.",
+      "artifacts": [
+        {
+          "role": "engine",
+          "filename": "strata-q4-lite-0.1.77-linux-x86_64-cuda-cuda13.tar.gz",
+          "url": "https://github.com/Niko1221/Strata/releases/download/v0.2.29/strata-q4-lite-0.1.77-linux-x86_64-cuda-cuda13.tar.gz",
+          "size": 717974995,
+          "sha256": "d158125045a892f4e403f633b00c272c32ff5de99dbc5c36f4581b9a098c7c41"
+        },
+        {
+          "role": "control",
+          "filename": "strata-control-0.1.77-linux-x86_64.tar.gz",
+          "url": "https://github.com/Niko1221/Strata/releases/download/v0.2.29/strata-control-0.1.77-linux-x86_64.tar.gz",
+          "size": 96666553,
+          "sha256": "211d41214fe31399e2e84acf320ce56c974bf5eb5c000853a5e55165f6c9bc82"
+        }
+      ],
+      "dflash2": {
+        "repo": "RadixArk/Qwen4-35B-A3B-Dflash2",
+        "revision": "162f0a55c9d0649a91eaf7d4514df15f6c5c95c8",
+        "license": "Apache-2.0",
+        "pack_bytes": 405419008,
+        "pack_sha256": "0396fbc9a0569ec33e3890408491ccb1dc7e5c2fc5e771a58763293beed21d29",
+        "artifacts": [
+          {
+            "filename": "model.safetensors",
+            "url": "https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2/resolve/162f0a55c9d0649a91eaf7d4514df15f6c5c95c8/model.safetensors",
+            "size": 790326352,
+            "sha256": "50dd263ecee4e8e8ec26c1a7c3d3b9630450305483c35cad2f4b60cb7ad3dc9d"
+          },
+          {
+            "filename": "config.json",
+            "url": "https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2/resolve/162f0a55c9d0649a91eaf7d4514df15f6c5c95c8/config.json",
+            "size": 2072,
+            "sha256": "62812584d0cb5a1824a8141d7996cd546a97df952fe785a8e6e0c07e96a0801f"
+          }
+        ]
+      }
+    }
+  },
+  "publications": {
+    "cloudflared": {
+      "filename": "cloudflared-linux-amd64",
+      "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-linux-amd64",
+      "size": 40420102,
+      "sha256": "55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef",
+      "version": "2026.12.0"
+    }
+  }
+}

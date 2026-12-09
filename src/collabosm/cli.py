@@ -21,7 +21,13 @@ from collabosm import shortcut as shortcut_mod
 from collabosm.colab.auth import auth_logout, auth_status, run_oauth_login
 from collabosm.colab.client import ColabClient
 from collabosm.colab.provisioner import ColabProvisioner
-from collabosm.config import UPSTREAM_DIR, ServerSettings, default_state_dir, resolve_recipes_path
+from collabosm.config import (
+    DEFAULT_PROXY_TIMEOUT_S,
+    UPSTREAM_DIR,
+    ServerSettings,
+    default_state_dir,
+    resolve_recipes_path,
+)
 from collabosm.control import ControlPlane
 from collabosm.server import app_answers, create_app
 
@@ -38,12 +44,35 @@ recipes_app = typer.Typer(help="Inspect and validate GPU/model recipes.")
 auth_app = typer.Typer(help="Manage Google Colab OAuth authentication.")
 build_app = typer.Typer(help="Validate custom patches and build Python/CUDA runtime artifacts.")
 release_app = typer.Typer(help="Prepare, tag, and publish SemVer releases and changelogs.")
-flow_app = typer.Typer(help="Corporate GitFlow branch lifecycle automation (master + develop).")
+flow_app = typer.Typer(help="Create topic branches from main and open draft PRs back to main.")
 app.add_typer(recipes_app, name="recipes")
 app.add_typer(auth_app, name="auth")
 app.add_typer(build_app, name="build")
 app.add_typer(release_app, name="release")
 app.add_typer(flow_app, name="flow")
+
+
+@app.command("mcp")
+def mcp_command(
+    transport: Annotated[str, typer.Option(help="stdio or streamable-http (loopback + bearer)")] = "stdio",
+    control_url: Annotated[str, typer.Option(help="Existing local Control Plane")] = "http://127.0.0.1:3020",
+    port: Annotated[int, typer.Option(min=1, max=65535)] = 3021,
+) -> None:
+    """Expose runtime management and VM Bash through the official MCP SDK v2."""
+    import logging
+
+    from collabosm.mcp_server import ControlClient, LocalBearerGate, create_mcp
+
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    client = ControlClient(control_url, default_state_dir())
+    server = create_mcp(client)
+    if transport == "stdio":
+        server.run(transport="stdio")
+    elif transport == "streamable-http":
+        asgi = server.streamable_http_app(host="127.0.0.1", stateless_http=True, json_response=True)
+        uvicorn.run(LocalBearerGate(asgi, client), host="127.0.0.1", port=port, log_level="warning")
+    else:
+        raise typer.BadParameter("transport must be stdio or streamable-http")
 
 
 def _wants_browser(no_browser: bool) -> bool:
@@ -124,7 +153,7 @@ def default_cmd(
     if ctx.invoked_subcommand is None:
         settings = ServerSettings(
             port=int(os.environ.get("FRONTEND_PORT", "3020")),
-            session=os.environ.get("COLLABOSM_SESSION", "collabosm"),
+            session=os.environ.get("COLLABOSM_SESSION", ""),
             external_endpoint=os.environ.get("COLLABOSM_EXTERNAL"),
             external_key=os.environ.get("COLLABOSM_EXTERNAL_KEY"),
             open_browser=_wants_browser(False),
@@ -137,9 +166,9 @@ def default_cmd(
 def serve_cmd(
     host: Annotated[str, typer.Option(help="Bind host.")] = "127.0.0.1",
     port: Annotated[int, typer.Option(envvar="FRONTEND_PORT", help="Bind port.")] = 3020,
-    ctx_default: Annotated[int, typer.Option("--ctx", help="Default WebUI context meter ceiling.")] = 614224,
-    timeout: Annotated[float, typer.Option(help="Upstream proxy timeout in seconds.")] = 600.0,
-    session: Annotated[str, typer.Option(envvar="COLLABOSM_SESSION", help="Colab session name.")] = "collabosm",
+    ctx_default: Annotated[int, typer.Option("--ctx", help="Default WebUI context meter ceiling.")] = 1048576,
+    timeout: Annotated[float, typer.Option(help="Upstream read timeout in seconds.")] = DEFAULT_PROXY_TIMEOUT_S,
+    session: Annotated[str, typer.Option(envvar="COLLABOSM_SESSION", help="Colab session name.")] = "",
     budget_cu: Annotated[float, typer.Option(help="Monthly compute unit budget.")] = 200.0,
     idle_stop_min: Annotated[int, typer.Option(help="Auto-stop VM after N idle minutes.")] = 20,
     max_session_h: Annotated[float, typer.Option(help="Maximum single session duration in hours.")] = 6.0,
@@ -154,6 +183,7 @@ def serve_cmd(
     external_model: Annotated[str | None, typer.Option(help="Display label for external endpoint.")] = None,
     no_browser: Annotated[bool, typer.Option("--no-browser", help="Do not open the browser.")] = False,
     no_shortcut: Annotated[bool, typer.Option("--no-shortcut", help="Do not create a desktop shortcut.")] = False,
+    recover_stale_ssh: Annotated[bool, typer.Option(help="Close a stale SSH connection on the recorded VM at startup.")] = False,
 ) -> None:
     """Start the local Control Plane UI and OpenAI-compatible gateway."""
     settings = ServerSettings(
@@ -170,6 +200,7 @@ def serve_cmd(
         external_endpoint=external_endpoint,
         external_key=external_key,
         external_model=external_model,
+        recover_stale_ssh=recover_stale_ssh,
         open_browser=_wants_browser(no_browser),
         create_shortcut=not (no_shortcut or os.environ.get("COLLABOSM_NO_SHORTCUT") == "1"),
     )
@@ -179,7 +210,7 @@ def serve_cmd(
 @app.command("up")
 def up_cmd(
     recipe: Annotated[str | None, typer.Option("--recipe", "-r", help="Recipe ID.")] = None,
-    session: Annotated[str, typer.Option("--session", "-s", help="Colab session name.")] = "collabosm",
+    session: Annotated[str, typer.Option("--session", "-s", help="Colab session name.")] = "",
     override: Annotated[
         list[str] | None, typer.Option("--override", "-o", help="Runtime env override KEY=VALUE (repeatable).")
     ] = None,
@@ -204,7 +235,7 @@ def up_cmd(
 
 @app.command("down")
 def down_cmd(
-    session: Annotated[str, typer.Option("--session", "-s", help="Colab session name.")] = "collabosm",
+    session: Annotated[str, typer.Option("--session", "-s", help="Colab session name.")] = "",
     endpoint: Annotated[str | None, typer.Option("--endpoint", "-e", help="Endpoint ID to reattach first.")] = None,
 ) -> None:
     """Stop the billing Colab GPU session."""
@@ -283,7 +314,7 @@ def recipes_list(
             r["status"],
             r["card"],
             r["model"],
-            f"{r['cu_per_hour']:.2f}",
+            f"{r['cu_per_hour']:.2f}" if r["cu_per_hour"] is not None else "unknown",
             ctx_str,
             f"~{r['eta_min']}m" if r["eta_min"] is not None else "?",
         )
@@ -454,7 +485,7 @@ def build_runtime_cmd(
     tag: Annotated[str | None, typer.Option("--tag", help="Release tag label for artifact naming.")] = None,
     watch: Annotated[bool, typer.Option("--watch", help="Stream GitHub Actions run progress.")] = False,
 ) -> None:
-    """Dispatch a patched CUDA runtime build on GitHub Actions (`build-runtime.yml`)."""
+    """Retired: runtime compilation no longer runs on GitHub Actions."""
     root = runtime_spec.find_repo_root()
     manifest = runtime_spec.load_runtime_manifest(root / "runtime.toml")
     try:
@@ -506,10 +537,10 @@ def release_changelog_cmd(
 @release_app.command("prepare")
 def release_prepare_cmd(
     bump: Annotated[str, typer.Argument(help="major | minor | patch | rc | explicit SemVer (e.g. 0.3.0)")],
-    branch: Annotated[bool, typer.Option("--branch/--no-branch", help="Create GitFlow release/<tag> branch.")] = True,
+    branch: Annotated[bool, typer.Option("--branch/--no-branch", help="Create a release/<tag> topic branch.")] = True,
     dry_run: Annotated[bool, typer.Option("--dry-run", help="Preview changes without modifying files.")] = False,
 ) -> None:
-    """Bump SemVer, update CHANGELOG.md, and optionally create a GitFlow release branch."""
+    """Bump SemVer, update CHANGELOG.md, and optionally create a release topic branch."""
     root = runtime_spec.find_repo_root()
     cur = release.current_version(root)
     nxt = cur.bump(bump)
@@ -544,7 +575,7 @@ def release_publish_cmd(
     tag: Annotated[str | None, typer.Argument(help="SemVer tag (default v<pyproject version>).")] = None,
     no_push: Annotated[bool, typer.Option("--no-push", help="Create local tag without pushing to origin.")] = False,
 ) -> None:
-    """Create annotated SemVer tag and push to origin (triggers release.yml + CUDA build)."""
+    """Create annotated SemVer tag and push to origin (CI checks only; no publication)."""
     root = runtime_spec.find_repo_root()
     ver = release.SemVer.parse(tag) if tag else release.current_version(root)
     ok, msg = release.publish_tag(root, ver, push=not no_push)
@@ -559,16 +590,16 @@ def release_publish_cmd(
 
 @flow_app.command("status")
 def flow_status_cmd() -> None:
-    """Show GitFlow branch topology and active work branches."""
+    """Show the trunk and local topic branches."""
     root = runtime_spec.find_repo_root()
     console.print_json(json.dumps(gitflow.flow_status(root)))
 
 
 @flow_app.command("init")
 def flow_init_cmd(
-    push: Annotated[bool, typer.Option("--push", help="Push master and develop to origin.")] = False,
+    push: Annotated[bool, typer.Option("--push", help="Push main to origin when setting up a new remote.")] = False,
 ) -> None:
-    """Ensure GitFlow branches (`master` + `develop`) exist."""
+    """Verify that the local main branch exists."""
     root = runtime_spec.find_repo_root()
     try:
         notes = gitflow.init_flow(root, push=push)
@@ -584,7 +615,7 @@ def flow_start_cmd(
     kind: Annotated[str, typer.Argument(help="feature | patch | release | hotfix")],
     name: Annotated[str, typer.Argument(help="Short lowercase branch slug (e.g. qsa-int8-indexer)")],
 ) -> None:
-    """Create a GitFlow work branch from the proper base (`develop` or `master`)."""
+    """Create a topic branch from local main."""
     root = runtime_spec.find_repo_root()
     try:
         created = gitflow.start_branch(root, kind, name)
@@ -599,7 +630,7 @@ def flow_finish_cmd(
     title: Annotated[str | None, typer.Option("--title", "-t", help="Conventional PR title.")] = None,
     local: Annotated[bool, typer.Option("--local", help="Merge locally (--no-ff) instead of opening a PR.")] = False,
 ) -> None:
-    """Finish active GitFlow branch: push and open PR via `gh` (or `--local` merge)."""
+    """Push the active topic branch and open a draft PR to main."""
     root = runtime_spec.find_repo_root()
     try:
         res = gitflow.finish_branch(root, open_pr=not local, local_merge=local, title=title)

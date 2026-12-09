@@ -71,6 +71,7 @@ def _install_fake_colab_cli(monkeypatch, *, runtime_cls, client_obj, session_rec
 
 
 def test_exec_code_refreshes_token_and_handles_timeout(monkeypatch) -> None:
+    monkeypatch.setenv("COLLABOSM_EXEC_TRANSPORT", "kernel")
     calls: list[tuple[str, str]] = []
 
     class _FakeRuntime:
@@ -105,36 +106,36 @@ def test_exec_code_refreshes_token_and_handles_timeout(monkeypatch) -> None:
     assert "timed out" in out_to
 
 
-def test_restore_or_create_retries_transient_503(monkeypatch, tmp_path) -> None:
-    class _DummyRuntime:
-        pass
+def test_new_uses_cli_generated_identity_without_name(monkeypatch) -> None:
+    _install_fake_colab_cli(monkeypatch, runtime_cls=object, client_obj=SimpleNamespace())
+    from colab_cli.common import state
+    records = {}
+    state.store.list = lambda: records.copy()
+    calls = []
 
-    attempts = {"n": 0}
-    assignment = SimpleNamespace(
-        endpoint="ep-l4",
-        accelerator=SimpleNamespace(value="L4"),
-        machine_shape=SimpleNamespace(name="STANDARD"),
-        runtime_proxy_info=SimpleNamespace(url="https://l4", token="tok"),
-    )
-
-    fake_client = SimpleNamespace(list_assignments=lambda: [])
-    err_cls = _install_fake_colab_cli(monkeypatch, runtime_cls=_DummyRuntime, client_obj=fake_client)
-
-    def _assign(*_args, **_kwargs):
-        attempts["n"] += 1
-        if attempts["n"] < 2:
-            raise err_cls("503 Service Unavailable", status_code=503, response_body="Error 503")
-        return assignment
-
-    fake_client.assign = _assign
-    monkeypatch.setattr("collabosm.colab.client.time.sleep", lambda _s: None)
-    monkeypatch.setattr("collabosm.colab.client.COLAB_REGISTRY", tmp_path / "sessions.json")
-
+    def run_cli(args, **kwargs):
+        calls.append(args)
+        records["a1b2c3"] = SimpleNamespace(name="a1b2c3", endpoint="ep-l4", accelerator="L4", machine_shape="STANDARD")
+        return 0, "[colab] Creating session 'a1b2c3'...\\n[colab] Session READY."
     client = ColabClient()
-    rc, result = client.restore_or_create("test-sess", accelerator="L4", shape="st", verify=False)
+    monkeypatch.setattr(client, "run_cli", run_cli)
+    rc, result = client.restore_or_create(accelerator="L4", shape="st", verify=False)
     assert rc == 0
-    assert attempts["n"] == 2
-    assert result["endpoint"] == "ep-l4"
+    assert calls == [["new", "--gpu", "L4"]]
+    assert result["session"] == "a1b2c3"
+    assert result["created"] is True
+
+
+def test_allocation_error_is_not_retried_or_automatically_stopped(monkeypatch) -> None:
+    _install_fake_colab_cli(monkeypatch, runtime_cls=object, client_obj=SimpleNamespace())
+    from colab_cli.common import state
+    state.store.list = lambda: {}
+    client = ColabClient()
+    calls = []
+    monkeypatch.setattr(client, "run_cli", lambda args, **kw: (calls.append(args) or (124, "timed out")))
+    rc, result = client.restore_or_create(accelerator="L4", shape="st", verify=False)
+    assert rc == 124 and result["allocation_unknown"]
+    assert len(calls) == 1
 
 
 def test_start_bootstrap_uses_detached_popen() -> None:

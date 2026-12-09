@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 
 from typer.testing import CliRunner
 
@@ -16,7 +17,8 @@ def test_bundled_registry_is_valid_and_meets_614k_floor() -> None:
     reg = recipes.load()
     assert recipes.validate(reg) == []
     rows = recipes.flat(reg)
-    assert len(rows) == 21
+    assert {row["id"] for row in rows} == {row["id"] for row in reg["recipes"]}
+    assert {"T4", "L4", "G4", "H100", "A100"} <= {row["accelerator"] for row in rows}
     for row in rows:
         if row["engine"] in recipes.LLAMA_ENGINES or row["engine"] == "vllm":
             continue  # llama.cpp and vLLM run at native/configured window, no YaRN floor
@@ -33,6 +35,28 @@ def test_orca_a100_80g_defaults_to_1m_context() -> None:
     assert env["STRATA_ROPE_SCALING"] == "yarn"
     assert env["STRATA_ROPE_SCALE"] == "4"
     assert env["STRATA_YARN_ORIG_CTX"] == "262144"
+
+
+def test_l4_default_uses_a_shared_dynamic_vllm_pool() -> None:
+    reg = recipes.load()
+    env = recipes.launch_env(reg, reg["default_recipe"])
+    assert env["ACCELERATOR"] == "L4"
+    assert env["VLLM_CONTEXT"] == "1048576"
+    assert env["VLLM_KV_DTYPE"] == "nvfp4"
+    assert env["VLLM_DRAFTING"] == "mtp"
+    assert env["VLLM_MAX_NUM_SEQS"] == "32"
+    assert env["VLLM_LONG_PREFILL_THRESHOLD"] == "256"
+    engram = json.loads(env["VLLM_ENGRAM_CONFIG"])
+    assert engram["cpu_offload"] is True
+    assert engram["disk_offload"] is False
+
+
+def test_qwen4_vllm_cache_layout_is_explicit_and_reversible() -> None:
+    reg = recipes.load()
+    row = next(row for row in recipes.flat(reg) if row["id"] == reg["default_recipe"])
+    assert "VLLM_KV_CACHE_LAYOUT" not in row["env"]
+    assert recipes.normalize_overrides(row, {"kv_layout": "BLHNC"}) == {"VLLM_KV_CACHE_LAYOUT": "BLHNC"}
+    assert recipes.normalize_overrides(row, {"kv_layout": "auto"}) == {"VLLM_KV_CACHE_LAYOUT": ""}
 
 
 def test_normalize_overrides_clamps_614k_to_1m_and_computes_yarn() -> None:
@@ -94,7 +118,7 @@ def test_cli_recipes_commands() -> None:
     runner = CliRunner()
     res_check = runner.invoke(app, ["recipes", "check"])
     assert res_check.exit_code == 0
-    assert "21 recipes" in res_check.stdout
+    assert f'{len(recipes.load()["recipes"])} recipes' in res_check.stdout
 
     res_vmenv = runner.invoke(app, ["recipes", "vmenv", MAYA_RECIPE_ID])
     assert res_vmenv.exit_code == 0
@@ -120,10 +144,11 @@ def test_qwen4_recipes_cover_every_gpu_and_default_to_1m_native_context() -> Non
         assert env["LLAMA_FLAVOR"] == "mainline"
         assert env["LLAMA_CONTEXT"] == "1048576"
         assert env["MODEL_GATE"] == "hf"
-        assert env["LLAMA_RELEASE_TAG"] == "runtime-llamacpp-b12973"
+        assert env["LLAMA_RELEASE_TAG"] == "b13099"
         assert len(env["LLAMA_COMMIT"]) == 40
         assert "-ot per_layer_token_embd=CPU" in env["LLAMA_ARGS"]
-    assert recipes.launch_env(reg, "l4/qwen4-35b-a3b-orca-33g")["LLAMA_ENGINE_ARGS"] == "-nkvo"
+    args = recipes.launch_env(reg, "l4/qwen4-35b-a3b-orca-33g")["LLAMA_ENGINE_ARGS"]
+    assert "-nkvo" not in args and "--n-cpu-moe 40" in args and "-ub 128" in args
     assert "LLAMA_ENGINE_ARGS" not in recipes.launch_env(reg, "a100-40g/qwen4-35b-a3b-orca-33g")
 
 
@@ -181,7 +206,7 @@ def test_llama_vmenv_renders_quoted_args_for_the_vm() -> None:
     out = recipes.render_vmenv(reg, "l4/qwen4-35b-a3b-orca-33g", environ={})
     assert "export ENGINE=llamacpp" in out
     assert "export LLAMA_CONTEXT=1048576" in out
-    assert "export LLAMA_ENGINE_ARGS=-nkvo" in out
+    assert "export LLAMA_ENGINE_ARGS='--n-cpu-moe 40 -ub 128'" in out
     assert "LLAMA_ARGS='-ngl 99" in out
 
 
@@ -196,3 +221,12 @@ def test_vllm_orca_recipe_pins_and_env() -> None:
     assert env["VLLM_TOOL_PARSER"] == "qwen4"
     assert env["VLLM_REASONING_PARSER"] == "qwen4"
     assert "cpu_offload" in env["VLLM_ENGRAM_CONFIG"]
+
+
+def test_partial_llama_knob_change_preserves_placement_and_unified_context():
+    row = next(r for r in recipes.flat(recipes.load()) if r['id'] == 'l4/qwen4-35b-a3b-orca-33g')
+    env = recipes.normalize_overrides(row, {'ubatch': 256, 'parallel_slots': 32})
+    args = env['LLAMA_ENGINE_ARGS']
+    assert '--n-cpu-moe 40' in args and '-ub 256' in args
+    assert '-np 32' in args and '--kv-unified-per-slot 1048576' in args
+    assert '-nkvo' not in args

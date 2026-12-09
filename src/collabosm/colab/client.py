@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,7 +28,7 @@ from collabosm.config import VM_DIR
 
 NO_WINDOW = {"creationflags": 0x08000000} if os.name == "nt" else {}
 SESSION_LINE = re.compile(
-    r"^\s*\[(?P<name>[^\]]+)\]\s+(?P<endpoint>\S+)\s*\|\s*Hardware:\s*(?P<hw>[^|\n]+)",
+    r"^\s*\[(?P<name>[^\]]*)\]\s+(?P<endpoint>\S+)\s*\|\s*Hardware:\s*(?P<hw>[^|\n]+)",
     re.M,
 )
 HEARTBEAT_MARK = "HEARTBEAT_LINE "
@@ -68,7 +69,8 @@ def _subproc_env() -> dict[str, str]:
 
 def colab_cli_argv() -> list[str]:
     exe = os.environ.get("COLAB")
-    return [exe] if exe else [sys.executable, "-m", "collabosm.colab.cli_bridge"]
+    installed = exe or shutil.which("colab")
+    return [installed] if installed else [sys.executable, "-m", "collabosm.colab.cli_bridge"]
 
 
 @dataclass(slots=True)
@@ -84,7 +86,24 @@ class KeepaliveResult:
 class ColabClient:
     """Operations against Google Colab via google-colab-cli."""
 
+    def supported_gpus(self) -> list[str] | None:
+        """Discover accelerator names from the CLI that actually performs allocation."""
+        code, output = self.run_cli(["new", "--help"], timeout=10)
+        help_text = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", output).replace("│", " ")
+        match = re.search(r"GPU accelerator variant\.\s*Supported:\s*([\w,\s-]+)\.", help_text)
+        if code or not match:
+            return None
+        return list(dict.fromkeys(gpu.strip().upper() for gpu in match[1].split(",")))
+
     def run_cli(self, args: list[str], *, timeout: float | None = 120.0) -> tuple[int, str]:
+        if args[:1] == ["upload"] and os.name != "nt" and os.environ.get("COLLABOSM_EXEC_TRANSPORT") != "kernel":
+            session, source, destination = args[2:5]
+            encoded = base64.b64encode(Path(source).read_bytes()).decode("ascii")
+            code = ("import base64,pathlib\n"
+                    f"pathlib.Path({destination!r}).write_bytes(base64.b64decode({encoded!r}))\n"
+                    "print('UPLOADED')")
+            ok, output = self.exec_code(session, code, timeout=timeout or 120)
+            return (0 if ok else 1), output
         argv = colab_cli_argv() + list(args)
         try:
             res = subprocess.run(
@@ -139,11 +158,21 @@ class ColabClient:
         sign_in = needs_sign_in(out)
         sessions = parse_sessions(out)
         raw = "\n".join(out.splitlines()[-6:])
-        answered = bool(sessions) or "No active sessions found" in out
+        answered = bool(sessions) or "No active sessions found" in out or "No active sessions." in out
         return (sessions if answered else None), raw, sign_in
 
     def fetch_file(self, session: str, remote_path: str, *, timeout: float = 90.0) -> str | None:
         """Download a small file from the VM via the contents API (`colab download`)."""
+        if os.name != "nt" and os.environ.get("COLLABOSM_EXEC_TRANSPORT") != "kernel":
+            code = ("import pathlib,base64\n"
+                    f"p=pathlib.Path({remote_path!r})\n"
+                    "print('FILE_DATA '+base64.b64encode(p.read_bytes()).decode() if p.is_file() else 'FILE_MISSING')")
+            ok, output = self.exec_code(session, code, timeout=min(timeout, 30))
+            if ok:
+                for line in output.splitlines():
+                    if line.startswith("FILE_DATA "):
+                        return base64.b64decode(line[10:]).decode("utf-8", "replace").strip()
+            return None
         with tempfile.TemporaryDirectory(prefix="collabosm-fetch-") as work:
             dest = Path(work) / "file"
             self.run_cli(["download", "-s", session, remote_path, str(dest)], timeout=timeout)
@@ -159,6 +188,17 @@ class ColabClient:
         on_line: Callable[[str], None] | None = None,
     ) -> int:
         emit = on_line or (lambda _s: None)
+        if not session:
+            emit("[down] no CLI session identity; refusing shutdown")
+            return 2
+        if endpoint:
+            ensure_termios_compat()
+            from colab_cli.common import state
+
+            record = state.store.get(session)
+            if record is not None and record.endpoint != endpoint:
+                emit("[down] session now names a different endpoint; refusing shutdown")
+                return 2
         if endpoint:
             res = self.keepalive(session, endpoint, ping=False, heartbeat=False)
             if res.kind == "ok":
@@ -340,6 +380,21 @@ class ColabClient:
         ensure_termios_compat()
         from colab_cli.common import state
 
+        if os.name != "nt" and os.environ.get("COLLABOSM_EXEC_TRANSPORT") != "kernel":
+            from collabosm.config import default_state_dir
+            from collabosm.transport import SSHTransport
+
+            record = state.store.get(session)
+            if record is None:
+                return False, "No registered CLI session; SSH will not allocate one"
+            try:
+                transport = getattr(self, "_ssh_transport", None) or SSHTransport(default_state_dir())
+                self._ssh_transport = transport
+                transport.ensure(session, record.endpoint)
+                return transport.exec_python(code, timeout=timeout)
+            except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+                return False, f"SSH execution unavailable: {type(exc).__name__}: {str(exc)[-200:]}"
+
         attempts = 2 if refresh else 1
         last_res: tuple[bool, str] = (False, "no result")
         for attempt in range(attempts):
@@ -398,219 +453,73 @@ class ColabClient:
 
     def restore_or_create(
         self,
-        session: str,
+        session: str | None = None,
         *,
         accelerator: str,
         shape: str = "hm",
-        min_vram_gib: float = 70.0,
+        min_vram_gib: float = 0.0,
         max_vram_gib: float | None = None,
         force_new: bool = False,
         verify: bool = True,
         on_line: Callable[[str], None] | None = None,
     ) -> tuple[int, dict[str, Any]]:
-        """Re-attach an existing/orphaned Colab assignment or create one with explicit shape=hm."""
+        """Create through the CLI without a name, or attach one explicitly selected ID."""
         ensure_termios_compat()
-        emit = on_line or (lambda _s: None)
-        from colab_cli.client import ColabRequestError, Shape, TooManyAssignmentsError
-        from colab_cli.commands.session import Accelerator, Variant
         from colab_cli.common import state
-        from colab_cli.state import SessionState
 
-        def _attached_shape(assignment: Any) -> str:
-            return str(getattr(getattr(assignment, "machine_shape", None), "name", "?"))
-
-        def _describe(assignment: Any) -> str:
-            acc = getattr(getattr(assignment, "accelerator", None), "value", "?")
-            return f"{assignment.endpoint} accel={acc} shape={_attached_shape(assignment)}"
-
-        def _claimed(except_name: str) -> set[str]:
-            try:
-                reg = json.loads(COLAB_REGISTRY.read_text(encoding="utf-8"))
-            except Exception:
-                return set()
-            return {
-                rec["endpoint"]
-                for name, rec in reg.items()
-                if name != except_name and isinstance(rec, dict) and rec.get("endpoint")
-            }
-
-        def _register(
-            endpoint: str, token: str, url: str, accel: str, shape_note: str, assignment: Any = None
-        ) -> None:
-            state.store.add(
-                SessionState(
-                    name=session,
-                    token=token,
-                    url=url,
-                    endpoint=endpoint,
-                    variant="GPU",
-                    accelerator=accel,
-                    **(extra_session_fields(SessionState, assignment) if assignment else {}),
-                )
-            )
-            with contextlib.suppress(Exception):
-                state.history.log_event(
-                    session,
-                    "session_registered",
-                    {"endpoint": endpoint, "accelerator": accel, "shape": shape_note},
-                )
-
-        try:
-            live = list(state.client.list_assignments())
-        except Exception as exc:
-            emit(f"[restore] cannot read assignments: {exc!r}")
-            return 5, {}
-
-        mine = state.store.get(session)
-        caught = _claimed(session)
-        for _ in range(2):
-            if not mine or any(a.endpoint == mine.endpoint for a in live):
-                break
-            emit(f"[restore] {mine.endpoint} is not listed; asking again in 5 s before treating it as gone")
-            time.sleep(5)
-            try:
-                live = list(state.client.list_assignments())
-            except Exception as exc:
-                emit(f"[restore] cannot read assignments: {exc!r}")
+        emit = on_line or (lambda _s: None)
+        records = state.store.list()
+        # The old default was a label, never an identity to create or adopt.
+        requested = session if session and session != "collabosm" else None
+        created = False
+        rc = 0
+        if requested and not force_new:
+            record = records.get(requested)
+            if record is None:
+                emit("[allocation] selected CLI session does not exist; no new VM was requested")
                 return 5, {}
-
-        if mine and any(a.endpoint == mine.endpoint for a in live):
-            a = next(a for a in live if a.endpoint == mine.endpoint)
-            legacy_keep_alive(state.client, mine.endpoint)
-            _register(
-                a.endpoint,
-                a.runtime_proxy_info.token,
-                a.runtime_proxy_info.url,
-                accelerator,
-                _attached_shape(a),
-                assignment=a,
-            )
-            emit(f"[restore] re-issued token for existing registration: {_describe(a)}")
-            endpoint, granted, created = a.endpoint, _attached_shape(a), False
         else:
-            adopt = [
-                a
-                for a in live
-                if a.endpoint not in caught
-                and getattr(getattr(a, "accelerator", None), "value", "") == accelerator
-            ]
-            if adopt and not force_new:
-                a = adopt[0]
-                legacy_keep_alive(state.client, a.endpoint)
-                _register(
-                    a.endpoint,
-                    a.runtime_proxy_info.token,
-                    a.runtime_proxy_info.url,
-                    accelerator,
-                    _attached_shape(a),
-                    assignment=a,
-                )
-                emit(f"[restore] adopted orphaned assignment {_describe(a)} (no new VM, no new billing)")
-                endpoint, granted, created = a.endpoint, _attached_shape(a), False
-            else:
-                for a in live:
-                    mark = " (claimed by another local session)" if a.endpoint in caught else ""
-                    emit(f"[restore] live: {_describe(a)}{mark}")
-                acc_enum = getattr(Accelerator, accelerator.upper(), None)
-                if acc_enum is None:
-                    emit(f"[restore] unknown accelerator {accelerator}")
-                    return 2, {}
-
-                shape_enum = Shape.HIGH_RAM if shape == "hm" else Shape.STANDARD
-                res = None
-                for attempt in range(1, 4):
-                    try:
-                        res = state.client.assign(
-                            uuid.uuid4(),
-                            variant=Variant.GPU,
-                            accelerator=acc_enum,
-                            shape=shape_enum,
-                        )
-                        break
-                    except TooManyAssignmentsError:
-                        emit("[restore] too many assignments on this account")
-                        return 3, {}
-                    except ColabRequestError as exc:
-                        body = (getattr(exc, "response_body", "") or "").strip()[:300]
-                        is_transient = getattr(exc, "status_code", None) in (502, 503, 504) or "503" in str(exc) or "503" in body
-                        if is_transient and attempt < 3:
-                            wait_s = 3 * attempt
-                            emit(f"[restore] transient Colab 503 on assign ({attempt}/3); retrying in {wait_s} s")
-                            time.sleep(wait_s)
-                            continue
-                        emit(f"[restore] assign failed: {type(exc).__name__}: {exc} {body}".rstrip())
-                        return 4, {}
-                    except Exception as exc:
-                        emit(f"[restore] assign failed: {type(exc).__name__}: {exc}")
-                        return 4, {}
-                if res is None:
-                    return 4, {}
-
-                _register(
-                    res.endpoint,
-                    res.runtime_proxy_info.token,
-                    res.runtime_proxy_info.url,
-                    acc_enum.value,
-                    shape,
-                    assignment=res,
-                )
-                granted = "?"
-                try:
-                    for a in state.client.list_assignments():
-                        if a.endpoint == res.endpoint:
-                            granted = _attached_shape(a)
-                except Exception:
-                    pass
-                emit(f"[restore] created {session} endpoint={res.endpoint} granted shape={granted}")
-                endpoint, created = res.endpoint, True
-
+            args = ["new", "--gpu", accelerator]
+            if shape == "hm":
+                args.append("--high-mem")
+            rc, output = self.run_cli(args, timeout=180)
+            # The ID is generated and persisted by colab new, not by collabosm.
+            match = re.search(r"Creating session '([^']+)'", output)
+            records_after = state.store.list()
+            name = match.group(1) if match else None
+            record = records_after.get(name) if name else None
+            if record is None:
+                # An ambiguous allocation must not be retried or guessed.
+                emit("[allocation] allocation result is unknown; reconcile Colab before starting again")
+                return rc or 12, {"allocation_unknown": True}
+            created = True
         result: dict[str, Any] = {
-            "name": session,
-            "endpoint": endpoint,
-            "granted_shape": granted,
+            "session": record.name,
+            "name": record.name,
+            "endpoint": record.endpoint,
             "created": created,
+            "granted_shape": getattr(record, "machine_shape", None),
         }
-
+        emit("COLLABOSM_EVENT " + json.dumps({"type": "allocation", **result}))
+        if rc:
+            emit("[allocation] CLI returned an error after registering an allocation; VM preserved")
+            return rc, result
+        actual = getattr(record, "accelerator", accelerator)
+        if actual != accelerator:
+            emit("[allocation] accelerator differs from requested profile; VM preserved")
+            return 6, result
         if verify:
-            info = self._probe_gpu(session, emit=emit)
+            info = self._probe_gpu(record.name, emit=emit)
+            result["probe"] = info
             if info is None:
-                emit("[restore] !! the VM did not answer the probe; the kernel may still be starting")
-                result["probe"] = None
-                if max_vram_gib is not None:
-                    emit("[restore] !! refusing a size-capped recipe without a VRAM measurement")
-                    if created:
-                        self.run_cli(["stop", "-s", session], timeout=300)
-                        result["stopped"] = True
-                    return 11, result
-            else:
-                result["probe"] = info
-                vram = info.get("vram_GiB")
-                emit(
-                    f"[restore] box: {info.get('device')} | vram {vram if vram is not None else -1:.1f} GiB | "
-                    f"ram {info.get('ram_GiB')} GiB | cc {info.get('cc')} | "
-                    f"python {info.get('python')} | disk {info.get('disk_free')} free"
-                )
-                if vram is not None and vram < min_vram_gib:
-                    emit(
-                        f"[restore] !! {vram:.1f} GiB VRAM is below the {min_vram_gib:.1f} GiB this recipe needs."
-                    )
-                    if created or shape == "hm":
-                        emit(f"[restore]    stopping {session} now, before any download; exit 6")
-                        self.run_cli(["stop", "-s", session], timeout=300)
-                        result["stopped"] = True
-                    return 6, result
-                if max_vram_gib is not None and (vram is None or vram > max_vram_gib):
-                    emit(
-                        f"[restore] !! refusing size-capped recipe: measured VRAM "
-                        f"{'unknown' if vram is None else f'{vram:.1f} GiB'} exceeds cap {max_vram_gib:.1f} GiB"
-                    )
-                    if created:
-                        emit(f"[restore]    stopping the newly-created {session} before upload; exit 11")
-                        self.run_cli(["stop", "-s", session], timeout=300)
-                        result["stopped"] = True
-                    return 11, result
-
-        emit(f"[restore] ready: session '{session}' -> {endpoint}")
+                emit("[allocation] probe unavailable; VM preserved for retry")
+                return 11, result
+            vram = info.get("vram_GiB")
+            if vram is None or vram < min_vram_gib or (max_vram_gib is not None and vram > max_vram_gib):
+                emit("[allocation] measured VRAM does not match this profile; VM preserved")
+                return 6, result
+            emit(f"[restore] box: {info.get('device')} | vram {vram:.1f} GiB | ram {info.get('ram_GiB')} GiB")
+        emit(f"[restore] ready: session '{record.name}' -> {record.endpoint}")
         return 0, result
 
     def _probe_gpu(

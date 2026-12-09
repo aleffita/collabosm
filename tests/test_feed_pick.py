@@ -132,7 +132,9 @@ def _run_picker(card: int) -> str:
         mock.patch.object(Path, "exists", lambda self: True),
         mock.patch("builtins.print"),
         mock.patch.object(sys, "argv", ["installer", "/tmp/fakeroot"]),
-        mock.patch.dict(os.environ, {"STRATA_ENGINE_VARIANT": "", "COLLABOSM_FAKE_CARD": str(card)}),
+        # patch.dict clears/restores the real process environment. On Windows that
+        # deletes inherited empty GIT_CONFIG_VALUE entries and breaks later git calls.
+        mock.patch.object(os, "environ", dict(os.environ, STRATA_ENGINE_VARIANT="", COLLABOSM_FAKE_CARD=str(card))),
     ):
         try:
             exec(compile(code, "installer-body", "exec"), ns)

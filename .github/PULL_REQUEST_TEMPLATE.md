@@ -1,18 +1,8 @@
-## Summary
+## Mudança
 
-- What changed and why?
+Comportamento alterado e impacto para quem usa ou opera o produto.
 
-## GitFlow Target
+## Validação
 
-- [ ] `feature/*` or `patch/*` -> `develop`
-- [ ] `release/*` or `hotfix/*` -> `master` (remember back-merge into `develop`)
-
-## Verification Checklist
-
-- [ ] `uv sync --frozen`
-- [ ] `uv run ruff check`
-- [ ] `uv run pytest -v`
-- [ ] `uv run collabosm recipes check`
-- [ ] `uv run collabosm build check-patches`
-- [ ] If touching `patches/` or `runtime.toml`: dispatched `build-runtime.yml` CUDA compile check
-- [ ] No API keys, HF tokens, or billing side effects leaked
+Checks e cenários executados, com links para evidência quando houver.
+Registre migração ou rollback se a alteração exigir procedimento operacional.

@@ -1,56 +1,32 @@
-# Contributing & Corporate GitFlow Policy
+# Contribuição
 
-## Branching Model (GitFlow: `master` + `develop`)
+## Branches
 
-- **`master`**: Production release branch. Only receives merges from `release/*` and `hotfix/*` via pull request. Every release is tagged with an annotated SemVer tag (`vX.Y.Z`). Kept named `master` to stay sync-compatible with `upstream/master`.
-- **`develop`**: Active integration branch. All new features and custom engine patches branch from and merge back into `develop` via PR.
-- **`feature/<slug>`**: New features or refactors (branched from `develop`, PR into `develop`).
-- **`patch/<slug>`**: Custom runtime patches under `patches/` + `runtime.toml` updates (branched from `develop`, PR into `develop`, verified via `build-runtime.yml`).
-- **`release/vX.Y.Z`**: Release preparation (branched from `develop`, PR into `master`, back-merged into `develop`, tagged on `master`).
-- **`hotfix/<slug>`**: Urgent production fixes (branched from `master`, PR into `master`, back-merged into `develop`).
+`main` é o trunk do fork. Atualize a cópia local com `git switch main` e
+`git pull --ff-only`. Crie uma branch curta para cada mudança e abra a PR para
+`main`. Use Conventional Commits. Faça sincronizações com o upstream em PR própria.
 
-Use the built-in CLI to enforce these rules automatically:
+`collabosm flow start` parte da `main` local. `collabosm flow finish` publica a
+branch e abre uma PR draft. Faça push, merge ou release quando autorizado.
+O ruleset do fork exige PR, discussões resolvidas e **Quality & Governance** com
+a base atualizada. Depois do merge, volte para `main` e atualize com fast-forward.
+
+## Validação
 
 ```bash
-uv run collabosm flow status
-uv run collabosm flow start feature my-feature
-uv run collabosm flow start patch qsa-int8-indexer
-uv run collabosm flow finish --title "feat(control): add telemetry chart"
+uv sync --frozen
+uv run --frozen ruff check
+uv run --frozen pytest
+uv run --frozen collabosm recipes check
+uv run --frozen collabosm build check-patches
+node --check src/collabosm/assets/control.js
+for script in src/collabosm/vm/*.sh; do bash -n "$script"; done
+uv build --no-sources
 ```
 
-## Conventional Commits
-
-PR titles and commit subjects follow Conventional Commits:
-- `feat(scope): ...`
-- `fix(scope): ...`
-- `perf(scope): ...`
-- `refactor(scope): ...`
-- `build(scope): ...`
-- `ci(scope): ...`
-- `docs(scope): ...`
-- `test(scope): ...`
-- `chore(scope): ...`
-
-## Custom Runtime Builds & Releases
-
-1. Add patch files in `patches/strata/NNNN-name.patch` and register them in `runtime.toml`.
-2. Verify locally:
-   ```bash
-   uv run ruff check
-   uv run pytest
-   uv run collabosm build check-patches --online
-   ```
-3. Dispatch a cloud CUDA 12.9 build (`sm_75`, `sm_80`, `sm_89`):
-   ```bash
-   uv run collabosm build runtime --target strata-colab-cuda12 --watch
-   ```
-4. Cut a SemVer release:
-   ```bash
-   uv run collabosm release prepare minor
-   uv lock && uv run pytest
-   git commit -am "chore(release): prepare v0.3.0"
-   uv run collabosm flow finish --title "chore(release): v0.3.0"
-   # After PR merges to master:
-   git checkout master && git pull
-   uv run collabosm release publish
-   ```
+A CI roda em PRs para `main`, pushes em `main`, tags SemVer e merge queue.
+Use a PR para registrar o comportamento alterado, validação executada e limitações
+que afetam uso ou operação. Para runtime, inclua o perfil efetivo e os recibos
+relevantes. O workflow valida a distribuição Python e mantém os builds CUDA fora
+da CI. Consulte o [guia de desenvolvimento](docs/DEVELOPER.md) para executar o
+produto e os testes locais.

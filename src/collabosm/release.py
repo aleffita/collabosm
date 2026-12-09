@@ -245,7 +245,7 @@ def bump_project_version(repo_root: Path, new_version: SemVer) -> list[Path]:
 
 
 def publish_tag(repo_root: Path, version: SemVer, *, push: bool = True) -> tuple[bool, str]:
-    """Create annotated SemVer tag and optionally push it to `origin` to trigger `release.yml`."""
+    """Create an annotated tag; a pushed tag triggers CI checks, without publication."""
     tag = version.tag
     existing = _git(repo_root, "tag", "-l", tag)
     if existing.stdout.strip() == tag:
@@ -263,7 +263,7 @@ def publish_tag(repo_root: Path, version: SemVer, *, push: bool = True) -> tuple
         ps = _git(repo_root, "push", "origin", tag)
         if ps.returncode != 0:
             return False, f"git push origin {tag} failed: {ps.stderr.strip()}"
-        return True, f"created and pushed tag {tag} (triggers .github/workflows/release.yml)"
+        return True, f"created and pushed tag {tag} (triggers CI checks; does not publish a release)"
     return True, f"created local annotated tag {tag}"
 
 
@@ -273,6 +273,7 @@ def query_github_release_status(repo_root: Path, *, repo: str | None = None) -> 
         "latest_tag": latest_tag(repo_root),
         "releases": [],
         "runtime_runs": [],
+        "ci_runs": [],
     }
     if not shutil.which("gh"):
         return out
@@ -293,7 +294,7 @@ def query_github_release_status(repo_root: Path, *, repo: str | None = None) -> 
             "list",
             *repo_args,
             "--workflow",
-            "build-runtime.yml",
+            "checks.yml",
             "--limit",
             "5",
             "--json",
@@ -305,5 +306,5 @@ def query_github_release_status(repo_root: Path, *, repo: str | None = None) -> 
     )
     if r_runs.returncode == 0:
         with contextlib.suppress(ValueError):
-            out["runtime_runs"] = json.loads(r_runs.stdout)
+            out["ci_runs"] = json.loads(r_runs.stdout)
     return out

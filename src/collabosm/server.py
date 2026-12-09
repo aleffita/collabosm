@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
+import secrets
 import threading
 import time
 import urllib.parse
@@ -16,14 +18,19 @@ from fastapi import FastAPI, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
+from collabosm.commands import VMCommands
 from collabosm.config import ASSETS_DIR, ICONS_DIR, SHELL_HTML, UPSTREAM_DIR, ServerSettings
 from collabosm.control import ControlPlane
 
 LOOPBACK_NAMES = ("127.0.0.1", "localhost", "::1", "testserver")
+SSE_PREFILL_KEEPALIVE_S = 15
 NO_LIVE_SESSION_MSG = (
     "No GPU instance is running: select a recipe in the Control Plane tab and wait for Ready before sending."
 )
 SELECT_STATUS_CODES = {
+    "allocation_changed": 409,
+    "allocation_hardware_mismatch": 409,
+    "accelerator_unsupported": 422,
     "unknown_recipe": 404,
     "busy": 409,
     "budget": 409,
@@ -42,6 +49,33 @@ class SelectRequest(BaseModel):
     recipe: str | None = None
     confirm: bool = False
     overrides: dict[str, Any] | None = None
+    replace_endpoint: str | None = None
+
+
+class PublicKeyRequest(BaseModel):
+    label: str | None = None
+    revoke: str | None = None
+
+
+class PublicationRequest(BaseModel):
+    action: str = "start"
+
+
+class RuntimeRequest(BaseModel):
+    model: str
+    gpu: str = "l4"
+    confirm: bool = False
+    overrides: dict[str, Any] | None = None
+
+
+class CommandRequest(BaseModel):
+    command: str
+    cwd: str = "/content"
+    timeout_s: int = 300
+
+
+class StopRequest(BaseModel):
+    expected_endpoint: str | None = None
 
 
 class Meter:
@@ -57,6 +91,7 @@ class Meter:
     def __init__(self) -> None:
         self.t0 = time.time()
         self.ttft: float | None = None
+        self.last_delta_at: float | None = None
         self.timings: dict[str, Any] | None = None
         self.usage: dict[str, Any] | None = None
 
@@ -68,11 +103,10 @@ class Meter:
         except ValueError:
             return
         self._take(ev)
-        if self.ttft is None:
-            d = ((ev.get("choices") or [{}])[0] or {}).get("delta") or {}
-            if d.get("content") or d.get("reasoning_content") or (
-                ev.get("type") in self.FIRST and ev.get("delta")
-            ):
+        d = ((ev.get("choices") or [{}])[0] or {}).get("delta") or {}
+        if d.get("content") or d.get("reasoning_content") or (ev.get("type") in self.FIRST and ev.get("delta")):
+            self.last_delta_at = time.time()
+            if self.ttft is None:
                 self.ttft = time.time() - self.t0
 
     def whole(self, data: bytes) -> None:
@@ -95,6 +129,12 @@ class Meter:
             "cached_tokens"
         )
         new = (total - (cached or 0)) if isinstance(total, int) else None
+        completion = t.get("predicted_n", u.get("completion_tokens", u.get("output_tokens")))
+        observed_decode = None
+        if completion and completion > 1 and self.ttft is not None and self.last_delta_at:
+            interval = self.last_delta_at - (self.t0 + self.ttft)
+            if interval > 0:
+                observed_decode = (completion - 1) / interval
 
         def rate(n: Any, ms: Any, given: Any) -> float | None:
             if given:
@@ -107,7 +147,8 @@ class Meter:
             "ttft_s": round(self.ttft, 3) if self.ttft is not None else None,
             "total_s": round(time.time() - self.t0, 2),
             "prefill": rate(t.get("prompt_n"), t.get("prompt_ms"), t.get("prompt_per_second")),
-            "decode": rate(t.get("predicted_n"), t.get("predicted_ms"), t.get("predicted_per_second")),
+            "decode": rate(t.get("predicted_n"), t.get("predicted_ms"), t.get("predicted_per_second")) if t else observed_decode,
+            "decode_source": "server" if t else "client_observed",
             "prompt_n": t.get("prompt_n", new),
             "prompt_total": (((t.get("prompt_n") or 0) + (t.get("cache_n") or 0)) if t else total),
             "cache_n": t.get("cache_n", cached),
@@ -151,20 +192,19 @@ def _enrich_models_payload(raw: bytes, control: ControlPlane) -> bytes:
     if not isinstance(payload, dict):
         return raw
 
-    active_rid = control.state.get("recipe")
+    active_rid = control.state.get("selected")
     by_rid = {r["id"]: r for r in control.recipes}
     by_served = {r.get("served_id"): r for r in control.recipes if r.get("served_id")}
-    active_r = by_rid.get(active_rid) if active_rid else None
-    active_ov = control.state.get("overrides") or {}
+    active_r = control.job_recipe or (by_rid.get(active_rid) if active_rid else None)
 
     def _enrich_item(item: dict[str, Any]) -> None:
         mid = str(item.get("id") or item.get("model") or item.get("name") or "")
         rec = active_r if (active_r and (not mid or active_r.get("served_id") == mid)) else by_served.get(mid)
         meta = item.get("meta") if isinstance(item.get("meta"), dict) else {}
-        env = (rec or {}).get("env") or {}
+        env = control.state.get("runtime_configuration") or (rec or {}).get("env") or {}
         ctx = int(
-            meta.get("n_ctx")
-            or active_ov.get("context")
+            item.get("max_model_len")
+            or meta.get("n_ctx")
             or env.get("LLAMA_CONTEXT")
             or env.get("VLLM_CONTEXT")
             or env.get("STRATA_CONTEXT")
@@ -173,9 +213,14 @@ def _enrich_models_payload(raw: bytes, control: ControlPlane) -> bytes:
             or (rec or {}).get("native_ctx")
             or 0
         )
-        vis_override = str(active_ov.get("vision") or "").lower()
-        has_vision = bool((rec or {}).get("vision")) and vis_override not in ("none", "off", "0")
-        has_video = has_vision and ("qwen4" in mid.lower() or "qwen4" in str((rec or {}).get("model_id") or "").lower())
+        has_vision = bool((rec or {}).get("vision"))
+        has_video = False
+        if env.get("ENGINE") == "vllm":
+            limits = json.loads(env.get("VLLM_LIMIT_MM") or '{"image":0,"video":0}')
+            has_vision = bool(limits.get("image"))
+            has_video = bool(limits.get("video"))
+        elif env.get("ENGINE") in ("llamacpp", "ik-llama"):
+            has_vision = has_vision and env.get("LLAMA_VISION", "none") != "none"
 
         item["reasoning"] = True
         if ctx > 0:
@@ -225,6 +270,24 @@ def create_app(
     app = FastAPI(title="collabosm", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.control = control
     app.state.settings = cfg
+    browser_session = secrets.token_urlsafe(32)
+    commands = VMCommands(control)
+
+    class InFlightRequests:
+        def __init__(self, app: Any) -> None:
+            self.app = app
+
+        async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+            tracked = scope["type"] == "http" and scope.get("method") == "POST" and scope.get("path", "").startswith("/v1/")
+            if tracked:
+                control.request_started()
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                if tracked:
+                    control.request_finished()
+
+    app.add_middleware(InFlightRequests)
 
     # ---- CSRF & DNS-rebinding protection --------------------------------- #
 
@@ -257,6 +320,10 @@ def create_app(
                     {"error": {"message": "cross-site POST refused", "type": "cross_site_refused"}},
                     status_code=403,
                 )
+        if request.url.path.startswith("/control/commands"):
+            token = request.headers.get("authorization", "").removeprefix("Bearer ")
+            if not secrets.compare_digest(token, control.local_key):
+                return JSONResponse({"ok": False, "code": "unauthorized"}, status_code=401)
         return await call_next(request)
 
     # ---- Control Plane API ----------------------------------------------- #
@@ -271,17 +338,94 @@ def create_app(
 
     @app.post("/control/select")
     async def control_select(req: SelectRequest) -> JSONResponse:
-        res = control.select(req.recipe, confirm=req.confirm, overrides=req.overrides)
+        res = control.select(req.recipe, confirm=req.confirm, overrides=req.overrides,
+                             replace_endpoint=req.replace_endpoint)
         status = SELECT_STATUS_CODES.get(str(res.get("code")), 200)
         return JSONResponse(res, status_code=status, headers={"Cache-Control": "no-store"})
+
+    @app.post("/control/runtime/apply")
+    def apply_runtime(req: RuntimeRequest) -> JSONResponse:
+        allocation_recipe = next((r for r in control.recipes if r["id"] == (control.allocation or {}).get("recipe")), None)
+        gpu = allocation_recipe["gpu"] if allocation_recipe else req.gpu
+        candidate = next((r for r in control.recipes if r["gpu"] == gpu and r["id"].split("/", 1)[-1] == req.model), None)
+        if not candidate:
+            return JSONResponse({"ok": False, "code": "model_unavailable_on_allocation"}, status_code=422)
+        result = control.select(candidate["id"], confirm=req.confirm, overrides=req.overrides)
+        return JSONResponse(result, status_code=SELECT_STATUS_CODES.get(str(result.get("code")), 200))
+
+    @app.post("/control/commands")
+    def start_command(req: CommandRequest) -> JSONResponse:
+        try:
+            return JSONResponse(commands.start(req.command, req.cwd, req.timeout_s), status_code=202)
+        except (ValueError, RuntimeError) as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=409)
+
+    @app.get("/control/commands/{ident}")
+    def inspect_command(ident: str) -> JSONResponse:
+        try:
+            return JSONResponse(commands.inspect(ident), headers={"Cache-Control": "no-store"})
+        except (ValueError, RuntimeError) as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=409)
+
+    @app.post("/control/commands/{ident}/cancel")
+    def cancel_command(ident: str) -> JSONResponse:
+        try:
+            return JSONResponse(commands.inspect(ident, cancel=True))
+        except (ValueError, RuntimeError) as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=409)
+
+    @app.post("/control/preferences")
+    async def control_preferences(values: dict[str, Any]) -> JSONResponse:
+        try:
+            result = control.preferences(values)
+        except ValueError as exc:
+            return JSONResponse({"ok": False, "code": "invalid_preferences", "error": str(exc)}, status_code=422)
+        return JSONResponse(result, status_code=200 if result["ok"] else 409)
+
+    @app.post("/control/public-keys")
+    async def public_keys(req: PublicKeyRequest) -> JSONResponse:
+        result = control.public_keys(label=req.label, revoke=req.revoke)
+        return JSONResponse(result, status_code=200 if result["ok"] else 409,
+                            headers={"Cache-Control": "no-store"})
+
+    @app.post("/control/publication")
+    async def publication(req: PublicationRequest) -> JSONResponse:
+        result = control.publication(req.action)
+        return JSONResponse(result, status_code=202 if result["ok"] else 409)
+
+    @app.post("/control/public-default")
+    async def public_default() -> JSONResponse:
+        if not control.session:
+            return JSONResponse({"ok": False, "code": "not_live"}, status_code=409)
+        key = control._client.fetch_file(control.session, "/content/public-default-key.txt")
+        if key:
+            ok, _ = control._client.exec_code(control.session,
+                "import pathlib; pathlib.Path('/content/public-default-key.txt').unlink(missing_ok=True)", timeout=30)
+            if ok:
+                return JSONResponse({"ok": True, "secret": key}, headers={"Cache-Control": "no-store"})
+        return JSONResponse({"ok": False, "code": "already_revealed_or_disabled"}, status_code=409)
 
     @app.post("/control/cancel")
     async def control_cancel() -> JSONResponse:
         return JSONResponse(control.cancel(), headers={"Cache-Control": "no-store"})
 
+    @app.post("/control/abort")
+    async def abort_operation() -> JSONResponse:
+        if control._job:
+            control._job.terminate()
+        control._fail({"k": "operation.cancelled", "a": {}}, "Procedure cancelled; VM preserved", vm_possible=False)
+        return JSONResponse({"ok": True, "code": "cancelled_preserved"})
+
     @app.post("/control/stop")
-    async def control_stop() -> JSONResponse:
-        return JSONResponse(control.stop("manual"), headers={"Cache-Control": "no-store"})
+    async def control_stop(req: StopRequest) -> JSONResponse:
+        result = control.stop("manual", expected_endpoint=req.expected_endpoint)
+        return JSONResponse(result, status_code=200 if result["ok"] else 409, headers={"Cache-Control": "no-store"})
+
+    @app.post("/control/runtime/stop")
+    async def control_runtime_stop() -> JSONResponse:
+        result = control.stop_runtime()
+        return JSONResponse(result, status_code=202 if result["ok"] else 409,
+                            headers={"Cache-Control": "no-store"})
 
     @app.post("/control/couple")
     async def control_couple() -> JSONResponse:
@@ -346,7 +490,13 @@ def create_app(
     # ---- OpenAI-compatible async SSE proxy ------------------------------- #
 
     async def _proxy(request: Request, body: bytes | None = None) -> Response:
+        supplied = request.headers.get("authorization", "").removeprefix("Bearer ")
+        browser_ok = secrets.compare_digest(request.cookies.get("collabosm-session", ""), browser_session)
+        if not browser_ok and not secrets.compare_digest(supplied, control.local_key):
+            return JSONResponse({"error": {"message": "Invalid local API key", "type": "authentication_error"}},
+                                status_code=401, headers={"Cache-Control": "no-store"})
         live = control.backend_base()
+        request_epoch = control.epoch
         path = request.url.path
         if live is None:
             if request.method == "GET" and path == "/v1/models" and "embed=1" in (
@@ -399,18 +549,30 @@ def create_app(
         if "text/event-stream" in ctype:
 
             async def stream_sse() -> AsyncIterator[bytes]:
+                lines = resp.aiter_lines()
+                first_line = asyncio.ensure_future(anext(lines, None))
                 try:
-                    async for raw_line in resp.aiter_lines():
+                    while not first_line.done():
+                        done, _ = await asyncio.wait((first_line,), timeout=SSE_PREFILL_KEEPALIVE_S)
+                        if not done:
+                            yield b": waiting for inference\n\n"
+                    raw_line = first_line.result()
+                    while raw_line is not None:
                         line_b = (raw_line + "\n").encode("utf-8")
                         if meter is not None:
                             meter.feed(line_b)
                         yield line_b
+                        raw_line = await anext(lines, None)
                 finally:
+                    if not first_line.done():
+                        first_line.cancel()
+                        with contextlib.suppress(asyncio.CancelledError):
+                            await first_line
                     await resp.aclose()
                     await client.aclose()
                     measured = meter.result() if meter is not None else None
                     if measured:
-                        control.note_metrics(measured)
+                        control.note_metrics(measured, epoch=request_epoch)
 
             return StreamingResponse(stream_sse(), status_code=resp.status_code, headers=resp_headers)
 
@@ -423,7 +585,7 @@ def create_app(
             meter.whole(data)
             measured = meter.result()
             if measured:
-                control.note_metrics(measured)
+                control.note_metrics(measured, epoch=request_epoch)
         if request.method == "GET" and path == "/v1/models" and resp.status_code == 200:
             data = _enrich_models_payload(data, control)
         return Response(content=data, status_code=resp.status_code, headers=resp_headers)
@@ -464,9 +626,10 @@ def create_app(
 
     @app.get("/")
     async def root_page(request: Request) -> Response:
-        if request.query_params.get("embed") == "1":
-            return _safe_file(UPSTREAM_DIR / "index.html", no_store=True)
-        return _safe_file(SHELL_HTML, no_store=True)
+        target = UPSTREAM_DIR / "index.html" if request.query_params.get("embed") == "1" else SHELL_HTML
+        response = _safe_file(target, no_store=True)
+        response.set_cookie("collabosm-session", browser_session, httponly=True, samesite="strict")
+        return response
 
     @app.get("/shell")
     @app.get("/shell/")
@@ -480,6 +643,14 @@ def create_app(
     @app.get("/collabosm-icon.png")
     async def icon_png() -> Response:
         return _safe_file(ICONS_DIR / "collabosm.png")
+
+    @app.get("/control.css")
+    async def control_css() -> Response:
+        return _safe_file(ASSETS_DIR / "control.css", no_store=True)
+
+    @app.get("/control.js")
+    async def control_js() -> Response:
+        return _safe_file(ASSETS_DIR / "control.js", no_store=True)
 
     @app.get("/{asset_path:path}")
     async def upstream_assets(asset_path: str) -> Response:

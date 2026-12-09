@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
+
 import torch
 from huggingface_hub import hf_hub_download
 from safetensors.torch import load_file
 
 ours = load_file("/content/models/qwen4-orca-w4a16-vllm/model-00001-of-00004.safetensors", device="cpu")
-idx = json.loads(open(hf_hub_download("Qwen/Qwen4-35B-A3B", "model.safetensors.index.json")).read())
+idx = json.loads(Path(hf_hub_download("Qwen/Qwen4-35B-A3B", "model.safetensors.index.json")).read_text(encoding="utf-8"))
 
 check_keys = [
     "model.language_model.layers.0.attn_hyper_connection.hc_norm.weight",

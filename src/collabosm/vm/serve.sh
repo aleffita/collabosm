@@ -31,18 +31,12 @@ PY
 KEY=$(cat "$KEY_FILE")
 chmod 600 "$KEY_FILE"
 
-# stop any previous instance (this script is safe to re-run)
-# Older serve.sh processes must go too: otherwise a superseded instance watches its
-# own child get killed and prints "api_server died" over the new run's log.
-for pid in $(pgrep -f 'bash /content/serve.sh' 2>/dev/null); do
-  [ "$pid" = "$$" ] || kill "$pid" 2>/dev/null || true
-done
-pkill -f 'api_serve[r].py' 2>/dev/null || true
-pkill -f 'serve/serve[r].py --engine strata' 2>/dev/null || true
-pkill -f 'vllm serv[e]' 2>/dev/null || true
-pkill -f 'llama-serve[r]' 2>/dev/null || true
-pkill -f 'cloudflare[d]' 2>/dev/null || true
-sleep 2
+# Runtime replacement belongs to the controller's PID/start-time receipt.
+# Never kill processes by a broad command-name match on an attached VM.
+if curl -fsS -m 2 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then
+  say "runtime already listening; stop it through the control plane before replacement"
+  exit 1
+fi
 
 status "stage=loading"
 if [ "${ENGINE:-exl3}" = "maya" ]; then
@@ -60,6 +54,11 @@ elif [ "${ENGINE:-exl3}" = "llamacpp" ] || [ "${ENGINE:-exl3}" = "ik-llama" ]; t
   say "starting ${ENGINE} for ${RECIPE:-no recipe} (${MODEL_ID:-?}, context ${LLAMA_CONTEXT:-?}, kv ${LLAMA_KV:-?}, drafting ${LLAMA_DRAFTING:-off})"
   llama_start || { status "stage=serve_failed"; exit 1; }
   PROC="$LLAMA_PROC"
+elif [ "${ENGINE:-exl3}" = "strata-qwen4" ]; then
+  . /content/llamacpp.sh
+  . /content/strata_qwen4.sh
+  strata_qwen4_start || { status "stage=serve_failed"; exit 1; }
+  PROC="$STRATA_PROC"
 elif [ "${ENGINE:-exl3}" = "strata-orca" ]; then
   # the OrcaRouter GGUF on Strata (strata-orca.sh): same port, key, tunnel below
   . /content/strata.sh
@@ -82,6 +81,14 @@ else
   PROC='/content/api_server.py'
 fi
 
+RUNTIME_PID=$!
+$PY - "$RUNTIME_PID" <<'PY'
+import json,pathlib,sys
+pid=int(sys.argv[1])
+pathlib.Path('/content/.runtime-process.json').write_text(json.dumps(
+    {'pid':pid,'start_ticks':pathlib.Path(f'/proc/{pid}/stat').read_text().split()[21]}))
+PY
+
 polls=120
 [[ "${ENGINE:-exl3}" == "maya" ]] && polls=180  # first Maya-L expert-tier warm-up took ~8 min once
 # llama.cpp mmaps the GGUF (and an Engram table of 100+ GB): the first load is disk-bound, up to 30 min
@@ -99,37 +106,46 @@ nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv,noheader | sed
 [ "${ENGINE:-exl3}" = "strata" ] && strata_warm   # its n-gram table into RAM (strata.sh)
 [ "${ORCA_WARM:-}" = "1" ] && strata_orca_warm    # the Orca PLE shard into the page cache (strata-orca.sh)
 
-[[ -x /content/cloudflared ]] || curl -fsSL -o /content/cloudflared \
-  https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
-  && chmod +x /content/cloudflared
-# TUNNEL_TOKEN=<token from `cloudflared tunnel token <name>`> gives a STABLE hostname
-# (a named tunnel with its public hostname already pointing at http://localhost:$PORT).
-# Without it we get a quick tunnel, whose hostname changes on every restart.
-if [[ -n "${TUNNEL_TOKEN:-}" ]]; then
-  say "starting the NAMED tunnel (stable hostname)"
-  nohup /content/cloudflared tunnel --no-autoupdate run --token "$TUNNEL_TOKEN" > "$TUNNEL_LOG" 2>&1 &
-  URL="${PUBLIC_URL:-}"
-  sleep 5
-else
-  nohup /content/cloudflared tunnel --url "http://127.0.0.1:$PORT" --no-autoupdate > "$TUNNEL_LOG" 2>&1 &
-  URL=""
-  for _ in $(seq 1 45); do
-    URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$TUNNEL_LOG" | head -1 || true)
-    [[ -n "$URL" ]] && break
-    sleep 4
-  done
+URL=""
+if [[ "${COLLABOSM_PUBLIC_TUNNEL:-0}" == "1" ]]; then
+  $PY /content/publication.py start --runtime-port "$PORT" || say "publication unavailable; local access remains ready"
+  URL=$($PY -c "import json,pathlib; p=pathlib.Path('/content/endpoint.json'); print((json.loads(p.read_text()).get('url') or '') if p.exists() else '')")
+elif [[ -f /content/.publication-processes.json && -f /content/publication.py ]]; then
+  # A manually enabled publication survives model reconfiguration independently.
+  URL=$($PY /content/publication.py status | $PY -c "import json,sys; line=sys.stdin.read().strip(); print(json.loads(line.removeprefix('PUBLICATION ')).get('url') or '')")
 fi
 
 # Everything the frontend needs to couple, in one file: it is fetched with a single
 # `colab download` (the contents API -- `colab exec` goes through the kernel and can
 # hang). Written before STATUS says ready, so a reader never sees a stale URL.
 $PY - "$URL" "$PORT" "${RECIPE:-}" "${MODEL_ID:-}" <<'PY'
-import json, pathlib, sys, time
+import json, os, pathlib, re, sys, time
 url, port, recipe, model = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
 key = pathlib.Path("/content/api-key.txt").read_text().strip()
+publication = None
+p = pathlib.Path('/content/public-keys.json')
+if url and p.exists():
+    data = json.loads(p.read_text())
+    publication = {'url': url, 'generation': data['generation']}
+runtime_config = {k:os.environ[k] for k in (
+    'ENGINE','MODEL_REPO','MODEL_REVISION','LLAMA_CONTEXT','LLAMA_KV','LLAMA_DRAFTING',
+    'LLAMA_VISION','LLAMA_ENGINE_ARGS','VLLM_CONTEXT','VLLM_KV_DTYPE','VLLM_DRAFTING',
+    'VLLM_MAX_NUM_SEQS','VLLM_MAX_BATCHED_TOKENS','VLLM_GPU_MEM_UTIL','VLLM_LIMIT_MM',
+    'VLLM_MM_PROCESSOR_KWARGS','VLLM_ENGRAM_CONFIG','VLLM_EXTRA_ARGV','VLLM_SPEC_CONFIG',
+    'VLLM_SPARSE_INDEXER_MAX_LOGITS_MB','VLLM_LONG_PREFILL_THRESHOLD','VLLM_KV_CACHE_LAYOUT',
+    'PYTORCH_ALLOC_CONF') if k in os.environ}
+if runtime_config.get("ENGINE") == "vllm":
+    log = pathlib.Path("/content/serve.log")
+    if log.is_file():
+        with log.open("rb") as stream:
+            stream.seek(max(0, log.stat().st_size - (1 << 20)))
+            layouts = re.findall(rb"Using ([A-Z]{3,5}) KV cache layout\.", stream.read(1 << 20))
+        if layouts:
+            runtime_config["VLLM_RESOLVED_KV_CACHE_LAYOUT"] = layouts[-1].decode("ascii")
 pathlib.Path("/content/endpoint.json").write_text(json.dumps(
     {"url": url or None, "port": port, "key": key, "at": int(time.time()),
-     "recipe": recipe or None, "model": model or None}))
+     "recipe": recipe or None, "model": model or None, 'publication': publication,
+     'runtime_config': runtime_config}))
 PY
 
 if [[ -n "$URL" ]]; then
@@ -139,6 +155,6 @@ if [[ -n "$URL" ]]; then
   # anyone holding that output can spend the box with
   say "ready: $URL   (api key in $KEY_FILE)"
 else
-  status "stage=ready_no_tunnel port=$PORT"
-  say "ready locally on :$PORT; no tunnel url (check $TUNNEL_LOG)"
+  status "stage=ready port=$PORT"
+  say "ready locally on :$PORT; public tunnel disabled or unavailable"
 fi
