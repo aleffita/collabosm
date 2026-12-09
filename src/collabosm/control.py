@@ -557,7 +557,10 @@ class ControlPlane:
         with self.lock:
             if self._job or self.state["stage"] in ("requesting", "uploading", "bootstrapping", "loading", "stopping"):
                 return {"ok": False, "code": "busy"}
-            allowed = {"on_start_failure", "transport", "public_tunnel", "idle_stop_min", "max_session_h", "budget_cu"}
+            allowed = {
+                "on_start_failure", "transport", "public_tunnel", "idle_stop_min", "max_session_h",
+                "budget_cu", "budget_start_balance_cu",
+            }
             update = {k: v for k, v in values.items() if k in allowed}
             candidate = ServerSettings.model_validate({**self.settings.model_dump(), **update})
             path = self.state_dir / "preferences.json"
@@ -640,10 +643,21 @@ class ControlPlane:
                 if self.epoch == token:
                     self.state["publication"] = {"stage": "failed", "error": str(exc)}
 
-    def _refresh_money(self) -> None:
+    def _cu_totals(self) -> dict[str, float | None]:
         summary = self.ledger.summary()
+        initial = self.settings.budget_start_balance_cu
+        if initial is None:
+            return summary
+        balance = self.state.get("balance") or {}
+        cu = balance.get("cu")
+        if cu is None or time.time() - (balance.get("checked_at") or 0) > 3 * BALANCE_EVERY_S:
+            return {**summary, "cu_used": None, "cu_left": None}
+        used = max(0.0, initial - float(cu))
+        return {**summary, "cu_used": round(used, 3), "cu_left": round(max(0.0, self.budget_cu - used), 2)}
+
+    def _refresh_money(self) -> None:
         with self.lock:
-            self.state.update(summary)
+            self.state.update(self._cu_totals(), budget_start_balance_cu=self.settings.budget_start_balance_cu)
 
     # ---- public API contract --------------------------------------------- #
 
@@ -754,7 +768,9 @@ class ControlPlane:
                 return {"ok": False, "code": "accelerator_unsupported"}
 
             bal = self.state.get("balance") or {}
-            ledger_left = self.ledger.summary()["cu_left"]
+            ledger_left = self._cu_totals()["cu_left"]
+            if ledger_left is None:
+                return {"ok": False, "code": "budget_balance_pending"}
             left = min(float(bal["cu"]), ledger_left) if bal.get("cu") is not None else ledger_left
             rate = recipe["cu_per_hour"]
             need = round(rate * ((recipe["eta_min"] + 5) / 60.0), 2) if rate is not None else None
@@ -1758,10 +1774,13 @@ else:
             if op:
                 self.ledger.touch_seen(60.0)
             if stage in ("requesting", "uploading", "bootstrapping", "loading", "ready", "failed", "runtime_stopped", "runtime_stopping") and op:
-                if self.ledger.summary()["cu_left"] <= 0:
-                    self._log("[fe] configured compute-unit budget exhausted -- releasing the allocation")
-                    self.stop("budget")
-                elif idle is not None and idle > self.idle_stop_min * 60:
+                with self.lock:
+                    cu_left = self._cu_totals()["cu_left"]
+                    if cu_left is not None and cu_left <= 0:
+                        self._log("[fe] configured compute-unit budget exhausted -- releasing the allocation")
+                        self.stop("budget", expected_endpoint=self.known_endpoint)
+                        continue
+                if idle is not None and idle > self.idle_stop_min * 60:
                     self._log(f"[fe] idle for {int(idle / 60)} min -- stopping the VM")
                     self.stop("idle")
                 elif in_charge_h > self.max_session_h:

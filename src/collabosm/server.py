@@ -34,6 +34,7 @@ SELECT_STATUS_CODES = {
     "unknown_recipe": 404,
     "busy": 409,
     "budget": 409,
+    "budget_balance_pending": 409,
     "placeholder": 409,
     "stop_first": 409,
     "stale_ledger": 409,
