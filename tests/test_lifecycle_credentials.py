@@ -1,14 +1,51 @@
 from __future__ import annotations
 
+import contextlib
 import json
+import os
+import signal
+import subprocess
+import sys
 
+import pytest
 from fastapi.testclient import TestClient
 
+from collabosm.control import _SubprocessJobHandle
 from collabosm.credentials import accepts, new_key, rotate
 from collabosm.lifecycle import load_allocation, save_allocation
 from collabosm.server import create_app
 from tests.conftest import ScriptedLauncher, StubColabClient
 from tests.test_control import _wait
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Colab provisioning runs on WSL using POSIX process groups")
+def test_abort_terminates_provisioner_cli_child():
+    worker = """
+import signal
+import sys
+
+def stopped(*_):
+    print('child stopped', flush=True)
+    sys.exit(0)
+
+signal.signal(signal.SIGTERM, stopped)
+print('ready', flush=True)
+signal.pause()
+"""
+    parent = "import subprocess, sys; subprocess.run([sys.executable, '-u', '-c', sys.argv[1]])"
+    with subprocess.Popen(
+        [sys.executable, "-u", "-c", parent, worker],
+        stdout=subprocess.PIPE, text=True, start_new_session=True,
+    ) as process:
+        try:
+            assert process.stdout.readline() == "ready\n"
+            _SubprocessJobHandle(process).terminate()
+            out, _ = process.communicate(timeout=5)
+            assert process.returncode == -signal.SIGTERM
+            assert out == "child stopped\n"
+        finally:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
 
 
 def test_public_keys_expiry_revocation_and_generation(tmp_path):
@@ -45,17 +82,23 @@ def test_failed_runtime_preserves_identity_and_open_billing(make_control):
     assert cp.session == "auto123"
 
 
-def test_stop_failure_never_closes_ledger_or_declares_stopped(make_control):
+@pytest.mark.parametrize("still_present", [True, False])
+def test_nonzero_stop_exit_reconciles_by_exact_endpoint(make_control, still_present):
     class RefusingClient(StubColabClient):
         def stop_session(self, *_args, **_kwargs):
             return 1
-    cp = make_control(client=RefusingClient())
+
+    client = RefusingClient()
+    client.sessions = [{"name": "other", "endpoint": "ep-2"}]
+    if still_present:
+        client.sessions.append({"name": "auto123", "endpoint": "ep-1"})
+    cp = make_control(client=client)
     cp.session, cp.known_endpoint = "auto123", "ep-1"
     cp.ledger.open_session("profile", 2.0)
     cp.state["stage"] = "ready"
     cp.stop()
-    assert _wait(lambda: cp.state["stage"] == "failed")
-    assert cp.ledger.has_open
+    assert _wait(lambda: cp.state["stage"] == ("failed" if still_present else "stopped"))
+    assert cp.ledger.has_open is still_present
 
 
 def test_local_auth_requires_correct_key_or_same_origin_browser_cookie(make_control):

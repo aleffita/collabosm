@@ -25,6 +25,8 @@ def points_for(run: Path) -> list[dict]:
         rate = start["cu_per_hour"]
     else:
         rate = (end["session_cu"] - start["session_cu"]) * 3600 / measurement["wall_s"]
+    if rate <= 0:
+        raise ValueError(f"{run.name}: the allocation has no positive measured rate")
     points = []
     for level in report["scenarios"]["burst"]["levels"]:
         result = level["summary"]
@@ -56,7 +58,9 @@ def mark_frontier(points: list[dict]) -> None:
 
 def plot(points: list[dict], path: Path) -> None:
     concurrency = sorted({p["concurrency"] for p in points})
-    figure, axes = plt.subplots(1, len(concurrency), figsize=(4.3 * len(concurrency), 4.5), squeeze=False)
+    figure, axes = plt.subplots(
+        1, len(concurrency), figsize=(4.3 * len(concurrency), 4.5), squeeze=False, sharex=True, sharey=True,
+    )
     labels = sorted({p["profile"] for p in points})
     palette = plt.get_cmap("tab10")
     colors = {label: palette(i % 10) for i, label in enumerate(labels)}
@@ -65,11 +69,13 @@ def plot(points: list[dict], path: Path) -> None:
         for p in subset:
             b = "D" if p["on_frontier_at_concurrency"] else "o"
             ax.scatter(p["cu_per_million_output_tokens"], p["output_tokens_per_s"],
-                       c=colors[p["profile"]], marker=b, s=62, label=p["profile"])
-        ax.set(title=f"{count} cliente(s)", xlabel="CU por milhão de tokens gerados", ylabel="Tokens gerados/s")
+                       color=colors[p["profile"]], marker=b, s=62, label=p["profile"])
+        ax.set_title(f"{count} cliente(s)")
         ax.grid(alpha=.28)
         ax.legend(fontsize=8)
     figure.suptitle("Qwen4 privado · vazão e custo em cargas colab-qwen iguais")
+    figure.supxlabel("CU por milhão de tokens gerados")
+    figure.supylabel("Tokens gerados/s")
     figure.tight_layout()
     figure.savefig(path, dpi=160)
     plt.close(figure)

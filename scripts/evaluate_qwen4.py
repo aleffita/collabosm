@@ -116,11 +116,13 @@ def main() -> None:
         "host_ram": (initial.get("machine") or {}).get("ram"),
         "suites": {},
     }
+    summary_path = args.out / "summary.json"
     suites = ("workload", "aime2025", "humaneval") if args.suite == "all" else (args.suite,)
     for suite in suites:
         before = status()
         if before["allocation"]["endpoint"] != endpoint or before["runtime_configuration"] != report["runtime"]:
             raise SystemExit("The measured runtime changed between suites")
+        billing_start = observation(before)
         started = time.monotonic()
         if suite == "workload":
             result = run_workload(args.reference, args.out, initial["local_key"])
@@ -131,9 +133,11 @@ def main() -> None:
         if after["allocation"]["endpoint"] != endpoint or after["runtime_configuration"] != report["runtime"]:
             raise SystemExit("The measured runtime changed during the suite")
         report["suites"][suite] = {
-            **result, "wall_s": elapsed, "billing_start": observation(before), "billing_end": observation(after),
+            **result, "wall_s": elapsed, "billing_start": billing_start, "billing_end": observation(after),
         }
-        (args.out / "summary.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        pending_summary = summary_path.with_suffix(".json.tmp")
+        pending_summary.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        pending_summary.replace(summary_path)
 
 
 if __name__ == "__main__":
