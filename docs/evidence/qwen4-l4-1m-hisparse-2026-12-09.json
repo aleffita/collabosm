@@ -1,0 +1,172 @@
+{
+  "recorded_at_utc": "2026-12-09T23:44:57.000890+00:00",
+  "allocation": {
+    "session": "b27b19",
+    "endpoint": "gpu-l4-s-ase1b1-igxgmt0wi306",
+    "hardware": "NVIDIA L4",
+    "same_allocation_verified": true,
+    "runtime_left_active": true
+  },
+  "artifacts": {
+    "model": "qwen4-35b-a3b-orca-w4a16",
+    "model_revision": "a0139e2daef27addbc04bc67d589b35ed56be90c",
+    "engine": "vLLM",
+    "engine_version": "0.35.0rc1.dev641+g8fd55d77f",
+    "engine_commit": "8fd55d77fceec38d4d3367dbfca98f33733f88fc",
+    "gpu_driver": "580.82.07"
+  },
+  "effective_profile": {
+    "context_tokens": 1048576,
+    "max_model_len_reported": 1048576,
+    "kv_dtype": "fp8_e4m3",
+    "kv_layout": "BLNHC",
+    "memory_profile": "hisparse",
+    "host_pool_gib": 10.25,
+    "cpu_expert_offload_gib_requested": 2.5,
+    "cpu_expert_offload_gib_reported": 2.57,
+    "gpu_memory_utilization": 0.88,
+    "max_batched_tokens": 1024,
+    "max_num_seqs": 32,
+    "indexer_workspace_mib": 64,
+    "drafting": "off",
+    "vision": {
+      "images_per_request": 0,
+      "videos_per_request": 0
+    },
+    "engram": {
+      "storage": "RAM",
+      "cpu_offload": true,
+      "disk_offload": false,
+      "ple_weight_dtype": "float8_e4m3fn",
+      "ple_weight_device": "cpu",
+      "ple_pinned": true
+    },
+    "resolved_host_pool_capacity_tokens": 1072896,
+    "capacity_margin_over_context_tokens": 24320,
+    "host_source_gib_reported": 10.2,
+    "host_blocks": 508,
+    "gpu_shared_pool_gib_reported": 2.4,
+    "gpu_blocks": 1177,
+    "available_gpu_kv_gib": 2.37,
+    "startup_log_note": "vLLM warned VLLM_ENGRAM_CONFIG is an unknown environment variable; it then logged resolved Engram cpu_offload=True, disk_offload=False, and the PLE tensor on pinned CPU RAM."
+  },
+  "long_context": {
+    "medium": {
+      "status": "completed",
+      "request_bytes": 524600,
+      "input_sha256": "fcd4939275ad5a41beb29b777a7e0f8741a96abe10912f3d1760610f04388728",
+      "prompt_tokens": 524300,
+      "completion_tokens": 10,
+      "marker_recovered": true,
+      "ttft_s": 346.90226750900183,
+      "elapsed_s": 347.1361476029997,
+      "prompt_tokens_per_elapsed_second": 1510.3584101521249
+    },
+    "near_1m": {
+      "status": "completed",
+      "request_bytes": 1048850,
+      "input_sha256": "34adec62fdde2951348a9310823b78d4a127dbc7e2d4479bd352bd079b7b8e2c",
+      "prompt_tokens": 1048550,
+      "completion_tokens": 10,
+      "marker_recovered": true,
+      "ttft_s": 847.1040942520012,
+      "elapsed_s": 847.342896053,
+      "prompt_tokens_per_elapsed_second": 1237.4565301535433,
+      "overlap_note": "An independent 8-stream short wave completed during this request; no external requests were active."
+    }
+  },
+  "concurrency": {
+    "eight_during_near_1m": {
+      "concurrency": 8,
+      "round": 0,
+      "elapsed_s": 68.8528672249995,
+      "succeeded": 8,
+      "failed": 0,
+      "aggregate_output_tps_including_prefill": 7.436146389181888,
+      "ttft_p50_s": 5.056866494000133,
+      "ttft_p95_s": 8.154062181998597,
+      "completed_before_long_request": true,
+      "independent_prefix_lines": 24,
+      "max_output_tokens": 64
+    },
+    "one_32_one": [
+      {
+        "concurrency": 1,
+        "round": 0,
+        "elapsed_s": 2.5033184269996127,
+        "succeeded": 1,
+        "failed": 0,
+        "aggregate_output_tps_including_prefill": 25.56606435271125,
+        "ttft_p50_s": 1.060956512003031,
+        "ttft_p95_s": 1.060956512003031
+      },
+      {
+        "concurrency": 32,
+        "round": 0,
+        "elapsed_s": 20.95843791599691,
+        "succeeded": 32,
+        "failed": 0,
+        "aggregate_output_tps_including_prefill": 96.23808835774388,
+        "ttft_p50_s": 9.416603436002333,
+        "ttft_p95_s": 17.207782423000026
+      },
+      {
+        "concurrency": 1,
+        "round": 0,
+        "elapsed_s": 2.5578604889997223,
+        "succeeded": 1,
+        "failed": 0,
+        "aggregate_output_tps_including_prefill": 25.020911138522592,
+        "ttft_p50_s": 1.1137000950002403,
+        "ttft_p95_s": 1.1137000950002403
+      }
+    ],
+    "solo_256_tokens_three_rounds": {
+      "succeeded": 3,
+      "completion_tokens_each": [
+        256,
+        256,
+        256
+      ],
+      "client_decode_tps_samples": [
+        44.00400308175809,
+        43.987574165785105,
+        43.99197849230351
+      ],
+      "client_decode_tps_median": 43.99197849230351,
+      "ttft_s_samples": [
+        1.0906463949977478,
+        1.0927009869992617,
+        1.0913790980011981
+      ],
+      "independent_prefix_lines": 24
+    }
+  },
+  "usage": {
+    "anchored_balance_cu": 724.0,
+    "authorized_budget_cu": 40.0,
+    "real_balance_before_apply_cu": 713.7101803373633,
+    "real_balance_after_tests_cu": 712.1191617945875,
+    "real_cu_spent_since_apply": 1.5910185427758279,
+    "ledger_cu_used_from_anchor": 11.881,
+    "ledger_cu_left": 28.12,
+    "rate_cu_per_hour": 2.73,
+    "active_allocations_at_completion": 1,
+    "runtime_stage_at_completion": "ready",
+    "active_requests_at_completion": 0
+  },
+  "safety_observations": {
+    "post_boot_available_ram_mib": 14163,
+    "during_stream_available_ram_mib_range": [
+      1946,
+      2058
+    ],
+    "swap_mib": 0,
+    "memory_psi_full_avg10_max": 0.0,
+    "gpu_utilization_during_prefills_percent": 100,
+    "vm_or_runtime_released": false
+  },
+  "records": [
+    "RUNTIME_MEMORY.md"
+  ]
+}
