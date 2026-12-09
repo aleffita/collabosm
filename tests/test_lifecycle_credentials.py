@@ -82,17 +82,23 @@ def test_failed_runtime_preserves_identity_and_open_billing(make_control):
     assert cp.session == "auto123"
 
 
-def test_stop_failure_never_closes_ledger_or_declares_stopped(make_control):
+@pytest.mark.parametrize("still_present", [True, False])
+def test_nonzero_stop_exit_reconciles_by_exact_endpoint(make_control, still_present):
     class RefusingClient(StubColabClient):
         def stop_session(self, *_args, **_kwargs):
             return 1
-    cp = make_control(client=RefusingClient())
+
+    client = RefusingClient()
+    client.sessions = [{"name": "other", "endpoint": "ep-2"}]
+    if still_present:
+        client.sessions.append({"name": "auto123", "endpoint": "ep-1"})
+    cp = make_control(client=client)
     cp.session, cp.known_endpoint = "auto123", "ep-1"
     cp.ledger.open_session("profile", 2.0)
     cp.state["stage"] = "ready"
     cp.stop()
-    assert _wait(lambda: cp.state["stage"] == "failed")
-    assert cp.ledger.has_open
+    assert _wait(lambda: cp.state["stage"] == ("failed" if still_present else "stopped"))
+    assert cp.ledger.has_open is still_present
 
 
 def test_local_auth_requires_correct_key_or_same_origin_browser_cookie(make_control):
