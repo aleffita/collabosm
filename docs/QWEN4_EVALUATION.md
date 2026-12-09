@@ -44,6 +44,22 @@ MTP de um token, torre visual e até 32 sequências no mesmo processo. A janela
 por requisição foi 1.048.576 tokens e as rajadas tiveram entradas efetivas
 na ordem de milhares de tokens. [Pin do vLLM e artefatos](../src/collabosm/data/runtime-artifacts.json).
 
+| Clientes | Requisições concluídas | Tokens gerados/s | TTFT p95 | CU por milhão |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 2/2 | 11,68 | 17,00 s | 64,93 |
+| 4 | 8/8 | 16,05 | 62,65 s | 47,25 |
+| 8 | 16/16 | 21,24 | 87,09 s | 35,70 |
+
+A taxa observada foi 2,73 CU/h. Com um cliente, o decode mediano foi 28,29
+t/s. A vazão e o custo da tabela incluem o tempo de prefill. A liberação
+externa da L4 interrompeu AIME com 15 de 30 amostras registradas. O smoke de
+uma tarefa do HumanEval concluiu no contêiner sem rede. Consulte o
+[recibo agregado da L4](evidence/qwen4-l4-ram-2026-12-09.json).
+
+A próxima promoção de perfil começa com uma triagem de memória, prefill e
+decode. Execute as tarefas completas de qualidade depois que o perfil demonstrar
+vazão adequada para o uso pretendido.
+
 ## Reprodução
 
 ```bash
