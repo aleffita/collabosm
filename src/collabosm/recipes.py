@@ -82,6 +82,7 @@ VM_EXTRA = (
     "VLLM_LONG_PREFILL_THRESHOLD",
     "VLLM_GPU_MEM_UTIL",
     "VLLM_KV_DTYPE",
+    "VLLM_KV_CACHE_LAYOUT",
     "VLLM_DRAFTING",
     "VLLM_ENGRAM_CONFIG",
     "VLLM_LIMIT_MM",
@@ -244,6 +245,11 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
             raise ValueError("memory_profile must be device, nvfp4 or hisparse")
         out["VLLM_EXTRA_ARGS"] = ""
         out["VLLM_EXTRA_ARGV"] = json.dumps(args)
+    if engine == "vllm" and overrides.get("kv_layout") is not None:
+        layout = str(overrides["kv_layout"]).strip().upper()
+        if layout not in ("AUTO", "BLHNC"):
+            raise ValueError("kv_layout must be auto or BLHNC")
+        out["VLLM_KV_CACHE_LAYOUT"] = "" if layout == "AUTO" else layout
     llama_keys = ("moe_offload_layers", "kv_offload", "moe_cache_mib", "moe_cache_cpu_share", "load_mode", "threads", "ubatch")
     if any(overrides.get(k) is not None for k in llama_keys) and engine == "llamacpp":
         prev = out.get("LLAMA_ENGINE_ARGS", env.get("LLAMA_ENGINE_ARGS", ""))

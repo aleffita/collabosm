@@ -162,6 +162,7 @@ function useRecipe(r, runtime = {}) {
     maxSeqs: Number(env.VLLM_MAX_NUM_SEQS || env.LLAMA_PARALLEL || 1),
     maxBatch: Number(env.VLLM_MAX_BATCHED_TOKENS || 2048),
     gpuMemUtil: Number(env.VLLM_GPU_MEM_UTIL || 0.92),
+    kvLayout: env.VLLM_KV_CACHE_LAYOUT || "auto",
   };
   save();
   review = null;
@@ -210,6 +211,7 @@ function overrides() {
         max_num_seqs: Number(cfg.maxSeqs),
         max_batched_tokens: Number(cfg.maxBatch),
         gpu_mem_util: cfg.gpuMemUtil ?? Number(r.env.VLLM_GPU_MEM_UTIL || 0.92),
+        kv_layout: cfg.kvLayout || "auto",
         indexer_workspace_mb: 64,
         expandable_segments: true,
       }
@@ -403,6 +405,11 @@ function wizard() {
             "Batch de prefill",
             "Tokens por lote de processamento.",
             input("maxBatch", "Batch tokens", 128, 8192),
+          ) +
+          setting(
+            "Layout do KV",
+            "BLHNC permite comparar a fidelidade do backend com a seleção automática.",
+            field("kvLayout", "Layout do KV", [["auto", "Automático"], ["BLHNC", "BLHNC · ensaio"]]),
           ) +
           setting(
             "Engram",

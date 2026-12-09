@@ -165,6 +165,9 @@ vllm_start() {
   if [ -n "${VLLM_LONG_PREFILL_THRESHOLD:-}" ]; then
     argv+=(--long-prefill-token-threshold "$VLLM_LONG_PREFILL_THRESHOLD" --long-prefill-token-threshold-adaptive)
   fi
+  if [ -z "${VLLM_KV_CACHE_LAYOUT:-}" ]; then
+    unset VLLM_KV_CACHE_LAYOUT
+  fi
   if [ "$VLLM_KV_DTYPE" != "auto" ] && [ -n "$VLLM_KV_DTYPE" ]; then
     argv+=(--kv-cache-dtype "$VLLM_KV_DTYPE")
   fi

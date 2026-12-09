@@ -119,7 +119,7 @@ fi
 # `colab download` (the contents API -- `colab exec` goes through the kernel and can
 # hang). Written before STATUS says ready, so a reader never sees a stale URL.
 $PY - "$URL" "$PORT" "${RECIPE:-}" "${MODEL_ID:-}" <<'PY'
-import json, os, pathlib, sys, time
+import json, os, pathlib, re, sys, time
 url, port, recipe, model = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
 key = pathlib.Path("/content/api-key.txt").read_text().strip()
 publication = None
@@ -132,8 +132,16 @@ runtime_config = {k:os.environ[k] for k in (
     'LLAMA_VISION','LLAMA_ENGINE_ARGS','VLLM_CONTEXT','VLLM_KV_DTYPE','VLLM_DRAFTING',
     'VLLM_MAX_NUM_SEQS','VLLM_MAX_BATCHED_TOKENS','VLLM_GPU_MEM_UTIL','VLLM_LIMIT_MM',
     'VLLM_MM_PROCESSOR_KWARGS','VLLM_ENGRAM_CONFIG','VLLM_EXTRA_ARGV','VLLM_SPEC_CONFIG',
-    'VLLM_SPARSE_INDEXER_MAX_LOGITS_MB','VLLM_LONG_PREFILL_THRESHOLD',
+    'VLLM_SPARSE_INDEXER_MAX_LOGITS_MB','VLLM_LONG_PREFILL_THRESHOLD','VLLM_KV_CACHE_LAYOUT',
     'PYTORCH_ALLOC_CONF') if k in os.environ}
+if runtime_config.get("ENGINE") == "vllm":
+    log = pathlib.Path("/content/serve.log")
+    if log.is_file():
+        with log.open("rb") as stream:
+            stream.seek(max(0, log.stat().st_size - (1 << 20)))
+            layouts = re.findall(rb"Using ([A-Z]{3,5}) KV cache layout\.", stream.read(1 << 20))
+        if layouts:
+            runtime_config["VLLM_RESOLVED_KV_CACHE_LAYOUT"] = layouts[-1].decode("ascii")
 pathlib.Path("/content/endpoint.json").write_text(json.dumps(
     {"url": url or None, "port": port, "key": key, "at": int(time.time()),
      "recipe": recipe or None, "model": model or None, 'publication': publication,

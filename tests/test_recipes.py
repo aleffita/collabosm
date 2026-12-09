@@ -47,6 +47,14 @@ def test_l4_default_uses_a_shared_dynamic_vllm_pool() -> None:
     assert env["VLLM_LONG_PREFILL_THRESHOLD"] == "256"
 
 
+def test_qwen4_vllm_cache_layout_is_explicit_and_reversible() -> None:
+    reg = recipes.load()
+    row = next(row for row in recipes.flat(reg) if row["id"] == reg["default_recipe"])
+    assert "VLLM_KV_CACHE_LAYOUT" not in row["env"]
+    assert recipes.normalize_overrides(row, {"kv_layout": "BLHNC"}) == {"VLLM_KV_CACHE_LAYOUT": "BLHNC"}
+    assert recipes.normalize_overrides(row, {"kv_layout": "auto"}) == {"VLLM_KV_CACHE_LAYOUT": ""}
+
+
 def test_normalize_overrides_clamps_614k_to_1m_and_computes_yarn() -> None:
     reg = recipes.load()
     orca = next(r for r in recipes.flat(reg) if r["id"] == "l4/qwen38-fn-orca")
