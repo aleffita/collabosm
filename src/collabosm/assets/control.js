@@ -113,8 +113,8 @@ const setting = (title, description, input) =>
   `<div class="setting-row"><div class="setting-copy"><b>${title}</b><p>${description}</p></div>${input}</div>`;
 const field = (key, label, options) =>
   `<select class="field" aria-label="${label}" data-setting="${key}">${options.map(([v, t]) => `<option value="${v}" ${String(cfg[key]) === String(v) ? "selected" : ""}>${t}</option>`).join("")}</select>`;
-const input = (key, label, min, max) =>
-  `<input class="field number" type="number" aria-label="${label}" data-setting="${key}" min="${min}" max="${max}" value="${cfg[key]}">`;
+const input = (key, label, min, max, step = 1) =>
+  `<input class="field number" type="number" aria-label="${label}" data-setting="${key}" min="${min}" max="${max}" step="${step}" value="${cfg[key]}">`;
 const allocatedGpu = () =>
   state?.recipes.find((r) => r.id === state?.allocation?.recipe)?.gpu;
 function useRecipe(r, runtime = {}) {
@@ -158,10 +158,10 @@ function useRecipe(r, runtime = {}) {
     ubatch: argNumber("-ub", 512),
     threads: argNumber("-t", 0),
     expertCache: argNumber("--moe-cache-mib", 0),
-    cpuOffload: Number(argv.match(/--cpu-offload-gb[",\s]+(\d+)/)?.[1] ?? 0),
+    cpuOffload: Number(argv.match(/--cpu-offload-gb[",\s]+(\d+(?:\.\d+)?)/)?.[1] ?? 0),
     memoryProfile,
     pleStorage: engram.cpu_offload ? "ram" : "disk",
-    hostPool: Number(argv.match(/host_pool_gib[\\":\s]+(\d+)/)?.[1] ?? 12),
+    hostPool: Number(argv.match(/host_pool_gib[\\":\s]+(\d+(?:\.\d+)?)/)?.[1] ?? 12),
     runtimeBackend: env.ENGINE === "strata-qwen4" ? "strata-qwen4" : "llamacpp",
     maxSeqs: Number(env.VLLM_MAX_NUM_SEQS || env.LLAMA_PARALLEL || 1),
     maxBatch: Number(env.VLLM_MAX_BATCHED_TOKENS || 2048),
@@ -324,7 +324,7 @@ function wizard() {
           setting(
             "Pesos em RAM",
             "Offload de pesos para liberar VRAM para o contexto.",
-            input("cpuOffload", "Offload em GB", 0, 48),
+            input("cpuOffload", "Offload em GB", 0, 48, 0.25),
           ) +
           `<p class="muted">Uma conversa ou várias usam o mesmo runtime. O escalonador agrupa os pedidos e enfileira o excesso quando o pool está ocupado.</p>`
         : setting(
@@ -433,7 +433,7 @@ function wizard() {
           setting(
             "Pool KV em RAM",
             "Capacidade total compartilhada entre os pedidos ativos, em GiB.",
-            input("hostPool", "Pool KV em GiB", 10, 32),
+            input("hostPool", "Pool KV em GiB", 10, 32, 0.25),
           )
         : setting(
             "Microbatch",

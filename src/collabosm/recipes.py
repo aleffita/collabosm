@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shlex
+from math import isfinite
 from pathlib import Path
 from typing import Any
 
@@ -226,8 +227,11 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
         out["VLLM_EXTRA_ARGS"] = " ".join(vllm_extra)
     if engine == "vllm" and overrides.get("memory_profile") is not None:
         profile = str(overrides["memory_profile"])
-        gb = max(0, min(48, int(overrides.get("cpu_offload_gb", 10))))
-        args = ["--offload-backend", "uva", "--cpu-offload-gb", str(gb), "--cpu-offload-params", "experts"] if gb else []
+        gb = float(overrides.get("cpu_offload_gb", 10))
+        if not isfinite(gb):
+            raise ValueError("cpu_offload_gb must be finite")
+        gb = max(0, min(48, gb))
+        args = ["--offload-backend", "uva", "--cpu-offload-gb", f"{gb:g}", "--cpu-offload-params", "experts"] if gb else []
         if profile == "nvfp4":
             out["VLLM_KV_DTYPE"] = "nvfp4"
             args += ["--attention-config", json.dumps({"indexer_kv_dtype": "fp8"})]
@@ -235,7 +239,10 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
             out["VLLM_KV_DTYPE"] = "fp8_e4m3"
             args += ["--attention-config", json.dumps({"indexer_kv_dtype": "fp8"})]
         elif profile == "hisparse":
-            host_pool = max(1, min(48, int(overrides.get("hisparse_host_gib", 12))))
+            host_pool = float(overrides.get("hisparse_host_gib", 12))
+            if not isfinite(host_pool):
+                raise ValueError("hisparse_host_gib must be finite")
+            host_pool = max(1, min(48, host_pool))
             out["VLLM_KV_DTYPE"] = "fp8_e4m3"
             args += ["--attention-config", json.dumps({"indexer_kv_dtype": "fp8", "hisparse_config": {
                 "device_buffer_size": 4224, "eager_host_mirror": True}}),
