@@ -29,8 +29,11 @@ def status() -> dict:
     response_data = response.json()
     if response_data["stage"] != "ready" or not response_data.get("allocation"):
         raise SystemExit("Open the requested test profile before running this evaluation")
-    if (response_data.get("runtime_configuration") or {}).get("MODEL_REVISION") != MODEL_REVISION:
+    runtime = response_data.get("runtime_configuration") or {}
+    if runtime.get("MODEL_REVISION") != MODEL_REVISION:
         raise SystemExit("This comparison uses the pinned private W4A16 checkpoint")
+    if str(runtime.get("VLLM_CONTEXT")) != "1048576":
+        raise SystemExit("This comparison requires the 1,048,576-token vLLM configuration")
     return response_data
 
 
@@ -53,7 +56,7 @@ def run_workload(reference: Path, output: Path, api_key: str) -> dict:
         sys.executable, str(script), "--base-url", f"{ROOT}/v1", "--scenarios", "trajectory,burst",
         "--trajectory-base-tokens", "4096", "--trajectory-turns", "4",
         "--burst-context-tokens", "4096", "--burst-turns", "2",
-        "--concurrency", "1,4,8", "--max-tokens", "384", "--seed", "42",
+        "--concurrency", "1,4,8", "--max-tokens", "384", "--seed", "42", "--run-salt", "qwen4-pareto-v1",
         "--no-metrics", "--timeout", "600", "--output", str(report),
     ]
     with (output / "workload.md").open("w", encoding="utf-8") as transcript:
@@ -110,6 +113,7 @@ def main() -> None:
         "recipe": initial["selected"], "model": initial["live_model"],
         "runtime": initial["runtime_configuration"],
         "gpu_shape": (initial.get("machine") or {}).get("gpu"),
+        "host_ram": (initial.get("machine") or {}).get("ram"),
         "suites": {},
     }
     suites = ("workload", "aime2025", "humaneval") if args.suite == "all" else (args.suite,)

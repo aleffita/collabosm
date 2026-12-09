@@ -286,7 +286,9 @@ Na integração do GGUF direto, verificar também o reconhecimento do dialeto Qw
 
 ## Perfil de uso na L4
 
-O wizard inicia no quant privado W4A16 na L4. O perfil usa o checkpoint
+O wizard inicia no quant privado W4A16 na L4. O catálogo prioriza Engram em RAM.
+Os ensaios históricos abaixo foram feitos no perfil com Engram mapeado do SSD.
+Esse perfil usa o checkpoint
 `a0139e2daef27addbc04bc67d589b35ed56be90c` e o wheel vLLM `8fd55d77f`, com KV
 NVFP4 residente, indexador FP8, 10 GiB de experts em UVA, Engram mapeado do SSD,
 MTP de um token e torre visual com uma imagem por chamada. A janela configurada por

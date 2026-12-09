@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 
 from typer.testing import CliRunner
 
@@ -45,6 +46,9 @@ def test_l4_default_uses_a_shared_dynamic_vllm_pool() -> None:
     assert env["VLLM_DRAFTING"] == "mtp"
     assert env["VLLM_MAX_NUM_SEQS"] == "32"
     assert env["VLLM_LONG_PREFILL_THRESHOLD"] == "256"
+    engram = json.loads(env["VLLM_ENGRAM_CONFIG"])
+    assert engram["cpu_offload"] is True
+    assert engram["disk_offload"] is False
 
 
 def test_qwen4_vllm_cache_layout_is_explicit_and_reversible() -> None:

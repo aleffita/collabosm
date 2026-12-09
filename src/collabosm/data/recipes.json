@@ -1602,14 +1602,14 @@
     "VLLM_GPU_MEM_UTIL": "0.92",
     "VLLM_SPARSE_INDEXER_MAX_LOGITS_MB": "64",
     "PYTORCH_ALLOC_CONF": "expandable_segments:True",
-    "VLLM_ENGRAM_CONFIG": "{\"disk_offload\": true, \"cpu_offload\": false, \"dp_shared_memory\": false}",
+    "VLLM_ENGRAM_CONFIG": "{\"cpu_offload\": true, \"disk_offload\": false, \"dp_shared_memory\": false}",
     "VLLM_LIMIT_MM": "{\"image\": 1, \"video\": 0}",
     "VLLM_MM_PROCESSOR_KWARGS": "{\"size\": {\"longest_edge\": 1048576, \"shortest_edge\": 65536}}",
     "VLLM_EXTRA_ARGV": "[\"--offload-backend\", \"uva\", \"--cpu-offload-gb\", \"10\", \"--cpu-offload-params\", \"experts\", \"--attention-config\", \"{\\\"indexer_kv_dtype\\\": \\\"fp8\\\", \\\"hisparse_config\\\": {\\\"device_buffer_size\\\": 4224, \\\"eager_host_mirror\\\": true}}\", \"--kv-transfer-config\", \"{\\\"kv_connector\\\": \\\"HiSparseConnector\\\", \\\"kv_role\\\": \\\"kv_both\\\", \\\"kv_connector_extra_config\\\": {\\\"host_pool_gib\\\": 12}}\"]"
    },
    "why": {
-    "en": "Milestone 0 vLLM W4A16 baseline converted from orcarouter/Mix-33G with untouched BF16 vision/video and FP8 PLE offloaded to host RAM. Built for 16-32+ concurrent subagents via PagedAttention + Automatic Prefix Caching.",
-    "pt": "Baseline Milestone 0 vLLM W4A16 convertida do orcarouter/Mix-33G com vision/video BF16 intacto e PLE FP8 na RAM do host. Otimizado para 16-32+ subagentes em paralelo via PagedAttention + Automatic Prefix Caching."
+    "en": "Private W4A16 with BF16 vision, FP8 Engram in host RAM and dynamic batching.",
+    "pt": "W4A16 privado com visão BF16, Engram FP8 em RAM e lote dinâmico."
    },
    "facts": {
     "weights": {
@@ -1662,14 +1662,14 @@
     "VLLM_GPU_MEM_UTIL": "0.92",
     "VLLM_SPARSE_INDEXER_MAX_LOGITS_MB": "64",
     "PYTORCH_ALLOC_CONF": "expandable_segments:True",
-    "VLLM_ENGRAM_CONFIG": "{\"disk_offload\": true, \"cpu_offload\": false, \"dp_shared_memory\": false}",
+    "VLLM_ENGRAM_CONFIG": "{\"cpu_offload\": true, \"disk_offload\": false, \"dp_shared_memory\": false}",
     "VLLM_LIMIT_MM": "{\"image\": 1, \"video\": 0}",
     "VLLM_MM_PROCESSOR_KWARGS": "{\"size\": {\"longest_edge\": 1048576, \"shortest_edge\": 65536}}",
     "VLLM_EXTRA_ARGV": "[\"--attention-config\", \"{\\\"indexer_kv_dtype\\\": \\\"fp8\\\"}\"]"
    },
    "why": {
-    "en": "Milestone 0 vLLM W4A16 baseline converted from orcarouter/Mix-33G with untouched BF16 vision/video and FP8 PLE offloaded to host RAM. Built for 16-32+ concurrent subagents via PagedAttention + Automatic Prefix Caching.",
-    "pt": "Baseline Milestone 0 vLLM W4A16 convertida do orcarouter/Mix-33G com vision/video BF16 intacto e PLE FP8 na RAM do host. Otimizado para 16-32+ subagentes em paralelo via PagedAttention + Automatic Prefix Caching."
+    "en": "Private W4A16 with BF16 vision, FP8 Engram in host RAM and dynamic batching.",
+    "pt": "W4A16 privado com visão BF16, Engram FP8 em RAM e lote dinâmico."
    },
    "facts": {
     "weights": {
@@ -1706,15 +1706,15 @@
     "VLLM_GPU_MEM_UTIL": "0.91",
     "VLLM_SPARSE_INDEXER_MAX_LOGITS_MB": "64",
     "PYTORCH_ALLOC_CONF": "expandable_segments:True",
-    "VLLM_ENGRAM_CONFIG": "{\"disk_offload\": true, \"cpu_offload\": false, \"dp_shared_memory\": false}",
+    "VLLM_ENGRAM_CONFIG": "{\"cpu_offload\": true, \"disk_offload\": false, \"dp_shared_memory\": false}",
     "VLLM_LIMIT_MM": "{\"image\": 1, \"video\": 0}",
     "VLLM_MM_PROCESSOR_KWARGS": "{\"size\": {\"longest_edge\": 1048576, \"shortest_edge\": 65536}}",
     "VLLM_MIN_VRAM_GIB": 20,
     "VLLM_EXTRA_ARGV": "[\"--offload-backend\", \"uva\", \"--cpu-offload-gb\", \"10\", \"--cpu-offload-params\", \"experts\", \"--attention-config\", \"{\\\"indexer_kv_dtype\\\": \\\"fp8\\\"}\"]"
    },
    "why": {
-    "pt": "L4 com KV NVFP4 residente, MTP e visão. O mesmo processo atende uma ou várias conversas em lote, sem dividir a janela por um número fixo de clientes.",
-    "en": "L4 with resident NVFP4 KV, MTP and vision. One continuously batched process serves one or many conversations against a shared context pool."
+    "pt": "L4 com KV NVFP4 residente, MTP e visão. O mesmo processo atende uma ou várias conversas em lote, sem dividir a janela por um número fixo de clientes. Engram FP8 em RAM.",
+    "en": "L4 with resident NVFP4 KV, MTP and vision. One continuously batched process serves one or many conversations against a shared context pool. FP8 Engram in host RAM."
    },
    "facts": {
     "weights": {
@@ -1792,8 +1792,8 @@
    "status": "unmeasured",
    "eta_min": 15,
    "why": {
-    "en": "H100 candidate at 1M. Engine, memory, throughput and billing are verified on the assigned VM.",
-    "pt": "Perfil candidato. A alocação, o carregamento e a taxa ainda precisam de ensaio nesta GPU."
+    "en": "H100 candidate at 1M with FP8 Engram in host RAM. Pending inference qualification.",
+    "pt": "Perfil candidato. A alocação, o carregamento e a taxa ainda precisam de ensaio nesta GPU. Engram FP8 em RAM."
    },
    "env": {
     "VLLM_CONTEXT": 1048576,
@@ -1804,7 +1804,7 @@
     "VLLM_GPU_MEM_UTIL": "0.92",
     "VLLM_SPARSE_INDEXER_MAX_LOGITS_MB": "64",
     "PYTORCH_ALLOC_CONF": "expandable_segments:True",
-    "VLLM_ENGRAM_CONFIG": "{\"disk_offload\": true, \"cpu_offload\": false, \"dp_shared_memory\": false}",
+    "VLLM_ENGRAM_CONFIG": "{\"cpu_offload\": true, \"disk_offload\": false, \"dp_shared_memory\": false}",
     "VLLM_LIMIT_MM": "{\"image\": 1, \"video\": 0}",
     "VLLM_MM_PROCESSOR_KWARGS": "{\"size\": {\"longest_edge\": 1048576, \"shortest_edge\": 65536}}",
     "VLLM_EXTRA_ARGV": "[\"--attention-config\", \"{\\\"indexer_kv_dtype\\\": \\\"fp8\\\"}\"]"
@@ -1842,8 +1842,8 @@
    "status": "unmeasured",
    "eta_min": 15,
    "why": {
-    "pt": "Perfil candidato para Blackwell. O artefato está pinado, sem validação de inferência nesta GPU.",
-    "en": "Pinned candidate for Blackwell, pending inference qualification on this GPU."
+    "pt": "Perfil candidato para Blackwell. O artefato está pinado, sem validação de inferência nesta GPU. Engram FP8 em RAM.",
+    "en": "Pinned candidate for Blackwell, pending inference qualification on this GPU. FP8 Engram in host RAM."
    },
    "env": {
     "VLLM_CONTEXT": 1048576,
@@ -1854,7 +1854,7 @@
     "VLLM_GPU_MEM_UTIL": "0.92",
     "VLLM_SPARSE_INDEXER_MAX_LOGITS_MB": "64",
     "PYTORCH_ALLOC_CONF": "expandable_segments:True",
-    "VLLM_ENGRAM_CONFIG": "{\"disk_offload\": true, \"cpu_offload\": false, \"dp_shared_memory\": false}",
+    "VLLM_ENGRAM_CONFIG": "{\"cpu_offload\": true, \"disk_offload\": false, \"dp_shared_memory\": false}",
     "VLLM_LIMIT_MM": "{\"image\": 1, \"video\": 0}",
     "VLLM_MM_PROCESSOR_KWARGS": "{\"size\": {\"longest_edge\": 1048576, \"shortest_edge\": 65536}}",
     "VLLM_EXTRA_ARGV": "[\"--attention-config\", \"{\\\"indexer_kv_dtype\\\": \\\"fp8\\\"}\"]"

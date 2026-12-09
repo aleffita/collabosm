@@ -73,8 +73,8 @@ fatura oficial da conta. Uma taxa agregada com várias VMs não é atribuída a 
 
 A reconstrução e os critérios estão em [RECONSTRUCTION.md](docs/RECONSTRUCTION.md).
 Pins, pesquisa de memória e ensaios estão em [RUNTIME_MEMORY.md](docs/RUNTIME_MEMORY.md).
-[Comparação de fidelidade e latência na A100 e L4](docs/QWEN4_QUALITY.md) descreve
-o ensaio controlado com o mesmo prompt e a mesma revisão de pesos.
+[Avaliação e custo por GPU](docs/QWEN4_EVALUATION.md) reúne os ensaios
+AIME 2025, HumanEval e as cargas publicadas do colab-qwen.
 Um runtime aceitar `max_model_len=1048576` ou alocar KV não demonstra qualidade/performance
 com um milhão de tokens preenchidos: a capacidade efetiva e os ensaios têm registros próprios.
 
@@ -84,21 +84,9 @@ Resultados antigos de outros modelos, G4/A100 ou contexto menor não validam L4/
 
 ## Desenvolvimento
 
-```bash
-uv run --frozen ruff check
-uv run --frozen pytest
-uv run --frozen collabosm recipes check
-uv run --frozen collabosm build check-patches
-uv build --no-sources
-```
-
-[Guia de desenvolvimento](docs/DEVELOPER.md) · [Contribuição](CONTRIBUTING.md) ·
+O fork usa `main` como trunk. Comandos locais e fluxo de PR em
+[Contribuição](CONTRIBUTING.md). [Guia de desenvolvimento](docs/DEVELOPER.md) ·
 [Regras para agentes](AGENTS.md) · [MCP](docs/MCP.md).
-
-GitHub Actions executa CI automática em PR/push/merge queue, sem dispatch manual,
-CUDA ou publicação de releases. Dependências de Actions são fixadas em SHA.
-O gate requerido é `Quality & Governance`. Proteção remota com aprovação humana
-está proposta para revisão; um arquivo no checkout não ativa essa regra no GitHub.
 
 Fork de [architectds/collabosm](https://github.com/architectds/collabosm).
 Estudos: [colab-qwen](https://github.com/ninehills/colab-qwen),
