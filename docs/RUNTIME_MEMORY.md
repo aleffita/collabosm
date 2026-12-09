@@ -1,6 +1,8 @@
 # Runtime, memória e evidências do Qwen4 na L4
 
-Registro de pesquisa e medições em **2026-12-09**. Os ensaios continuam; este documento não declara um perfil vencedor nem uma validação de um prompt de um milhão de tokens. O alvo final permanece **L4, uma sequência e contexto configurado de 1.048.576 tokens**. Reduzir o contexto para obter um teste de inicialização não qualifica esse alvo.
+Registro técnico de memória e runtimes para **Qwen4 na L4, com janela de
+1.048.576 tokens**. A análise de qualidade e custo está em
+[Avaliação do Qwen4](QWEN4_EVALUATION.md).
 
 ## Escopo e identidade dos artefatos
 
@@ -81,8 +83,6 @@ O decode observado mudou de 0,785 para 12,285 tok/s, aproximadamente 15,6 vezes,
 | `llama-l4-warm-baseline.json` | `7d009256c001c4c65c8b53ad0967293d8f48283ff9313143a68d73aaf255b808` |
 | `llama-l4-profile-c.json` | `b38e0f651e23a1ba2f35ebe23c3c95b371d80862cae2ced2c6cb5dd846894310` |
 | `llama-l4-profile-c-cache1024.json` | `c38510af5db562678a5c15022ef8e722eab241b89e0cc35316b83e936816cfd4` |
-
-O usuário relata **180–200 tok/s em A100 40 GB** com o checkpoint privado numa sessão anterior conduzida por outro agente. Este é um relato histórico do usuário. Os receipts disponíveis aqui não fixam os parâmetros, versão de runtime, comprimento efetivamente ocupado ou método de medição daquela sessão. O relato não deve ser convertido em benchmark verificado de 1M, previsão para L4 ou critério de regressão sem recuperar a evidência original.
 
 ## vLLM: duas hipóteses de memória que preservam o checkpoint
 

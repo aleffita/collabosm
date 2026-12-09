@@ -68,7 +68,7 @@ inventário legado de fontes/patches; o contrato executável é o manifesto de a
 
 ## Evidência e limites
 
-[RECONSTRUCTION.md](RECONSTRUCTION.md) preserva diagnóstico e backlog.
+[RECONSTRUCTION.md](RECONSTRUCTION.md) descreve o ciclo de vida e o backlog.
 [RUNTIME_MEMORY.md](RUNTIME_MEMORY.md) registra pins, hipóteses e resultados por perfil.
 [MCP.md](MCP.md) explica integração, confiança e jobs. Outros documentos de sessões,
 MEASURED e CONCURRENCY são históricos; seus números não são defaults vivos do produto.

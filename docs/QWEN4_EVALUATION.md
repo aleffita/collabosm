@@ -26,12 +26,25 @@ O runner gera material de preenchimento com um salt por cenário para impedir
 reuso de cache entre rodadas. A trajetória reaproveita os próprios turnos e
 as rajadas compartilham metade do prefixo. [Código do colab-qwen](https://github.com/ninehills/colab-qwen/tree/2bc882644237e667585dae8e8912499b60d0dfeb).
 
-As comparações de custo usam taxas observadas na conta e escalas iguais de
-concorrência. O cálculo de regime inclui prefill e decode no tempo da rajada.
+Os ensaios usam uma GPU por vez. A próxima alocação começa após o Colab confirmar
+a liberação da anterior. As comparações de custo usam taxas observadas na conta
+e escalas iguais de concorrência. O cálculo inclui prefill e decode no tempo da rajada.
 O saldo de uma alocação também incorpora boot, downloads e intervalos entre ensaios.
 Uma configuração fica na fronteira quando nenhuma outra, na mesma carga, entrega
 maior vazão a custo igual ou menor, ou igual vazão a custo menor. TTFT e qualidade
 continuam dimensões de decisão.
+
+## Perfil L4 com Engram em RAM
+
+O vLLM `0.35.0rc1.dev641+g8fd55d77f` registrou Engram FP8 em CPU com
+`pinned=True`, 8,68 GiB disponíveis para o KV e pool de 1.225.347 tokens.
+A L4 tinha 23.034 MiB físicos de VRAM e 53 GiB de RAM. A configuração usou
+KV NVFP4 residente, indexador FP8 (`BLNHC`), 10 GiB de experts em UVA,
+MTP de um token, torre visual e até 32 sequências no mesmo processo. A janela
+por requisição foi 1.048.576 tokens e as rajadas tiveram entradas efetivas
+na ordem de milhares de tokens. [Pin do vLLM e artefatos](../src/collabosm/data/runtime-artifacts.json).
+
+## Reprodução
 
 ```bash
 uv run --script scripts/evaluate_qwen4.py \

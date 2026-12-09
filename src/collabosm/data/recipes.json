@@ -1624,26 +1624,9 @@
      "src": "Current pinned profile requests 1M. Prior A100 measurements used different runtime settings."
     },
     "vision": {
-     "v": "Verified BF16 image + video (0.21s)",
-     "measured": true,
-     "src": "32x32 red PNG smoke test replied red in 0.21s on A100-40GB, 2026-12-06."
-    },
-    "vram_mib": {
-     "v": 35788,
-     "measured": true,
-     "src": "A100-SXM4-40GB vLLM 0.35.0rc1.dev354 W4A16 + MTP + 131K ctx + FP8 PLE CPU offload (40,960 MiB total, 43.9/83.5 GiB host RAM free), 2026-12-06."
-    },
-    "decode_tps": {
-     "v": 173.7,
-     "unit": "tokens/s",
-     "measured": true,
-     "src": "N=1 single-stream 256 tokens in 1.47s on A100-40GB (MTP active), 2026-12-06."
-    },
-    "concurrency_n16_tps": {
-     "v": 1229.92,
-     "unit": "tokens/s",
-     "measured": true,
-     "src": "N=16 concurrent subagents (3,072 completion tokens in 2.50s = 76.87 tok/s per stream; N=4: 467.89 tok/s; N=8: 780.88 tok/s), 2026-12-06."
+     "v": "BF16 vision encoder",
+     "measured": false,
+     "src": "The pinned checkpoint includes the original BF16 vision encoder."
     }
    }
   },
@@ -1726,7 +1709,7 @@
     "context": {
      "v": 1048576,
      "measured": false,
-     "src": "Configured maximum per request. The loaded profile reported 1,237,400 GPU KV tokens shared across requests. See docs/RUNTIME_MEMORY.md for inference measurements."
+     "src": "Configured maximum per request. The runtime reports the shared KV pool after loading."
     },
     "vision": {
      "v": "Native BF16 image + video",
@@ -1759,7 +1742,7 @@
     "context": {
      "v": 131072,
      "measured": false,
-     "src": "Configured 131072 window on T4-HM."
+     "src": "Historical setting. This pinned engine is unsupported on T4-HM."
     },
     "vision": {
      "v": "Native BF16 image + video",
