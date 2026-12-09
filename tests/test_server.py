@@ -20,12 +20,14 @@ def test_core_routes_and_webui_bridges(make_control) -> None:
     body = st.json()
     assert body["stage"] == "idle"
     assert "fake" not in body
-    assert len(body["recipes"]) == 21
+    assert body["default_recipe"] in {row["id"] for row in body["recipes"]}
+    assert {m["wizard_profile"] for m in body["models"] if m["wizard_profile"]} == {"orca-gguf", "orca-vllm"}
 
     # Shell and embedded WebUI both serve cleanly
     shell = client.get("/")
     assert shell.status_code == 200
     assert "Control Plane" in shell.text
+    assert 'id="conversation"' in shell.text and 'class="chat-shell"' in shell.text
 
     embed = client.get("/?embed=1")
     assert embed.status_code == 200
@@ -134,7 +136,7 @@ def test_proxy_strips_content_encoding_on_gzip_upstream(make_control, monkeypatc
 
     monkeypatch.setattr("collabosm.server.httpx.AsyncClient", _PatchedClient)
     client = TestClient(create_app(cp))
-    resp = client.get("/v1/models")
+    resp = client.get("/v1/models", headers={"Authorization": "Bearer " + cp.local_key})
     assert resp.status_code == 200
     assert "content-encoding" not in {k.lower() for k in resp.headers}
     assert resp.json()["data"][0]["id"] == "qwen3.8-flash-next"
@@ -146,7 +148,7 @@ def test_models_payload_enrichment_for_qwen4(make_control) -> None:
     from collabosm.server import _enrich_models_payload
 
     cp = make_control()
-    cp.state["recipe"] = "a100-40g/qwen4-35b-a3b-orca-33g"
+    cp.state["selected"] = "a100-40g/qwen4-35b-a3b-orca-33g"
     raw = json.dumps(
         {
             "object": "list",
@@ -166,4 +168,4 @@ def test_models_payload_enrichment_for_qwen4(make_control) -> None:
     assert item["context_window"] == 1048576
     assert set(item["capabilities"]) >= {"completion", "tools", "reasoning", "vision"}
     assert "reasoning_effort" in item["supported_parameters"]
-    assert item["architecture"]["input_modalities"] == ["text", "image", "video"]
+    assert item["architecture"]["input_modalities"] == ["text", "image"]

@@ -37,7 +37,11 @@ class ServerSettings(BaseModel):
     port: int = Field(default=3020, ge=1, le=65535)
     ctx_default: int = Field(default=614224, ge=4096)
     proxy_timeout_s: float = Field(default=600.0, gt=0)
-    session: str = Field(default="collabosm", min_length=1)
+    session: str = Field(default="")
+    on_start_failure: str = Field(default="preserve", pattern="^(preserve|release_created)$")
+    transport: str = Field(default="ssh", pattern="^(ssh|cloudflare)$")
+    public_tunnel: bool = False
+    recover_stale_ssh: bool = False
     budget_cu: float = Field(default=200.0, gt=0)
     idle_stop_min: int = Field(default=20, ge=1)
     max_session_h: float = Field(default=6.0, gt=0)

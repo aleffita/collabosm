@@ -132,8 +132,9 @@ class ScriptedLauncher:
         on_launch: Callable[[str, dict[str, Any]], None] | None = None,
     ) -> None:
         self.lines = lines or [
+            'COLLABOSM_EVENT {"type":"allocation","session":"cli-auto-1","endpoint":"m-s-test-hm-1","created":true}',
             "[up 00:00:01] restoring/creating the A100 box, shape hm (session: collabosm)",
-            "[restore] ready: session 'collabosm' -> m-s-test-hm-1",
+            "[restore] ready: session 'cli-auto-1' -> m-s-test-hm-1",
             "[up 00:00:02] uploading the toolkit",
             "[up 00:00:03] bootstrapping (runtime=wheel)",
             "  stage: stage=loading",
@@ -150,7 +151,7 @@ class ScriptedLauncher:
     ) -> tuple[ScriptedJobHandle, str]:
         self.launched.append(dict(recipe))
         if self.on_launch:
-            self.on_launch(session, recipe)
+            self.on_launch(session or "cli-auto-1", recipe)
         return ScriptedJobHandle(self.lines, self.rc), f"collabosm up --recipe {recipe['id']}"
 
 
@@ -162,6 +163,7 @@ def tmp_settings(tmp_path: Path) -> ServerSettings:
         state_dir=tmp_path / "state",
         open_browser=False,
         create_shortcut=False,
+        transport="cloudflare",
     )
 
 

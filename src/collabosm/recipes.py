@@ -16,7 +16,7 @@ LLAMA_ENGINES = ("llamacpp", "ik-llama")
 ENGINES = ("exl3", "strata", "maya", "strata-orca", *LLAMA_ENGINES, "vllm")
 LLAMA_KV_TYPES = ("f16", "q8_0", "q5_1", "q5_0", "q4_1", "q4_0", "iq4_nl")
 LLAMA_ARG_TOKEN = re.compile(r"^[\w.=:,/@+\-]+$")
-DEFAULT_RECIPE = "a100-40g/qwen38-27b"
+DEFAULT_RECIPE = "l4/qwen4-35b-a3b-orca-33g"
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
 GATES = ("none", "hf")
 DRAFTINGS = ("dflash2", "mtp", "off")
@@ -26,6 +26,8 @@ MIN_CONTEXT_FLOOR = 614224
 MAX_CONTEXT_CEIL = 1048576
 
 VM_EXTRA = (
+    "COLLABOSM_TRANSPORT",
+    "COLLABOSM_PUBLIC_TUNNEL",
     "RUNTIME",
     "PORT",
     "TUNNEL_TOKEN",
@@ -77,6 +79,7 @@ VM_EXTRA = (
     "VLLM_CONTEXT",
     "VLLM_MAX_NUM_SEQS",
     "VLLM_MAX_BATCHED_TOKENS",
+    "VLLM_LONG_PREFILL_THRESHOLD",
     "VLLM_GPU_MEM_UTIL",
     "VLLM_KV_DTYPE",
     "VLLM_DRAFTING",
@@ -87,6 +90,18 @@ VM_EXTRA = (
     "VLLM_SPEC_CONFIG",
     "VLLM_NIGHTLY",
     "VLLM_EXTRA_ARGS",
+    "VLLM_EXTRA_ARGV",
+    "VLLM_MM_PROCESSOR_KWARGS",
+    "VLLM_SPARSE_INDEXER_MAX_LOGITS_MB",
+    "PYTORCH_ALLOC_CONF",
+    "STRATA_QWEN4_DRAFTING",
+    "STRATA_QWEN4_SPEC",
+    "STRATA_QWEN4_PARALLEL_SLOTS",
+    "STRATA_QWEN4_KV_RESIDENT",
+    "STRATA_QWEN4_PLE_IO",
+    "STRATA_QWEN4_EXPERT_CACHE",
+    "STRATA_QWEN4_HOST_EXPERT_GIB",
+    "STRATA_QWEN4_RESERVE_MIB",
 )
 
 
@@ -143,7 +158,7 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
             out["STRATA_KV"] = kv
         elif engine == "exl3" and kv in ("4", "6", "8"):
             out["CACHE_QUANT"] = kv
-        elif engine == "vllm" and kv in ("auto", "fp8"):
+        elif engine == "vllm" and kv in ("auto", "fp8", "fp8_e4m3", "nvfp4"):
             out["VLLM_KV_DTYPE"] = kv
         elif engine in LLAMA_ENGINES and kv in LLAMA_KV_TYPES:
             out["LLAMA_KV"] = kv
@@ -185,6 +200,10 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
             out["NDT"] = str(st_n)
     if overrides.get("max_num_seqs") is not None and engine == "vllm":
         out["VLLM_MAX_NUM_SEQS"] = str(max(1, min(128, int(overrides["max_num_seqs"]))))
+    if overrides.get("parallel_slots") is not None and engine == "llamacpp":
+        slots = max(1, min(64, int(overrides["parallel_slots"])))
+        out["LLAMA_ENGINE_ARGS"] = (out.get("LLAMA_ENGINE_ARGS", env.get("LLAMA_ENGINE_ARGS", "")) +
+            f" -np {slots} --kv-unified --kv-unified-per-slot {native_ctx}").strip()
     if overrides.get("gpu_mem_util") is not None and engine == "vllm":
         out["VLLM_GPU_MEM_UTIL"] = f"{max(0.5, min(0.98, float(overrides['gpu_mem_util']))):.2f}"
     if overrides.get("max_batched_tokens") is not None and engine == "vllm":
@@ -198,45 +217,71 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
         if overrides.get("kv_cache_vram_gb") is not None:
             kv_vram = max(0, min(160, int(overrides["kv_cache_vram_gb"])))
             if kv_vram > 0:
-                vllm_extra.append(f"--kv-cache-memory {kv_vram * 1073741824}")
+                vllm_extra.append(f"--kv-cache-memory-bytes {kv_vram * 1073741824}")
         if overrides.get("kv_offload_gb") is not None:
             kv_gb = max(0, min(256, int(overrides["kv_offload_gb"])))
             if kv_gb > 0:
                 vllm_extra.append(f"--kv-offloading-backend native --kv-offloading-size {kv_gb}")
         out["VLLM_EXTRA_ARGS"] = " ".join(vllm_extra)
+    if engine == "vllm" and overrides.get("memory_profile") is not None:
+        profile = str(overrides["memory_profile"])
+        gb = max(0, min(48, int(overrides.get("cpu_offload_gb", 10))))
+        args = ["--offload-backend", "uva", "--cpu-offload-gb", str(gb), "--cpu-offload-params", "experts"] if gb else []
+        if profile == "nvfp4":
+            out["VLLM_KV_DTYPE"] = "nvfp4"
+            args += ["--attention-config", json.dumps({"indexer_kv_dtype": "fp8"})]
+        elif profile == "device":
+            out["VLLM_KV_DTYPE"] = "fp8_e4m3"
+            args += ["--attention-config", json.dumps({"indexer_kv_dtype": "fp8"})]
+        elif profile == "hisparse":
+            host_pool = max(1, min(48, int(overrides.get("hisparse_host_gib", 12))))
+            out["VLLM_KV_DTYPE"] = "fp8_e4m3"
+            args += ["--attention-config", json.dumps({"indexer_kv_dtype": "fp8", "hisparse_config": {
+                "device_buffer_size": 4224, "eager_host_mirror": True}}),
+                "--kv-transfer-config", json.dumps({"kv_connector": "HiSparseConnector", "kv_role": "kv_both",
+                    "kv_connector_extra_config": {"host_pool_gib": host_pool}})]
+        else:
+            raise ValueError("memory_profile must be device, nvfp4 or hisparse")
+        out["VLLM_EXTRA_ARGS"] = ""
+        out["VLLM_EXTRA_ARGV"] = json.dumps(args)
     llama_keys = ("moe_offload_layers", "kv_offload", "moe_cache_mib", "moe_cache_cpu_share", "load_mode", "threads", "ubatch")
     if any(overrides.get(k) is not None for k in llama_keys) and engine == "llamacpp":
-        import re
-        prev = out.get("LLAMA_ENGINE_ARGS", "")
-        for pat in (r"--n-cpu-moe\s+\d+", r"--moe-cache-mib\s+\d+", r"--moe-cache-cpu-share\s+[\d.]+", r"-lm\s+\w+", r"-t\s+\d+", r"-ub\s+\d+"):
-            prev = re.sub(pat, "", prev)
-        prev = re.sub(r"(?:^|\s)-nkvo(?=\s|$)", " ", prev).strip()
-        parts = [prev] if prev else []
-        n_moe = 0
-        if overrides.get("moe_offload_layers") is not None:
-            n_moe = max(0, min(64, int(overrides["moe_offload_layers"])))
-            if n_moe > 0:
-                parts.append(f"--n-cpu-moe {n_moe}")
-        if str(overrides.get("kv_offload", "")).strip().lower() in ("ram", "cpu", "1", "true", "on"):
-            parts.append("-nkvo")
-        # MoE expert cache and load mode only matter while routed experts stay in host memory.
-        if n_moe > 0:
-            cache_mib = max(0, min(262144, int(overrides.get("moe_cache_mib") or 0)))
-            if cache_mib > 0:
-                parts.append(f"--moe-cache-mib {cache_mib}")
-                share = max(0.0, min(0.95, float(overrides.get("moe_cache_cpu_share") or 0)))
-                if share > 0:
-                    parts.append(f"--moe-cache-cpu-share {share:.2f}")
-            lm = str(overrides.get("load_mode") or "mmap").strip().lower()
-            if lm in ("mlock", "dio", "none"):
-                parts.append(f"-lm {lm}")
-        threads = int(overrides.get("threads") or 0)
-        if threads > 0:
-            parts.append(f"-t {max(1, min(128, threads))}")
-        ubatch = int(overrides.get("ubatch") or 0)
-        if ubatch > 0:
-            parts.append(f"-ub {max(32, min(8192, ubatch))}")
-        out["LLAMA_ENGINE_ARGS"] = " ".join(parts).strip()
+        prev = out.get("LLAMA_ENGINE_ARGS", env.get("LLAMA_ENGINE_ARGS", ""))
+        match = re.search(r"--n-cpu-moe\s+(\d+)", prev)
+        n_moe = int(match.group(1)) if match else 0
+        parts = []
+        options = {
+            "moe_offload_layers": (r"--n-cpu-moe\s+\d+", "--n-cpu-moe", 0, 64),
+            "moe_cache_mib": (r"--moe-cache-mib\s+\d+", "--moe-cache-mib", 0, 262144),
+            "threads": (r"-t\s+\d+", "-t", 0, 128),
+            "ubatch": (r"-ub\s+\d+", "-ub", 32, 8192),
+        }
+        for key, (pattern, flag, low, high) in options.items():
+            if overrides.get(key) is None:
+                continue
+            value = max(low, min(high, int(overrides[key])))
+            prev = re.sub(pattern, "", prev)
+            if key == "moe_offload_layers":
+                n_moe = value
+            if value > 0:
+                parts.append(f"{flag} {value}")
+        if overrides.get("kv_offload") is not None:
+            prev = re.sub(r"(?:^|\s)-nkvo(?=\s|$)", " ", prev)
+            if str(overrides["kv_offload"]).strip().lower() in ("ram", "cpu", "1", "true", "on"):
+                parts.append("-nkvo")
+        if overrides.get("moe_cache_cpu_share") is not None:
+            prev = re.sub(r"--moe-cache-cpu-share\s+[\d.]+", "", prev)
+            share = max(0.0, min(0.95, float(overrides["moe_cache_cpu_share"])))
+            parts.append(f"--moe-cache-cpu-share {share:.2f}")
+        if overrides.get("load_mode") is not None:
+            prev = re.sub(r"-lm\s+\w+", "", prev)
+            mode = str(overrides["load_mode"]).strip().lower()
+            if mode in ("mlock", "dio", "none"):
+                parts.append(f"-lm {mode}")
+        result = " ".join([prev.strip(), *parts]).strip()
+        if n_moe == 0:
+            result = re.sub(r"--moe-cache-(?:mib|cpu-share)\s+[\d.]+", "", result)
+        out["LLAMA_ENGINE_ARGS"] = " ".join(result.split())
     if overrides.get("max_new_tokens") is not None:
         out["MAX_NEW_TOKENS"] = str(max(256, min(131072, int(overrides["max_new_tokens"]))))
     if overrides.get("vision") is not None:
@@ -248,7 +293,20 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
         elif engine == "llamacpp" and vis in ("cpu", "gpu", "none"):
             out["LLAMA_VISION"] = vis
         elif engine == "vllm" and vis in ("on", "off", "1", "0", "gpu", "none"):
-            out["VLLM_LIMIT_MM"] = '{"image": 40, "video": 4}' if vis in ("on", "1", "gpu") else '{"image": 0, "video": 0}'
+            out["VLLM_LIMIT_MM"] = '{"image": 1, "video": 0}' if vis in ("on", "1", "gpu") else '{"image": 0, "video": 0}'
+            if vis in ("on", "1", "gpu"):
+                out["VLLM_MM_PROCESSOR_KWARGS"] = json.dumps({"size": {"longest_edge": 1048576, "shortest_edge": 65536}})
+        elif engine == "vllm" and vis == "cpu":
+            raise ValueError("This vLLM adapter supports the vision tower on GPU or disabled; CPU vision is available in llama.cpp")
+    if engine == "vllm" and overrides.get("ple_storage") is not None:
+        storage = str(overrides["ple_storage"])
+        if storage not in ("ram", "disk"):
+            raise ValueError("ple_storage must be ram or disk")
+        out["VLLM_ENGRAM_CONFIG"] = json.dumps({"cpu_offload": storage == "ram", "disk_offload": storage == "disk", "dp_shared_memory": False})
+    if engine == "vllm" and overrides.get("indexer_workspace_mb") is not None:
+        out["VLLM_SPARSE_INDEXER_MAX_LOGITS_MB"] = str(max(16, min(512, int(overrides["indexer_workspace_mb"]))))
+    if engine == "vllm" and overrides.get("expandable_segments"):
+        out["PYTORCH_ALLOC_CONF"] = "expandable_segments:True"
 
     if overrides.get("ple_io") is not None and engine == "strata-orca":
         pio = str(overrides["ple_io"]).strip().lower()
@@ -274,6 +332,21 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
     if overrides.get("bf16_tc") is not None and engine == "strata-orca":
         out["STRATA_BF16_TC"] = "1" if str(overrides["bf16_tc"]) in ("1", "true", "True") else "0"
 
+    if overrides.get("runtime_backend") is not None:
+        backend = str(overrides["runtime_backend"])
+        if backend not in ("llamacpp", "strata-qwen4") or engine != "llamacpp":
+            raise ValueError("runtime_backend must be llamacpp or strata-qwen4 for an Orca GGUF model")
+        if backend == "strata-qwen4":
+            if not recipe_row["id"].endswith("/qwen4-35b-a3b-orca-33g"):
+                raise ValueError("Strata trial requires the exact Orca Mix-33G checkpoint")
+            if int(overrides.get("parallel_slots", 1)) != 1:
+                raise ValueError("Strata shared1M parallel slots are unqualified; the requested slots were not reduced")
+            drafting = str(overrides.get("drafting", "mtp"))
+            if drafting not in ("mtp", "dflash2"):
+                raise ValueError("Strata trial supports MTP or DFlash2")
+            out.update(ENGINE="strata-qwen4", STRATA_QWEN4_DRAFTING=drafting,
+                       STRATA_QWEN4_SPEC=str(int(overrides.get("spec_tokens", 2))),
+                       STRATA_QWEN4_PARALLEL_SLOTS="1")
     return out
 
 
@@ -377,9 +450,12 @@ def validate(reg: dict[str, Any]) -> list[str]:
     models = {m.get("id"): m for m in reg.get("models") or []}
 
     for g in gpus.values():
-        for k in ("card", "accelerator", "shape", "vram_gb", "min_vram_gib", "cu_per_hour"):
+        for k in ("card", "accelerator", "shape", "vram_gb", "min_vram_gib"):
             if g.get(k) in (None, ""):
                 out.append(f"gpu {g.get('id')}: no {k}")
+        rate = g.get("cu_per_hour")
+        if "cu_per_hour" not in g or (rate is not None and (not isinstance(rate, (int, float)) or rate <= 0)):
+            out.append(f"gpu {g.get('id')}: cu_per_hour must be positive or null when unknown")
         if g.get("shape") not in ("hm", "st"):
             out.append(f"gpu {g.get('id')}: shape must be hm or st")
 
@@ -536,6 +612,12 @@ def validate(reg: dict[str, Any]) -> list[str]:
                 out.append(f"{rid}: fact {k} needs {{v, measured, src}}")
     if not reg.get("recipes"):
         out.append("no recipes")
+    default = reg.get("default_recipe")
+    if default is not None and not any(
+        row.get("id") == default and row.get("status") in ("verified", "unmeasured")
+        for row in reg.get("recipes") or []
+    ):
+        out.append("default_recipe must name a runnable catalog profile")
     return out
 
 
@@ -655,7 +737,7 @@ def launch_env(reg: dict[str, Any], rid: str) -> dict[str, str]:
                 "LLAMA_RELEASE_REPO": rel["repo"],
                 "LLAMA_RELEASE_TAG": rel["tag"],
                 "LLAMA_RELEASE_TARGET": rel["target"],
-                "LLAMA_ENGINE_SOURCE": ll.get("engine_source", "build"),
+                "LLAMA_ENGINE_SOURCE": ll.get("engine_source", "release"),
                 "LLAMA_MODEL_FILE": ll["model_file"],
                 "LLAMA_INCLUDE": ";".join(ll["include"]),
                 "LLAMA_FLATTEN": ll.get("flatten", ""),
@@ -771,6 +853,7 @@ def catalog_views(reg: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[
                 "bytes",
                 "mtp",
                 "ngram",
+                "wizard_profile",
             )
         }
         for m in reg["models"]

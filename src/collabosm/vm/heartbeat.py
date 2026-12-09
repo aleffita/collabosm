@@ -81,13 +81,15 @@ def _collabosm_heartbeat():
     beat["ram"] = ({"used_gib": round((mem["MemTotal"] - (mem.get("MemAvailable") or 0)) / 2 ** 20, 1),
                     "total_gib": round(mem["MemTotal"] / 2 ** 20, 1)} if mem.get("MemTotal") else None)
     try:
-        beat["disk_free_gib"] = round(shutil.disk_usage("/content").free / 2 ** 30, 1)
+        usage = shutil.disk_usage("/content")
+        beat["disk_free_gib"] = round(usage.free / 2 ** 30, 1)
+        beat["disk"] = {"free_gib": round(usage.free / 2**30, 1), "total_gib": round(usage.total / 2**30, 1)}
     except OSError:
         beat["disk_free_gib"] = None
 
     # the model server, from inside the VM: no tunnel in the way
     # ours (api_server.py), or the Strata-derived server used by Strata and Maya
-    server = {"proc": bool(sh("pgrep -f '/content/api_server.py|serve/server.py --engine strata|maya[.]py'"))}
+    server = {"proc": bool(sh("pgrep -f '/content/api_server.py|serve/server.py --engine strata|maya[.]py|llama-serve[r]|vllm serv[e]'"))}
     code, _, ms = http("http://127.0.0.1:%d/health" % port)
     server.update(health=code, ms=ms)
     key = read("/content/api-key.txt")

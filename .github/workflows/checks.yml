@@ -29,6 +29,7 @@ jobs:
           python-version: "3.12"
       - run: uv sync --frozen
       - run: uv run --frozen ruff check
+      - run: node --check src/collabosm/assets/control.js
       - run: uv run --frozen collabosm recipes check
       - run: uv run --frozen collabosm build check-patches
       - name: Validate PR title

@@ -93,7 +93,27 @@ class LedgerStore:
             return min(now, float(op.get("seen", op["start"])) + STALE_GRACE_S)
         return now
 
-    def open_session(self, recipe_id: str, cu_per_hour: float) -> None:
+    @staticmethod
+    def cost_until(op: dict[str, Any], end: float) -> float:
+        return float(op.get("accrued_cu", 0.0)) + max(0.0, end - float(op.get("rate_since", op["start"]))) / 3600 * float(op.get("cu_per_hour") or 0)
+
+    def observe_rate(self, rate: float, source: str = "colab_account_single_assignment") -> None:
+        with self._lock:
+            op = self.data.get("open")
+            if op is None or rate < 0:
+                return
+            now = self._clock()
+            if op["cu_per_hour"] is None:
+                # The first attributable sample estimates elapsed time from allocation.
+                op["cu_per_hour"] = float(rate)
+            op["accrued_cu"] = self.cost_until(op, now)
+            op["rate_since"] = now
+            op["cu_per_hour"] = float(rate)
+            op.setdefault("rate_samples", []).append({"at": now, "cu_per_hour": rate, "source": source})
+            op["rate_samples"] = op["rate_samples"][-200:]
+        self.save()
+
+    def open_session(self, recipe_id: str, cu_per_hour: float | None) -> None:
         with self._lock:
             if self.data.get("open") and not self.stale:
                 return
@@ -102,7 +122,7 @@ class LedgerStore:
                 "start": now,
                 "seen": now,
                 "recipe": recipe_id,
-                "cu_per_hour": float(cu_per_hour),
+                "cu_per_hour": cu_per_hour,
             }
         self.save()
 
@@ -134,13 +154,13 @@ class LedgerStore:
                 return 0.0
             end = self.billed_until(op)
             hours = max(0.0, end - float(op["start"])) / 3600.0
-            cu = hours * float(op["cu_per_hour"])
+            cu = self.cost_until(op, end)
             self.data["closed_cu"] = round(float(self.data.get("closed_cu", 0.0)) + cu, 4)
             entry: dict[str, Any] = {
                 "start": op["start"],
                 "end": end,
                 "minutes": round(hours * 60.0, 1),
-                "cu": round(cu, 3),
+                "cu": round(cu, 3) if op["cu_per_hour"] is not None else None,
                 "recipe": op["recipe"],
                 "cu_per_hour": op["cu_per_hour"],
                 "reason": reason,
@@ -148,6 +168,12 @@ class LedgerStore:
             if op.get("adopted"):
                 entry["adopted"] = True
                 entry["start_from"] = op.get("start_from")
+            entry["rate_samples"] = op.get("rate_samples", [])
+            entry["cost_kind"] = (
+                "integrated_observations" if entry["rate_samples"]
+                else "seed_estimate" if op["cu_per_hour"] is not None
+                else "unknown"
+            )
             self.data["entries"].append(entry)
             self.data["entries"] = self.data["entries"][-200:]
             self.data["open"] = None
@@ -159,7 +185,7 @@ class LedgerStore:
         self,
         *,
         recipe_id: str,
-        cu_per_hour: float,
+        cu_per_hour: float | None,
         age_s: float,
         source: str,
         endpoint: str | None,
@@ -200,7 +226,7 @@ class LedgerStore:
                     "start": start,
                     "seen": now,
                     "recipe": recipe_id,
-                    "cu_per_hour": float(cu_per_hour),
+                    "cu_per_hour": cu_per_hour,
                     "adopted": True,
                     "start_from": source if start == now - age_s else "last_entry",
                     "endpoint": endpoint,
@@ -214,7 +240,7 @@ class LedgerStore:
             hours = 0.0
             if op:
                 hours = max(0.0, self.billed_until(op) - float(op["start"])) / 3600.0
-                used += hours * float(op["cu_per_hour"])
+                used += self.cost_until(op, self.billed_until(op))
             return {
                 "cu_used": round(used, 3),
                 "cu_left": round(max(0.0, self.budget_cu - used), 2),

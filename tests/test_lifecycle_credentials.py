@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+import json
+
+from fastapi.testclient import TestClient
+
+from collabosm.credentials import accepts, new_key, rotate
+from collabosm.lifecycle import load_allocation, save_allocation
+from collabosm.server import create_app
+from tests.conftest import ScriptedLauncher, StubColabClient
+from tests.test_control import _wait
+
+
+def test_public_keys_expiry_revocation_and_generation(tmp_path):
+    path = tmp_path / "keys.json"
+    first, old = rotate(path)
+    second, new = rotate(path)
+    assert first["generation"] != second["generation"]
+    assert accepts(first, old) and not accepts(second, old) and accepts(second, new)
+    row, token = new_key("temporary", expires_at=100)
+    assert accepts({"keys": [row]}, token, now=99)
+    assert not accepts({"keys": [row]}, token, now=100)
+    row["revoked_at"] = 99
+    assert not accepts({"keys": [row]}, token, now=99)
+    assert new not in path.read_text()
+
+
+def test_allocation_and_local_key_survive_restart(make_control, tmp_settings):
+    cp = make_control()
+    key = cp.local_key
+    save_allocation(tmp_settings.state_dir, {"session": "auto123", "endpoint": "ep-1", "created": True})
+    again = make_control()
+    assert again.local_key == key
+    assert again.session == "auto123"
+    assert load_allocation(tmp_settings.state_dir)["endpoint"] == "ep-1"
+
+
+def test_failed_runtime_preserves_identity_and_open_billing(make_control):
+    client = StubColabClient()
+    event = 'COLLABOSM_EVENT {"type":"allocation","session":"auto123","endpoint":"ep-1","created":true}'
+    cp = make_control(client=client, launcher=ScriptedLauncher(lines=[event], rc=8))
+    cp.select("l4/qwen4-35b-a3b-orca-33g", confirm=True)
+    assert _wait(lambda: cp.state["stage"] == "failed")
+    assert not client.stopped and cp.ledger.has_open
+    assert cp.session == "auto123"
+
+
+def test_stop_failure_never_closes_ledger_or_declares_stopped(make_control):
+    class RefusingClient(StubColabClient):
+        def stop_session(self, *_args, **_kwargs):
+            return 1
+    cp = make_control(client=RefusingClient())
+    cp.session, cp.known_endpoint = "auto123", "ep-1"
+    cp.ledger.open_session("profile", 2.0)
+    cp.state["stage"] = "ready"
+    cp.stop()
+    assert _wait(lambda: cp.state["stage"] == "failed")
+    assert cp.ledger.has_open
+
+
+def test_local_auth_requires_correct_key_or_same_origin_browser_cookie(make_control):
+    cp = make_control()
+    client = TestClient(create_app(cp))
+    assert client.get("/v1/models").status_code == 401
+    assert client.get("/v1/models", headers={"Authorization": "Bearer wrong"}).status_code == 401
+    assert client.get("/v1/models", headers={"Authorization": "Bearer " + cp.local_key}).status_code == 503
+    client.get("/")
+    assert client.get("/v1/models").status_code == 503
+
+
+def test_preferences_are_validated_persisted_and_invalidate_confirmation(make_control):
+    cp = make_control()
+    cp.state["confirm"] = {"recipe": "old"}
+    assert cp.preferences({"on_start_failure": "release_created", "transport": "ssh"})["ok"]
+    assert cp.state["confirm"] is None
+    again = make_control()
+    assert again.settings.on_start_failure == "release_created"
+    assert json.loads((cp.state_dir / "preferences.json").read_text())["transport"] == "ssh"

@@ -5,10 +5,9 @@
 #   LLAMA_FLAVOR=mainline  ggml-org/llama.cpp   (engine "llamacpp",  e.g. Qwen4-35B-A3B)
 #   LLAMA_FLAVOR=ik        ikawrakow/ik_llama.cpp (engine "ik-llama", e.g. DeepSeek-V4.1 KT quants)
 #
-# Engine: a prebuilt, SHA-256-checked tarball from a GitHub Release of this project
-# (built off-GPU by .github/workflows/build-llama-runtime.yml, so the box pays no
-# compile minutes); when that release asset is missing the pinned commit is compiled
-# here against the installed CUDA toolkit (LLAMA_ENGINE_SOURCE=auto|release|build).
+# Engine artifacts are pinned by digest and reused from the VM cache or a read-only
+# Drive mirror. auto/release never fall back to compilation. An explicit maintenance
+# build additionally requires LLAMA_ALLOW_BUILD=1.
 # Weights: huggingface_hub at the recipe's pinned revision (gated repos use the token
 # bootstrap.sh exports as HF_TOKEN). The server listens on loopback behind the box key.
 
@@ -16,14 +15,14 @@ LLAMA_FLAVOR=${LLAMA_FLAVOR:-mainline}
 LLAMA_DIR=${LLAMA_DIR:-/content/llama}
 LLAMA_BIN_DIR="$LLAMA_DIR/bin"
 LLAMA_SERVER="$LLAMA_BIN_DIR/llama-server"
-LLAMA_ENGINE_SOURCE=${LLAMA_ENGINE_SOURCE:-build}
+LLAMA_ENGINE_SOURCE=${LLAMA_ENGINE_SOURCE:-release}
 LLAMA_RELEASE_REPO=${LLAMA_RELEASE_REPO:-aleffita/collabosm}
-LLAMA_CONTEXT=${LLAMA_CONTEXT:-32768}
+LLAMA_CONTEXT=${LLAMA_CONTEXT:-1048576}
 LLAMA_KV=${LLAMA_KV:-q8_0}
 LLAMA_DRAFTING=${LLAMA_DRAFTING:-off}
 LLAMA_VISION=${LLAMA_VISION:-none}
 LLAMA_MIN_DISK_GIB=${LLAMA_MIN_DISK_GIB:-60}
-LLAMA_MIN_VRAM_GIB=${LLAMA_MIN_VRAM_GIB:-20}
+LLAMA_MIN_VRAM_GIB=${LLAMA_MIN_VRAM_GIB:-0}
 LLAMA_DRIVE_CACHE_DIR=${LLAMA_DRIVE_CACHE_DIR:-/content/drive/MyDrive/collabosm/runtimes}
 
 llama_fail() { say "!! llama.cpp: $*"; return 1; }
@@ -61,72 +60,18 @@ llama_engine_ready() {
 }
 
 llama_release_install() {
-  local py; py=$(command -v python3)
-  say "engine: fetching prebuilt $LLAMA_FLAVOR llama-server (${LLAMA_RELEASE_REPO} @ ${LLAMA_RELEASE_TAG}, target ${LLAMA_RELEASE_TARGET})"
-  "$py" - "$LLAMA_DIR" "$LLAMA_RELEASE_REPO" "$LLAMA_RELEASE_TAG" "$LLAMA_RELEASE_TARGET" "$LLAMA_COMMIT" <<'PY' || return 1
-import hashlib, json, os, shutil, subprocess, sys, tarfile, tempfile, urllib.error, urllib.request
-from pathlib import Path
-
-root, repo, tag, target, commit = sys.argv[1:]
-headers = {"User-Agent": "collabosm-vm/0.3", "Accept": "application/vnd.github+json"}
-
-def get_json(url):
-    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as r:
-        return json.loads(r.read().decode())
-
-def sha256(p):
-    h = hashlib.sha256()
-    with p.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-try:
-    rel = get_json(f"https://api.github.com/repos/{repo}/releases/tags/{tag}")
-except urllib.error.HTTPError as exc:
-    sys.exit(f"no release {tag} in {repo} (HTTP {exc.code})")
-assets = rel.get("assets") or []
-tar_asset = next((a for a in assets if a["name"].startswith(target + "-") and a["name"].endswith(".tar.gz")), None)
-if tar_asset is None:
-    sys.exit(f"release {tag} has no asset {target}-*.tar.gz")
-man_asset = next((a for a in assets if a["name"] == f"{target}-manifest.json"), None)
-if man_asset is None:
-    sys.exit(f"release {tag} has no {target}-manifest.json (refusing an unverifiable engine)")
-man = get_json(man_asset["browser_download_url"])
-if man.get("upstream_commit") != commit:
-    sys.exit(f"release engine is built from {man.get('upstream_commit')}, the recipe pins {commit}")
-want = str((man.get("artifact") or {}).get("sha256") or "").lower()
-if not want:
-    sys.exit("manifest carries no artifact sha256")
-with tempfile.TemporaryDirectory(prefix="collabosm-llama-") as tmp_s:
-    tmp = Path(tmp_s)
-    arc = tmp / "engine.tar.gz"
-    print("  downloading", tar_asset["browser_download_url"], flush=True)
-    with urllib.request.urlopen(urllib.request.Request(tar_asset["browser_download_url"], headers={"User-Agent": headers["User-Agent"]}), timeout=300) as r, arc.open("wb") as out:
-        shutil.copyfileobj(r, out, 1 << 20)
-    got = sha256(arc)
-    if got != want:
-        sys.exit(f"SHA-256 mismatch: expected {want}, got {got}")
-    print(f"  verified sha256={got[:16]}... ({arc.stat().st_size / 2**20:.0f} MiB)", flush=True)
-    stage = tmp / "unpack"
-    stage.mkdir()
-    with tarfile.open(arc, "r:gz") as tf:
-        tf.extractall(stage, filter="data") if hasattr(tarfile, "data_filter") else tf.extractall(stage)
-    srv = next((p for p in stage.rglob("llama-server") if p.is_file()), None)
-    if srv is None:
-        sys.exit("tarball has no llama-server")
-    src = srv.parent
-    srv.chmod(0o755)
-    env = dict(os.environ)
-    env["LD_LIBRARY_PATH"] = str(src) + (os.pathsep + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
-    smoke = subprocess.run([str(srv), "--version"], capture_output=True, text=True, timeout=120, env=env)
-    if smoke.returncode != 0:
-        sys.exit("prebuilt llama-server failed its smoke check: " + (smoke.stderr or smoke.stdout).strip()[-400:])
-    print("  smoke ok:", ((smoke.stdout + smoke.stderr).strip().splitlines() or ["llama-server"])[-1], flush=True)
-    dest = Path(root) / "bin"
-    shutil.rmtree(dest, ignore_errors=True)
-    shutil.copytree(src, dest)
-PY
+  local driver sm runtime
+  driver=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -1 | tr -d '[:space:]')
+  sm=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader | head -1 | tr -d '.[:space:]')
+  runtime=${LLAMA_ARTIFACT_ID:-llamacpp-b13099-cu128-linux-x86_64}
+  [ "$LLAMA_FLAVOR" = mainline ] || runtime=${LLAMA_ARTIFACT_ID:-$LLAMA_FLAVOR-$LLAMA_COMMIT}
+  say "engine: resolving verified $LLAMA_FLAVOR artifacts (no compile fallback)"
+  python3 "${RUNTIME_ARTIFACT_TOOL:-/content/runtime_artifacts.py}" llama \
+    --manifest "${RUNTIME_ARTIFACT_MANIFEST:-/content/runtime-artifacts.json}" \
+    --runtime "$runtime" \
+    --commit "$LLAMA_COMMIT" --driver "$driver" --sm "$sm" \
+    --cache "${RUNTIME_ARTIFACT_CACHE:-/content/.cache/collabosm/artifacts}" \
+    --mirror "$LLAMA_DRIVE_CACHE_DIR" --destination "$LLAMA_BIN_DIR" || return 1
 }
 
 llama_pick_nvcc() {
@@ -145,6 +90,7 @@ llama_pick_nvcc() {
 }
 
 llama_build_install() {
+  [ "${LLAMA_ALLOW_BUILD:-0}" = 1 ] || { llama_fail "maintenance build requires LLAMA_ALLOW_BUILD=1"; return 1; }
   local nvcc cc arch jobs src="$LLAMA_DIR/src"
   say "engine: compiling $LLAMA_FLAVOR llama.cpp ${LLAMA_COMMIT:0:12} on this box (metered time; prefer the release engine)"
   command -v g++ >/dev/null || { llama_fail "source build needs g++ (nothing is apt-installed)"; return 1; }
@@ -175,59 +121,14 @@ llama_build_install() {
   find "$src/build" \( -name 'libggml*.so*' -o -name 'libllama*.so*' -o -name 'libmtmd*.so*' \) -exec cp -P {} "$LLAMA_BIN_DIR/" \; 2>/dev/null || true
 }
 
-llama_drive_key() {
-  local cc
-  cc=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | head -1 | tr -d '.[:space:]')
-  [[ "$cc" =~ ^[0-9]{2}$ ]] || return 1
-  echo "${LLAMA_FLAVOR}/${LLAMA_COMMIT}/sm_${cc}"
-}
-
-llama_drive_restore() {
-  [ -d /content/drive/MyDrive ] || return 1
-  local key src
-  key=$(llama_drive_key) || return 1
-  src="$LLAMA_DRIVE_CACHE_DIR/$key"
-  [ -x "$src/llama-server" ] || return 1
-  say "engine: restoring precompiled $LLAMA_FLAVOR from Google Drive ($key)"
-  rm -rf "$LLAMA_BIN_DIR"
-  cp -a "$src" "$LLAMA_BIN_DIR" || return 1
-  chmod 0755 "$LLAMA_SERVER"
-  LD_LIBRARY_PATH="$LLAMA_BIN_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$LLAMA_SERVER" --version >/dev/null 2>&1 || {
-    rm -rf "$LLAMA_BIN_DIR"
-    return 1
-  }
-}
-
-llama_drive_save() {
-  [ -d /content/drive/MyDrive ] || return 0
-  local key dst
-  key=$(llama_drive_key) || return 0
-  dst="$LLAMA_DRIVE_CACHE_DIR/$key"
-  say "engine: caching compiled $LLAMA_FLAVOR to Google Drive ($key)"
-  mkdir -p "$(dirname "$dst")"
-  rm -rf "${dst}.tmp"
-  cp -a "$LLAMA_BIN_DIR" "${dst}.tmp" && rm -rf "$dst" && mv "${dst}.tmp" "$dst" || true
-}
-
 llama_install_engine() {
-  if llama_engine_ready; then
+  if [ "$LLAMA_ENGINE_SOURCE" = build ] && llama_engine_ready; then
     say "engine already installed: $(llama_engine_marker)"
     return 0
   fi
-  if llama_drive_restore; then
-    echo "$(llama_engine_marker)" > "$LLAMA_BIN_DIR/.collabosm-engine"
-    say "engine ready (from Drive cache): $(LD_LIBRARY_PATH="$LLAMA_BIN_DIR" "$LLAMA_SERVER" --version 2>&1 | tail -1)"
-    return 0
-  fi
   case "$LLAMA_ENGINE_SOURCE" in
-    release) llama_release_install || { llama_fail "release engine unavailable and LLAMA_ENGINE_SOURCE=release"; return 1; } ;;
-    build)   llama_build_install || return 1; llama_drive_save ;;
-    auto)
-      if ! llama_release_install; then
-        say "release engine unavailable; falling back to compiling the pinned commit"
-        llama_build_install || return 1
-        llama_drive_save
-      fi ;;
+    release|auto) llama_release_install || { llama_fail "verified artifact unavailable; VM preserved for recovery"; return 1; } ;;
+    build) llama_build_install || return 1 ;;
   esac
   echo "$(llama_engine_marker)" > "$LLAMA_BIN_DIR/.collabosm-engine"
   llama_engine_ready || { llama_fail "installed engine fails --version"; return 1; }

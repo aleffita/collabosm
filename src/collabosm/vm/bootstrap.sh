@@ -13,6 +13,7 @@
 # Everything prints BOOTSTRAP_OK or BOOTSTRAP_FAILED at the end; scripts/up.sh polls for it
 # and chains serve.sh after a successful run (exit 0), so the model loads without a second trip.
 set -uo pipefail
+trap 'rm -f /content/.hf-token' EXIT
 
 fail() { echo "BOOTSTRAP_FAILED: $*"; echo "$*" > /content/STATUS; exit 1; }
 say()  { echo "[boot $(date -u +%H:%M:%S)] $*"; }
@@ -90,6 +91,10 @@ elif [ "${ENGINE:-exl3}" = "llamacpp" ] || [ "${ENGINE:-exl3}" = "ik-llama" ]; t
   # llama.cpp family: prebuilt release engine (or a pinned compile) + GGUF at a pinned revision
   . /content/llamacpp.sh
   llama_install || fail "llama.cpp install (see the lines above)"
+elif [ "${ENGINE:-exl3}" = "strata-qwen4" ]; then
+  . /content/llamacpp.sh
+  . /content/strata_qwen4.sh
+  strata_qwen4_install || fail "Strata Qwen4 install (see the lines above)"
 elif [ "${ENGINE:-exl3}" = "strata" ]; then
   . /content/strata.sh
   strata_install || fail "Strata install (see the lines above)"

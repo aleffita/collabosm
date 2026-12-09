@@ -90,7 +90,7 @@ def test_full_launch_couple_ready_and_stop_lifecycle(make_control) -> None:
     assert len(cp.status()["ledger"]) == 1
 
 
-def test_failed_provisioning_triggers_autostop(make_control) -> None:
+def test_failed_provisioning_preserves_allocation_by_default(make_control) -> None:
     client = StubColabClient()
     launcher = ScriptedLauncher(lines=["[up 00:00:01] !! bootstrap reported failure"], rc=1)
     cp = make_control(client=client, launcher=launcher)
@@ -99,7 +99,7 @@ def test_failed_provisioning_triggers_autostop(make_control) -> None:
     assert res["ok"] is True
     assert _wait(
         lambda: cp.status()["stage"] == "failed"
-        and (cp.status().get("note") or {}).get("a", {}).get("autostop") == "done"
+        and (cp.status().get("note") or {}).get("a", {}).get("autostop") == "preserved"
     )
-    assert len(client.stopped) == 1
+    assert len(client.stopped) == 0
     assert not cp.ledger.has_open
