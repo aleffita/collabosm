@@ -1,14 +1,51 @@
 from __future__ import annotations
 
+import contextlib
 import json
+import os
+import signal
+import subprocess
+import sys
 
+import pytest
 from fastapi.testclient import TestClient
 
+from collabosm.control import _SubprocessJobHandle
 from collabosm.credentials import accepts, new_key, rotate
 from collabosm.lifecycle import load_allocation, save_allocation
 from collabosm.server import create_app
 from tests.conftest import ScriptedLauncher, StubColabClient
 from tests.test_control import _wait
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Colab provisioning runs on WSL using POSIX process groups")
+def test_abort_terminates_provisioner_cli_child():
+    worker = """
+import signal
+import sys
+
+def stopped(*_):
+    print('child stopped', flush=True)
+    sys.exit(0)
+
+signal.signal(signal.SIGTERM, stopped)
+print('ready', flush=True)
+signal.pause()
+"""
+    parent = "import subprocess, sys; subprocess.run([sys.executable, '-u', '-c', sys.argv[1]])"
+    with subprocess.Popen(
+        [sys.executable, "-u", "-c", parent, worker],
+        stdout=subprocess.PIPE, text=True, start_new_session=True,
+    ) as process:
+        try:
+            assert process.stdout.readline() == "ready\n"
+            _SubprocessJobHandle(process).terminate()
+            out, _ = process.communicate(timeout=5)
+            assert process.returncode == -signal.SIGTERM
+            assert out == "child stopped\n"
+        finally:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
 
 
 def test_public_keys_expiry_revocation_and_generation(tmp_path):

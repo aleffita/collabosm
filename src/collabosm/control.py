@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -152,8 +153,11 @@ class _SubprocessJobHandle:
 
     def terminate(self) -> None:
         if self._proc.poll() is None:
-            with contextlib.suppress(Exception):
-                self._proc.terminate()
+            with contextlib.suppress(ProcessLookupError):
+                if os.name == "nt":
+                    self._proc.terminate()
+                else:
+                    os.killpg(self._proc.pid, signal.SIGTERM)
 
 
 class SubprocessProvisionLauncher:
@@ -191,6 +195,7 @@ class SubprocessProvisionLauncher:
             errors="replace",
             bufsize=1,
             env=env,
+            start_new_session=os.name != "nt",
             **NO_WINDOW,
         )
         return _SubprocessJobHandle(proc), " ".join(argv)
