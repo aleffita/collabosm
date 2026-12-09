@@ -100,6 +100,19 @@ de cache durante as rajadas curtas. O perfil usou blocos de cache alinhados a
 2.112 tokens. Os contadores, os tokens efetivos e as duas séries completas
 estão no [recibo de ajuste na L4](evidence/qwen4-l4-live-2026-12-09.json).
 
+No teste de prefixo alinhado, duas chamadas de 4.142 tokens compartilharam
+o início da entrada. O contador registrou 2.112 tokens reaproveitados e o
+TTFT passou de 13,22 s para 6,62 s na segunda chamada, com tráfego concorrente.
+As rajadas de 430 tokens e o teste de cerca de 2.100 tokens por entrada ficaram
+abaixo de um bloco comum e registraram zero acertos.
+
+O perfil ativo acertou **12 de 12** tarefas da amostra HumanEval executada
+no sandbox Docker sem rede. A checagem visual identificou as três cores
+na ordem esperada. No AIME 2025, acertou **3 de 4** questões da amostra,
+com raciocínio alto e limite de 4.096 tokens de saída. Uma geração atingiu
+esse limite. São testes de regressão do perfil servido. As suítes completas
+contêm 164 e 30 tarefas, respectivamente.
+
 ## Referências de desempenho da comunidade
 
 O Basalt publica **500 t/s de decode em conversa** numa RTX 5090 a 400 W com
