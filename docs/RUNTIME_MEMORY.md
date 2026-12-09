@@ -339,6 +339,29 @@ de 1M em paralelo. [Recibo resumido](evidence/l4-2026-12-09.json).
 A L4 foi liberada após os streams. A CLI confirmou zero alocações. A diferença de
 saldo registrada entre início e fim foi de 7,96 CU, dentro da autorização de 40 CU.
 
+### L4 com HiSparse e prioridade para decode individual
+
+Em uma rodada posterior, o checkpoint privado W4A16 permaneceu na mesma L4 e no
+mesmo pin do vLLM. O perfil HiSparse usou KV FP8, Engram fixado em RAM, 11 GiB de
+histórico em host, 3 GiB de offload UVA, utilização de GPU de 0,88, workspace de
+índices de 64 MiB, prefill de até 1.024 tokens por lote e 32 sequências. O MTP
+ficou desligado e a torre visual permaneceu configurada para uma imagem por
+requisição. O runtime reportou **1.151.956 tokens de KV** entre host e GPU e
+concorrência de **1,10×** para requisições de 1.048.576 tokens.
+
+| Carga | NVFP4 com MTP de um token | HiSparse |
+| --- | ---: | ---: |
+| 1 conversa, mediana de decode em três streams de 256 tokens | 31,05 t/s | **41,64 t/s** |
+| 8 conversas independentes, 256 tokens por resposta, vazão agregada com prefill | 60,66 t/s | **99,61 t/s** |
+| 32 conversas independentes, 64 tokens por resposta, vazão agregada com prefill | 57,22 t/s | **80,49 t/s** |
+
+Os 32 streams concluíram e o mesmo processo voltou a atender uma conversa
+individual na sequência. A medição de decode isolado usou 433 tokens de entrada
+por stream. A sonda recuperou o marcador com **262.130** e **524.300 tokens de
+entrada**, com o primeiro token em 149,09 s e 257,29 s. Nesta rodada, a janela de
+1.048.576 foi verificada na inicialização e a maior entrada executada foi de
+524.300 tokens. [Medições e configurações](evidence/qwen4-l4-decode-hisparse-2026-12-09.json).
+
 ## Outros aceleradores
 
 O catálogo da CLI instalada anunciou T4, L4, G4, H100 e A100. O wizard exibe as
