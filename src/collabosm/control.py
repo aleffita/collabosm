@@ -1555,6 +1555,9 @@ else:
         if "restoring/creating the " in line:
             self._set_stage("requesting", _note("stage.requesting"))
             return
+        if line.startswith(("[allocation] CLI session ", "[allocation] Colab CLI will retry ")):
+            self._set_stage("requesting", _note("raw", text=line.removeprefix("[allocation] ")))
+            return
         m = re.search(r"\[restore\] box: (.+)", line)
         if m:
             self._set_stage("requesting", _note("box", box=m.group(1)))

@@ -15,6 +15,9 @@ compatível com OpenAI e o MCP usam o mesmo estado local. Consulte o
 | Contabilização | O ledger integra taxas observadas por intervalo. Uma taxa agregada precisa de uma alocação ativa para ser atribuída à sessão. A conta Colab informa o saldo usado para conferir o gasto. |
 
 Cancelar a preparação no WSL encerra o grupo local do provisionador.
+O painel repassa a identidade anunciada pela CLI e seus avisos de retry durante
+a solicitação. O Colab CLI controla as tentativas e o adaptador espera a
+identidade aparecer no registro da CLI antes de iniciar upload.
 O wizard e o MCP usam as mesmas operações de seleção, aplicação e liberação.
 No navegador, a conversa permanece montada durante a navegação entre abas. No
 vLLM, agendamento e lote respondem às requisições no mesmo runtime, e o pool
