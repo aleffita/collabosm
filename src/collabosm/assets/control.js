@@ -118,6 +118,7 @@ const allocatedGpu = () =>
   state?.recipes.find((r) => r.id === state?.allocation?.recipe)?.gpu;
 function useRecipe(r, runtime = {}) {
   const env = { ...r.env, ...runtime };
+  const selectedModel = state.models.find((entry) => entry.id === r.model_id);
   const argv = `${env.VLLM_EXTRA_ARGV || ""} ${env.VLLM_EXTRA_ARGS || ""}`;
   const llama = env.LLAMA_ENGINE_ARGS || "";
   const argNumber = (flag, fallback) =>
@@ -141,7 +142,9 @@ function useRecipe(r, runtime = {}) {
     model: r.model_id,
     gpu: r.gpu,
     recipe: r.id,
-    context: contextOf(env) ?? r.native_ctx,
+    context: selectedModel?.wizard_profile
+      ? r.native_ctx
+      : (contextOf(env) ?? r.native_ctx),
     cpuLayers: argNumber("--n-cpu-moe", 0),
     kv: env.LLAMA_KV || env.VLLM_KV_DTYPE || "auto",
     kvLocation: /(?:^|\s)-nkvo(?:\s|$)/.test(llama) ? "ram" : "vram",
@@ -301,7 +304,7 @@ function wizard() {
       <details><summary>Configuração do catálogo</summary><pre class="log">${esc(JSON.stringify(r.env, null, 2))}</pre></details>`;
   }
   if (step === 2 && profile())
-    body = `<div class="eyebrow">CONTEXTO SEM ABRIR MÃO DO MODELO</div><h1>Um milhão. Bem distribuído.</h1><div class="window"><b>1M</b><span>1.048.576 tokens<br>de contexto configurado</span></div><div class="memory-plan"><div><span>VRAM</span><p>Trabalho ativo e cache quente</p><strong>GPU</strong></div><div><span>RAM</span><p>${isVllm() ? "Pesos com offload e tabelas do modelo" : "Experts e KV fora da VRAM"}</p><strong>Host</strong></div><div><span>DISCO</span><p>Pesos persistidos e ${isVllm() ? "cache de artefatos" : "Engram sob demanda"}</p><strong>SSD / mmap</strong></div></div><div class="settings">${
+    body = `<div class="eyebrow">CONTEXTO SEM ABRIR MÃO DO MODELO</div><h1>Configure o contexto</h1><div class="window"><b>${new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 }).format(cfg.context)}</b><span>${contextLabel(cfg.context)}<br>de contexto configurado</span></div><div class="memory-plan"><div><span>VRAM</span><p>Trabalho ativo e cache quente</p><strong>GPU</strong></div><div><span>RAM</span><p>${isVllm() ? "Pesos com offload e tabelas do modelo" : "Experts e KV fora da VRAM"}</p><strong>Host</strong></div><div><span>DISCO</span><p>Pesos persistidos e ${isVllm() ? "cache de artefatos" : "Engram sob demanda"}</p><strong>SSD / mmap</strong></div></div><div class="settings">${
       isVllm()
         ? setting(
             "Estratégia de memória",
