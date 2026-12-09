@@ -60,6 +60,76 @@ A próxima promoção de perfil começa com uma triagem de memória, prefill e
 decode. Execute as tarefas completas de qualidade depois que o perfil demonstrar
 vazão adequada para o uso pretendido.
 
+## Ajuste na mesma L4
+
+O perfil ajustado usa janela de 1.048.576 tokens, Engram FP8 em RAM, KV NVFP4,
+9 GiB de experts em UVA, fração de VRAM de 0,94 e prefill de 1.024 tokens por
+lote. Com MTP de um token, o vLLM reportou um pool de 1.157.049 tokens.
+
+| Tokens por proposta MTP | Decode com um cliente | Vazão com um cliente | Vazão com quatro clientes |
+| ---: | ---: | ---: | ---: |
+| 1 | 29,52 t/s | 20,66 t/s | 38,03 t/s |
+| 3 | 22,05 t/s | 16,73 t/s | 31,15 t/s |
+
+Cada requisição da triagem usou 433 tokens de entrada e gerou 128 tokens,
+com as mesmas mensagens entre perfis. A vazão inclui o prefill. A configuração
+foi reaplicada na mesma alocação, com os arquivos do toolkit reutilizados
+por SHA-256. Os dois perfis usaram o mesmo wheel, checkpoint e torre visual.
+
+### Concorrência na mesma alocação
+
+A rajada de prefixo compartilhado usou 430 tokens de entrada e 128 de saída
+por chamada. Cada linha corresponde a uma rodada. O mesmo processo atendeu
+todos os níveis de concorrência de cada perfil.
+
+| Clientes | MTP 1, t/s agregados | MTP 3, t/s agregados | TTFT p95 com MTP 1 | TTFT p95 com MTP 3 |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 20,55 | 18,33 | 1,86 s | 1,83 s |
+| 4 | 39,97 | 32,92 | 3,63 s | 3,65 s |
+| 8 | 53,65 | 45,48 | 5,67 s | 5,80 s |
+| 16 | 67,86 | 58,85 | 9,12 s | 9,48 s |
+| 32 | 88,54 | 61,29 | 16,75 s | 44,70 s |
+
+O custo em regime na taxa observada de 2,73 CU/h ficou em **8,56 CU por milhão**
+de tokens com MTP 1 na rajada de 32 clientes. Com MTP 3, ficou em **12,37 CU
+por milhão** na mesma carga. O perfil ativo ao término foi MTP 1.
+
+Com prefixos distintos, MTP 1 completou as 32 requisições a **83,54 t/s**,
+com TTFT p95 de **42,32 s**. Os contadores do runtime registraram zero acertos
+de cache durante as rajadas curtas. O perfil usou blocos de cache alinhados a
+2.112 tokens. Os contadores, os tokens efetivos e as duas séries completas
+estão no [recibo de ajuste na L4](evidence/qwen4-l4-live-2026-12-09.json).
+
+No teste de prefixo alinhado, duas chamadas de 4.142 tokens compartilharam
+o início da entrada. O contador registrou 2.112 tokens reaproveitados e o
+TTFT passou de 13,22 s para 6,62 s na segunda chamada, com tráfego concorrente.
+As rajadas de 430 tokens e o teste de cerca de 2.100 tokens por entrada ficaram
+abaixo de um bloco comum e registraram zero acertos.
+
+O perfil ativo acertou **12 de 12** tarefas da amostra HumanEval executada
+no sandbox Docker sem rede. A checagem visual identificou as três cores
+na ordem esperada. No AIME 2025, acertou **3 de 4** questões da amostra,
+com raciocínio alto e limite de 4.096 tokens de saída. Uma geração atingiu
+esse limite. São testes de regressão do perfil servido. As suítes completas
+contêm 164 e 30 tarefas, respectivamente.
+
+## Referências de desempenho da comunidade
+
+O Basalt publica **500 t/s de decode em conversa** numa RTX 5090 a 400 W com
+DFlash 2, cache KV INT8, contexto configurado de 262.144 tokens e um cliente.
+O colab-qwen publica sua configuração de 1M para o Colab G4, com RTX PRO 6000
+Blackwell. Cada medida pertence ao hardware, ao formato de pesos, ao engine e
+à carga usados na execução. [Basalt no commit consultado](https://github.com/jesdga95/basalt/blob/a26a40e8b6ada83f375556c59f328935cac219a8/docs/models/qwen4-35b-a3b.md) ·
+[colab-qwen no commit consultado](https://github.com/ninehills/colab-qwen/tree/2bc882644237e667585dae8e8912499b60d0dfeb).
+
+O vLLM pinado aceita uma tabela de profundidade especulativa por tamanho do
+lote. Projetos como TableTune medem essa tabela, e o rastreador do vLLM registra
+regressões de determinadas combinações entre MTP, tabela dinâmica e CUDA graphs.
+A validação local usa profundidades fixas no mesmo checkpoint antes de testar
+uma tabela dinâmica própria. [Configuração no vLLM pinado](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/vllm/config/speculative.py#L526) ·
+[TableTune](https://github.com/asm582/tabletune/tree/38170878d901cb06f696a122a0b4140a3d365f02) ·
+[vLLM #49548](https://github.com/vllm-project/vllm/issues/49548).
+
 ## Reprodução
 
 ```bash
