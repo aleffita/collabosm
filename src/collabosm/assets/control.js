@@ -63,6 +63,7 @@ try {
   cfg = null;
 }
 cfg ||= {};
+cfg.specTokens ??= 1;
 const save = () =>
   localStorage.setItem("collabosm.workspace.v2", JSON.stringify(cfg));
 const recipes = () => (state?.recipes || []).filter((r) => r.runnable);
@@ -131,10 +132,12 @@ function useRecipe(r, runtime = {}) {
       ? "nvfp4"
       : "device";
   let engram = {},
-    limits = {};
+    limits = {},
+    spec = {};
   try {
     engram = JSON.parse(env.VLLM_ENGRAM_CONFIG || "{}");
     limits = JSON.parse(env.VLLM_LIMIT_MM || "{}");
+    spec = JSON.parse(env.VLLM_SPEC_CONFIG || "{}");
   } catch {
     /* Defaults apply to older profiles. */
   }
@@ -149,6 +152,7 @@ function useRecipe(r, runtime = {}) {
     kv: env.LLAMA_KV || env.VLLM_KV_DTYPE || "auto",
     kvLocation: /(?:^|\s)-nkvo(?:\s|$)/.test(llama) ? "ram" : "vram",
     drafting: env.LLAMA_DRAFTING || env.VLLM_DRAFTING || "off",
+    specTokens: Number(spec?.num_speculative_tokens ?? 1),
     vision:
       env.LLAMA_VISION || (r.vision && limits.image !== 0 ? "gpu" : "none"),
     ubatch: argNumber("-ub", 512),
@@ -207,7 +211,7 @@ function overrides() {
         memory_profile: cfg.memoryProfile,
         ple_storage: cfg.pleStorage,
         hisparse_host_gib: Number(cfg.hostPool),
-        spec_tokens: 1,
+        ...(cfg.drafting !== "off" ? { spec_tokens: Number(cfg.specTokens ?? 1) } : {}),
         max_num_seqs: Number(cfg.maxSeqs),
         max_batched_tokens: Number(cfg.maxBatch),
         gpu_mem_util: cfg.gpuMemUtil ?? Number(r.env.VLLM_GPU_MEM_UTIL || 0.92),
@@ -406,6 +410,13 @@ function wizard() {
             "Tokens por lote de processamento.",
             input("maxBatch", "Batch tokens", 128, 8192),
           ) +
+          (cfg.drafting === "mtp"
+            ? setting(
+                "Tokens por proposta MTP",
+                "Mais tokens podem reduzir o número de passos de geração quando o modelo aceita a proposta.",
+                input("specTokens", "Tokens por proposta MTP", 1, 8),
+              )
+            : "") +
           setting(
             "Layout do KV",
             "BLHNC permite comparar a fidelidade do backend com a seleção automática.",
