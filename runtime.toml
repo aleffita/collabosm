@@ -1,8 +1,8 @@
 # Declarative Runtime Build & Patch Manifest for collabosm.
 #
-# Each [[runtimes]] target defines a reproducible, patchable engine bundle built
-# off-GPU in GitHub Actions (or locally via Docker) and published to GitHub Releases
-# so Google Colab boots in seconds with zero paid compilation minutes.
+# Legacy source/patch inventory. GitHub runtime compilation has been retired.
+# This is NOT yet the immutable artifact/compatibility lock described in
+# docs/RECONSTRUCTION.md (R5). Existing pins remain for provenance and patch checks.
 
 schema_version = 1
 release_repo = "aleffita/collabosm"

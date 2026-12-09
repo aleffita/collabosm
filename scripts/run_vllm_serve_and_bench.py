@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+from pathlib import Path
 
 MODEL_DIR = "/content/models/qwen4-orca-w4a16-vllm"
 LOG_PATH = "/content/vllm_m0.log"
@@ -37,8 +38,8 @@ def main() -> None:
         }),
     ]
     print("[vllm] launching:", " ".join(cmd), flush=True)
-    log_fh = open(LOG_PATH, "wb")
-    proc = subprocess.Popen(cmd, stdout=log_fh, stderr=subprocess.STDOUT)
+    with open(LOG_PATH, "wb") as log_fh:
+        proc = subprocess.Popen(cmd, stdout=log_fh, stderr=subprocess.STDOUT)
     t0 = time.time()
     try:
         ready = False
@@ -56,13 +57,13 @@ def main() -> None:
             time.sleep(5)
         if not ready:
             print("=== tail of vllm_m0.log ===", flush=True)
-            lines = open(LOG_PATH, errors="replace").read().splitlines()
+            lines = Path(LOG_PATH).read_text(encoding="utf-8", errors="replace").splitlines()
             print("\n".join(lines[-80:]), flush=True)
             sys.exit(1)
 
         print(f"[vllm] READY in {time.time() - t0:.1f}s! Running bench_vllm_m0.py...", flush=True)
         res = subprocess.run(["python3", "/content/bench_vllm_m0.py"], capture_output=True, text=True, check=True)
-        open("/content/bench_m0_result.json", "w", encoding="utf-8").write(res.stdout)
+        Path("/content/bench_m0_result.json").write_text(res.stdout, encoding="utf-8")
         print(res.stdout, flush=True)
         if res.stderr:
             print("[stderr]", res.stderr, flush=True)
@@ -72,7 +73,6 @@ def main() -> None:
             proc.wait(timeout=15)
         except subprocess.TimeoutExpired:
             proc.kill()
-        log_fh.close()
 
 
 if __name__ == "__main__":

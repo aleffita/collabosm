@@ -1,0 +1,130 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master, develop, "codex/**", "feature/**", "patch/**", "release/**", "hotfix/**"]
+    tags: ["v*.*.*"]
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' && github.ref != 'refs/heads/develop' }}
+
+jobs:
+  quality:
+    name: Source and registry checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          enable-cache: true
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - run: uv run --frozen ruff check
+      - run: uv run --frozen collabosm recipes check
+      - run: uv run --frozen collabosm build check-patches
+      - name: Validate PR title
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          uv run --frozen python - <<'PY'
+          import os
+          from collabosm.release import validate_commit_subject
+          if not validate_commit_subject(os.environ['PR_TITLE']):
+              raise SystemExit('PR title must follow Conventional Commits')
+          PY
+
+  tests:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            python: "3.12"
+          - os: ubuntu-24.04
+            python: "3.13"
+          - os: windows-latest
+            python: "3.12"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          enable-cache: true
+          python-version: ${{ matrix.python }}
+      - run: uv sync --frozen
+      - run: uv run --frozen pytest --junitxml=test-results/results.xml
+      - run: uv run --frozen collabosm --version
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: test-results-${{ matrix.os }}-${{ matrix.python }}
+          path: test-results/*.xml
+          retention-days: 7
+          if-no-files-found: error
+
+  shell:
+    name: VM shell syntax
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Parse every VM shell adapter
+        run: |
+          for script in src/collabosm/vm/*.sh; do
+            bash -n "$script"
+          done
+
+  package:
+    name: Python distribution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          python-version: "3.12"
+      - run: uv build --no-sources --out-dir dist-check
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: python-distribution
+          path: dist-check/*
+          retention-days: 7
+          if-no-files-found: error
+
+  gate:
+    # Stable context required by the existing repository ruleset.
+    name: Quality & Governance
+    if: always()
+    needs: [quality, tests, shell, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    env:
+      RESULTS: ${{ toJSON(needs) }}
+    steps:
+      - name: Require every check to pass
+        run: |
+          python3 - <<'PY'
+          import json, os
+          failed = {name: job['result'] for name, job in json.loads(os.environ['RESULTS']).items()
+                    if job['result'] != 'success'}
+          if failed:
+              raise SystemExit(f'Required checks did not pass: {failed}')
+          PY

@@ -39,6 +39,8 @@ class GitFlowConfig:
 
     def target_for_branch(self, branch: str) -> tuple[str, str]:
         """Return (kind, pr_target_branch) for an active GitFlow branch."""
+        if branch.startswith("codex/"):
+            return "feature", self.dev_branch
         if branch.startswith(self.feature_prefix):
             return "feature", self.dev_branch
         if branch.startswith(self.patch_prefix):
@@ -88,7 +90,7 @@ def flow_status(repo_root: Path, cfg: GitFlowConfig | None = None) -> dict[str, 
         for line in _git(repo_root, "branch", "--format=%(refname:short)").stdout.splitlines()
         if line.strip()
     ]
-    prefixes = (cfg.feature_prefix, cfg.release_prefix, cfg.hotfix_prefix, cfg.patch_prefix)
+    prefixes = (cfg.feature_prefix, cfg.release_prefix, cfg.hotfix_prefix, cfg.patch_prefix, "codex/")
     work = [b for b in branches if b.startswith(prefixes)]
     return {
         "current": cur,
@@ -190,7 +192,7 @@ def finish_branch(
         default_prefix = {"feature": "feat", "patch": "build", "release": "chore(release)", "hotfix": "fix"}[kind]
         pr_title = title or f"{default_prefix}: {slug}"
         pr = subprocess.run(
-            ["gh", "pr", "create", "--base", target, "--head", branch, "--title", pr_title, "--fill"],
+            ["gh", "pr", "create", "--draft", "--base", target, "--head", branch, "--title", pr_title, "--fill"],
             cwd=repo_root,
             capture_output=True,
             text=True,

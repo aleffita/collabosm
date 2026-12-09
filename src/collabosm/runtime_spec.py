@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import re
-import shutil
 import subprocess
 import tempfile
 import tomllib
@@ -45,7 +43,7 @@ class RuntimeTarget(BaseModel):
     patches: list[str] = Field(default_factory=list)
     artifact_prefix: str
     enabled: bool = True
-    # GitHub Actions workflow file that builds this target (Strata vs llama.cpp family).
+    # Legacy provenance field; remote runtime build dispatch has been retired.
     build_workflow: str = "build-runtime.yml"
     # Release tag the artifact is published under when it is not the project's latest release.
     release_tag: str | None = None
@@ -299,50 +297,8 @@ def dispatch_remote_runtime_build(
     tag: str,
     watch: bool = False,
 ) -> tuple[int, str]:
-    """Dispatch `.github/workflows/build-runtime.yml` on GitHub Actions via `gh`."""
-    if not shutil.which("gh"):
-        return 127, "gh CLI not found in PATH"
-    cmd = [
-        "gh",
-        "workflow",
-        "run",
-        target.build_workflow,
-        "--repo",
-        repo,
-        "--ref",
-        ref,
-        "-f",
-        f"target_id={target.id}",
-        "-f",
-        f"release_tag={tag}",
-    ]
-    res = subprocess.run(cmd, capture_output=True, text=True)
-    out = (res.stdout or "") + (res.stderr or "")
-    if res.returncode != 0:
-        return res.returncode, out.strip()
-    if watch:
-        latest = subprocess.run(
-            [
-                "gh",
-                "run",
-                "list",
-                "--repo",
-                repo,
-                "--workflow",
-                target.build_workflow,
-                "--limit",
-                "1",
-                "--json",
-                "databaseId,url",
-            ],
-            capture_output=True,
-            text=True,
-        )
-        if latest.returncode == 0:
-            try:
-                runs = json.loads(latest.stdout)
-                if runs:
-                    subprocess.run(["gh", "run", "watch", "--repo", repo, str(runs[0]["databaseId"])])
-            except ValueError:
-                pass
-    return 0, out.strip() or f"dispatched build-runtime.yml on {repo} for {target.id} @ {ref}"
+    """Compatibility entrypoint for the retired GitHub runtime build dispatcher."""
+    return 2, (
+        "GitHub runtime compilation has been retired. Resolve an immutable upstream artifact first; "
+        "the artifact cache and maintenance build plan are in docs/RECONSTRUCTION.md (R5)."
+    )

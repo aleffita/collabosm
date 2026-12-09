@@ -11,7 +11,9 @@ from collabosm import gitflow
 
 
 def _git(cwd: Path, *args: str) -> None:
-    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True)
+    result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    if result.returncode:
+        pytest.fail(f"git {args!r} failed in {cwd}: {result.stderr}")
 
 
 def _init_repo(tmp_path: Path) -> Path:
@@ -71,3 +73,7 @@ def test_gitflow_rejects_dirty_tree_and_bad_slug(tmp_path: Path) -> None:
     (repo / "dirty.txt").write_text("untracked", encoding="utf-8")
     with pytest.raises(RuntimeError, match="dirty"):
         gitflow.start_branch(repo, "feature", "valid-slug")
+
+
+def test_codex_branch_targets_integration() -> None:
+    assert gitflow.GitFlowConfig().target_for_branch("codex/reconstruction-plan") == ("feature", "develop")

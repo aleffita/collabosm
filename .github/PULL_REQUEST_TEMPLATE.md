@@ -1,18 +1,22 @@
-## Summary
+## Change
 
-- What changed and why?
+Describe the concrete problem and resulting behavior.
 
-## GitFlow Target
+## Validation
 
-- [ ] `feature/*` or `patch/*` -> `develop`
-- [ ] `release/*` or `hotfix/*` -> `master` (remember back-merge into `develop`)
+Commands/scenarios actually executed, results, and material limits:
 
-## Verification Checklist
+- [ ] Frozen sync, lint, tests, registry/patch validation and Python distribution
+- [ ] State changes cover timeout, restart, cancellation, ownership and failed shutdown
+- [ ] Runtime evidence names the exact model revision, artifact digest and effective profile
+- [ ] UI changes include exercised flow and visual verification
+- [ ] No secrets, generated binaries or unrelated changes
 
-- [ ] `uv sync --frozen`
-- [ ] `uv run ruff check`
-- [ ] `uv run pytest -v`
-- [ ] `uv run collabosm recipes check`
-- [ ] `uv run collabosm build check-patches`
-- [ ] If touching `patches/` or `runtime.toml`: dispatched `build-runtime.yml` CUDA compile check
-- [ ] No API keys, HF tokens, or billing side effects leaked
+## Integration
+
+- [ ] Work branch targets `develop`, or release/hotfix targets `master`
+- [ ] PR starts as draft; human review and required CI precede merge
+- [ ] Migration/rollback and remaining limitations are described where relevant
+
+Do not dispatch runtime compilation, allocate GPUs or publish artifacts as part of a PR
+check. Paid validation requires a separately authorized start and a shutdown receipt.

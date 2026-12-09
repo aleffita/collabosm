@@ -29,7 +29,7 @@ def main() -> None:
     if tok_file.is_file():
         os.environ["HF_TOKEN"] = tok_file.read_text(encoding="utf-8").strip()
 
-    idx_qwen = json.loads(open(hf_hub_download("Qwen/Qwen4-35B-A3B", "model.safetensors.index.json")).read())
+    idx_qwen = json.loads(Path(hf_hub_download("Qwen/Qwen4-35B-A3B", "model.safetensors.index.json")).read_text(encoding="utf-8"))
     need = sorted({idx_qwen["weight_map"][k] for k in PLE_KEYS})
     ref = {}
     for s in need:
