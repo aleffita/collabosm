@@ -140,8 +140,6 @@
     }
   ],
   "billing": {
-    "beginning_balance_cu": 724.2437187547628,
-    "ending_balance_cu": 722.3064110419533,
     "balance_used_cu": 1.9373077128095,
     "verified_released": true,
     "peak_assignments": 1
