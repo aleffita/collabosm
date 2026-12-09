@@ -758,7 +758,9 @@ class ControlPlane:
             left = min(float(bal["cu"]), ledger_left) if bal.get("cu") is not None else ledger_left
             rate = recipe["cu_per_hour"]
             need = round(rate * ((recipe["eta_min"] + 5) / 60.0), 2) if rate is not None else None
-            if left < max(3.0, need or 0):
+            # The allocation reserve only applies when requesting another VM.
+            required = max(3.0, need or 0) if new_allocation else (need or 0)
+            if left <= 0 or left < required:
                 return {"ok": False, "code": "budget", "cu_left": round(left, 1), "cu_need": need}
 
             eff_ctx = (
