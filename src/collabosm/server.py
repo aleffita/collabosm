@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import secrets
@@ -22,6 +23,7 @@ from collabosm.config import ASSETS_DIR, ICONS_DIR, SHELL_HTML, UPSTREAM_DIR, Se
 from collabosm.control import ControlPlane
 
 LOOPBACK_NAMES = ("127.0.0.1", "localhost", "::1", "testserver")
+SSE_PREFILL_KEEPALIVE_S = 15
 NO_LIVE_SESSION_MSG = (
     "No GPU instance is running: select a recipe in the Control Plane tab and wait for Ready before sending."
 )
@@ -547,13 +549,25 @@ def create_app(
         if "text/event-stream" in ctype:
 
             async def stream_sse() -> AsyncIterator[bytes]:
+                lines = resp.aiter_lines()
+                first_line = asyncio.ensure_future(anext(lines, None))
                 try:
-                    async for raw_line in resp.aiter_lines():
+                    while not first_line.done():
+                        done, _ = await asyncio.wait((first_line,), timeout=SSE_PREFILL_KEEPALIVE_S)
+                        if not done:
+                            yield b": waiting for inference\n\n"
+                    raw_line = first_line.result()
+                    while raw_line is not None:
                         line_b = (raw_line + "\n").encode("utf-8")
                         if meter is not None:
                             meter.feed(line_b)
                         yield line_b
+                        raw_line = await anext(lines, None)
                 finally:
+                    if not first_line.done():
+                        first_line.cancel()
+                        with contextlib.suppress(asyncio.CancelledError):
+                            await first_line
                     await resp.aclose()
                     await client.aclose()
                     measured = meter.result() if meter is not None else None

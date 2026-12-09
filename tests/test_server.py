@@ -142,6 +142,40 @@ def test_proxy_strips_content_encoding_on_gzip_upstream(make_control, monkeypatc
     assert resp.json()["data"][0]["id"] == "qwen3.8-flash-next"
 
 
+def test_sse_sends_keepalive_during_slow_prefill(make_control, monkeypatch) -> None:
+    import asyncio
+
+    import httpx
+
+    cp = make_control()
+    cp.state.update(stage="ready", endpoint={"base": "http://127.0.0.1:8080/v1", "key": "test"})
+    event = b'data: {"choices":[{"delta":{"content":"ready"}}]}\n\n'
+
+    class DelayedPrefill(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            await asyncio.sleep(0.025)
+            yield event
+            yield b"data: [DONE]\n\n"
+
+    transport = httpx.MockTransport(
+        lambda _: httpx.Response(
+            200, headers={"Content-Type": "text/event-stream"}, stream=DelayedPrefill(),
+        )
+    )
+    async_client = httpx.AsyncClient
+    monkeypatch.setattr("collabosm.server.SSE_PREFILL_KEEPALIVE_S", 0.005)
+    monkeypatch.setattr(
+        "collabosm.server.httpx.AsyncClient", lambda **kwargs: async_client(transport=transport, **kwargs),
+    )
+    with TestClient(create_app(cp)) as client:
+        response = client.post(
+            "/v1/chat/completions", json={"stream": True}, headers={"Authorization": f"Bearer {cp.local_key}"},
+        )
+    assert response.status_code == 200
+    assert response.content.startswith(b": waiting for inference\n\n")
+    assert response.content.endswith(event + b"data: [DONE]\n\n")
+
+
 def test_models_payload_enrichment_for_qwen4(make_control) -> None:
     import json
 

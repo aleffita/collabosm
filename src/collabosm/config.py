@@ -14,6 +14,7 @@ ICONS_DIR = ASSETS_DIR / "icon"
 SHELL_HTML = ASSETS_DIR / "shell.html"
 VM_DIR = PACKAGE_DIR / "vm"
 BUNDLED_RECIPES = PACKAGE_DIR / "data" / "recipes.json"
+DEFAULT_PROXY_TIMEOUT_S = 3600.0
 
 
 def default_state_dir() -> Path:
@@ -36,7 +37,7 @@ class ServerSettings(BaseModel):
     host: str = Field(default="127.0.0.1")
     port: int = Field(default=3020, ge=1, le=65535)
     ctx_default: int = Field(default=614224, ge=4096)
-    proxy_timeout_s: float = Field(default=600.0, gt=0)
+    proxy_timeout_s: float = Field(default=DEFAULT_PROXY_TIMEOUT_S, gt=0)
     session: str = Field(default="")
     on_start_failure: str = Field(default="preserve", pattern="^(preserve|release_created)$")
     transport: str = Field(default="ssh", pattern="^(ssh|cloudflare)$")

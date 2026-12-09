@@ -21,7 +21,13 @@ from collabosm import shortcut as shortcut_mod
 from collabosm.colab.auth import auth_logout, auth_status, run_oauth_login
 from collabosm.colab.client import ColabClient
 from collabosm.colab.provisioner import ColabProvisioner
-from collabosm.config import UPSTREAM_DIR, ServerSettings, default_state_dir, resolve_recipes_path
+from collabosm.config import (
+    DEFAULT_PROXY_TIMEOUT_S,
+    UPSTREAM_DIR,
+    ServerSettings,
+    default_state_dir,
+    resolve_recipes_path,
+)
 from collabosm.control import ControlPlane
 from collabosm.server import app_answers, create_app
 
@@ -161,7 +167,7 @@ def serve_cmd(
     host: Annotated[str, typer.Option(help="Bind host.")] = "127.0.0.1",
     port: Annotated[int, typer.Option(envvar="FRONTEND_PORT", help="Bind port.")] = 3020,
     ctx_default: Annotated[int, typer.Option("--ctx", help="Default WebUI context meter ceiling.")] = 1048576,
-    timeout: Annotated[float, typer.Option(help="Upstream proxy timeout in seconds.")] = 600.0,
+    timeout: Annotated[float, typer.Option(help="Upstream read timeout in seconds.")] = DEFAULT_PROXY_TIMEOUT_S,
     session: Annotated[str, typer.Option(envvar="COLLABOSM_SESSION", help="Colab session name.")] = "",
     budget_cu: Annotated[float, typer.Option(help="Monthly compute unit budget.")] = 200.0,
     idle_stop_min: Annotated[int, typer.Option(help="Auto-stop VM after N idle minutes.")] = 20,
