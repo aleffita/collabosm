@@ -111,14 +111,15 @@ def test_new_uses_cli_generated_identity_without_name(monkeypatch) -> None:
     from colab_cli.common import state
     records = {}
     state.store.list = lambda: records.copy()
+    state.store.get = records.get
     calls = []
 
-    def run_cli(args, **kwargs):
+    def allocate(args, _emit):
         calls.append(args)
         records["a1b2c3"] = SimpleNamespace(name="a1b2c3", endpoint="ep-l4", accelerator="L4", machine_shape="STANDARD")
-        return 0, "[colab] Creating session 'a1b2c3'...\\n[colab] Session READY."
+        return 0, "a1b2c3"
     client = ColabClient()
-    monkeypatch.setattr(client, "run_cli", run_cli)
+    monkeypatch.setattr(client, "_run_allocation_cli", allocate)
     rc, result = client.restore_or_create(accelerator="L4", shape="st", verify=False)
     assert rc == 0
     assert calls == [["new", "--gpu", "L4"]]
@@ -132,10 +133,44 @@ def test_allocation_error_is_not_retried_or_automatically_stopped(monkeypatch) -
     state.store.list = lambda: {}
     client = ColabClient()
     calls = []
-    monkeypatch.setattr(client, "run_cli", lambda args, **kw: (calls.append(args) or (124, "timed out")))
+    monkeypatch.setattr(client, "_run_allocation_cli", lambda args, _emit: (calls.append(args) or (1, "a1b2c3")))
     rc, result = client.restore_or_create(accelerator="L4", shape="st", verify=False)
-    assert rc == 124 and result["allocation_unknown"]
+    assert rc == 1 and result["allocation_unknown"]
     assert len(calls) == 1
+
+
+def test_allocation_reports_cli_identity_before_request_finishes(monkeypatch, tmp_path) -> None:
+    marker = tmp_path / "saw-announcement"
+    code = """
+from pathlib import Path
+import sys
+import time
+
+print("[colab] Creating session 'a1b2c3'...", flush=True)
+deadline = time.monotonic() + 5
+while not Path(sys.argv[1]).is_file():
+    if time.monotonic() >= deadline:
+        raise SystemExit(9)
+    time.sleep(0.02)
+print("WARNING: Assignment request failed; retrying in 10s", file=sys.stderr)
+print("Debug request headers skipped", file=sys.stderr)
+"""
+    monkeypatch.setattr(
+        "collabosm.colab.client.colab_cli_argv", lambda: [sys.executable, "-u", "-c", code, str(marker)],
+    )
+    seen = []
+
+    def emit(line):
+        seen.append(line)
+        if "waiting for assignment" in line:
+            marker.touch()
+
+    rc, name = ColabClient()._run_allocation_cli([], emit)
+    assert (rc, name) == (0, "a1b2c3")
+    assert seen == [
+        "[allocation] CLI session a1b2c3; waiting for assignment",
+        "[allocation] Colab CLI will retry in 10 s",
+    ]
 
 
 def test_start_bootstrap_uses_detached_popen() -> None:

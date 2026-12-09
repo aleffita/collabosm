@@ -35,6 +35,8 @@ HEARTBEAT_MARK = "HEARTBEAT_LINE "
 HEARTBEAT_EXEC_S = 40
 HEARTBEAT_LIMIT_S = 55
 COLAB_REGISTRY = Path.home() / ".config" / "colab-cli" / "sessions.json"
+CLI_NEW_SESSION = re.compile(r"^\[colab\] Creating session '([A-Za-z0-9_-]+)'\.\.\.$")
+CLI_ALLOC_RETRY = re.compile(r"Assignment request failed; retrying in (\d+)s")
 
 
 def _clean_output(text: str) -> str:
@@ -125,6 +127,33 @@ class ColabClient:
             return 124, _clean_output(part) + f"\n[timed out after {timeout}s]"
         except OSError as exc:
             return 127, f"!! cannot run {argv[0]}: {exc!r}"
+
+    def _run_allocation_cli(self, args: list[str], emit: Callable[[str], None]) -> tuple[int, str | None]:
+        """Keep the CLI's own retry policy and stream only allocation diagnostics."""
+        name = None
+        try:
+            with subprocess.Popen(
+                colab_cli_argv() + args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                env=_subproc_env(), **NO_WINDOW,
+            ) as process:
+                assert process.stdout is not None
+                for raw in process.stdout:
+                    line = _clean_output(raw).strip()
+                    if announcement := CLI_NEW_SESSION.fullmatch(line):
+                        name = announcement.group(1)
+                        emit(f"[allocation] CLI session {name}; waiting for assignment")
+                    elif retry := CLI_ALLOC_RETRY.search(line):
+                        emit(f"[allocation] Colab CLI will retry in {retry.group(1)} s")
+                    elif line.startswith((
+                        "[colab] Allocation refused", "[colab] Allocation request for",
+                        "[colab] Backend rejected accelerator", "[colab] Backend returned HTTP",
+                    )):
+                        emit(line)
+                return process.wait(), name
+        except OSError:
+            emit("[allocation] Could not start the configured Colab CLI")
+            return 127, None
 
     def fetch_balance(self) -> dict[str, Any]:
         """Query Colab /tun/m/ccu-info for live compute-unit balance and burn rate."""
@@ -482,12 +511,8 @@ class ColabClient:
             args = ["new", "--gpu", accelerator]
             if shape == "hm":
                 args.append("--high-mem")
-            rc, output = self.run_cli(args, timeout=180)
-            # The ID is generated and persisted by colab new, not by collabosm.
-            match = re.search(r"Creating session '([^']+)'", output)
-            records_after = state.store.list()
-            name = match.group(1) if match else None
-            record = records_after.get(name) if name else None
+            rc, name = self._run_allocation_cli(args, emit)
+            record = state.store.get(name) if name and name not in records else None
             if record is None:
                 # An ambiguous allocation must not be retried or guessed.
                 emit("[allocation] allocation result is unknown; reconcile Colab before starting again")
