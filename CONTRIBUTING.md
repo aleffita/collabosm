@@ -1,56 +1,73 @@
-# Contributing & Corporate GitFlow Policy
+# Contribuição e governança
 
-## Branching Model (GitFlow: `master` + `develop`)
+## Branches e revisão
 
-- **`master`**: Production release branch. Only receives merges from `release/*` and `hotfix/*` via pull request. Every release is tagged with an annotated SemVer tag (`vX.Y.Z`). Kept named `master` to stay sync-compatible with `upstream/master`.
-- **`develop`**: Active integration branch. All new features and custom engine patches branch from and merge back into `develop` via PR.
-- **`feature/<slug>`**: New features or refactors (branched from `develop`, PR into `develop`).
-- **`patch/<slug>`**: Custom runtime patches under `patches/` + `runtime.toml` updates (branched from `develop`, PR into `develop`, verified via `build-runtime.yml`).
-- **`release/vX.Y.Z`**: Release preparation (branched from `develop`, PR into `master`, back-merged into `develop`, tagged on `master`).
-- **`hotfix/<slug>`**: Urgent production fixes (branched from `master`, PR into `master`, back-merged into `develop`).
+`master` permanece a linha de produção para compatibilidade com o upstream. `develop` é
+a integração. Trabalho novo parte de develop atualizado em `feature/*`, `patch/*` ou
+`codex/*`; `release/*` e `hotfix/*` miram master e exigem back-merge por PR.
 
-Use the built-in CLI to enforce these rules automatically:
+Não trabalhar diretamente nas branches protegidas. Não reescrever commits de terceiros.
+Sincronização upstream é PR próprio. Mudanças de estado, transporte, credenciais, UI e
+artefatos devem ser cortes revisáveis com migração e rollback explícitos.
+
+Títulos e commits usam Conventional Commits. O helper `collabosm flow finish` faz push
+e cria PR draft: executar somente quando push/PR estiver autorizado pelo usuário.
+Merge, publicação e release precisam de autorização específica; não usar auto-merge.
+
+Branches Codex miram develop. A branch de análise foi criada do HEAD local para preservar
+o commit `da95f33`; esse HEAD já descende de origin/develop. Não mover esse commit à força.
+
+## Checks
 
 ```bash
-uv run collabosm flow status
-uv run collabosm flow start feature my-feature
-uv run collabosm flow start patch qsa-int8-indexer
-uv run collabosm flow finish --title "feat(control): add telemetry chart"
+uv sync --frozen
+uv run --frozen ruff check
+uv run --frozen pytest
+uv run --frozen collabosm recipes check
+uv run --frozen collabosm build check-patches
+uv build --no-sources
 ```
 
-## Conventional Commits
+`checks.yml` executa em PRs, pushes das branches de trabalho/integração, tags SemVer
+e merge queue. Actions são fixadas em SHA e propostas de atualização vêm do Dependabot.
+O gate **Quality & Governance** só passa quando todos os jobs passam. Não renomear esse
+check sem migrar o ruleset correspondente.
 
-PR titles and commit subjects follow Conventional Commits:
-- `feat(scope): ...`
-- `fix(scope): ...`
-- `perf(scope): ...`
-- `refactor(scope): ...`
-- `build(scope): ...`
-- `ci(scope): ...`
-- `docs(scope): ...`
-- `test(scope): ...`
-- `chore(scope): ...`
+Não há dispatch manual, build CUDA ou publicação automática. A distribuição Python da
+CI é artefato temporário de revisão. Push de tag verifica o código; não cria GitHub Release.
+Compilação de runtime no GitHub foi aposentada, inclusive no helper de CLI.
 
-## Custom Runtime Builds & Releases
+## Proteção remota
 
-1. Add patch files in `patches/strata/NNNN-name.patch` and register them in `runtime.toml`.
-2. Verify locally:
-   ```bash
-   uv run ruff check
-   uv run pytest
-   uv run collabosm build check-patches --online
-   ```
-3. Dispatch a cloud CUDA 12.9 build (`sm_75`, `sm_80`, `sm_89`):
-   ```bash
-   uv run collabosm build runtime --target strata-colab-cuda12 --watch
-   ```
-4. Cut a SemVer release:
-   ```bash
-   uv run collabosm release prepare minor
-   uv lock && uv run pytest
-   git commit -am "chore(release): prepare v0.3.0"
-   uv run collabosm flow finish --title "chore(release): v0.3.0"
-   # After PR merges to master:
-   git checkout master && git pull
-   uv run collabosm release publish
-   ```
+A avaliação de 2026-12-09 encontrou ruleset com bloqueio de exclusão/force-push e
+`Quality & Governance`, sem regra obrigatória de PR/aprovação humana.
+A proposta [.github/rulesets/integration-proposed.json](.github/rulesets/integration-proposed.json)
+exige PR, uma aprovação humana, resolução de discussões e checks em base atualizada.
+Ela está preparada para revisão; não foi aplicada ao GitHub nesta entrega.
+
+Definir um revisor elegível antes de ativar exigência de aprovação: o autor não aprova
+o próprio PR. Confirmar que o novo gate existe no remoto antes de tornar a política
+obrigatória. Nenhum arquivo versionado, por si só, configura branch protection.
+
+## Runtimes e evidência
+
+Consultar releases upstream e importar artefatos fixados com digest/compatibilidade.
+Drive será mirror por conteúdo; nunca origem mutável de confiança.
+Build customizado é operação de manutenção separada, com fonte/toolchain/patches fixados,
+sem recompilar em toda sessão de inferência. O desenho está no plano R5.
+
+Testes sem GPU usam fakes de transporte/CLI e cenários de falha. Teste pago requer
+confirmação da placa, modelo, taxa e política. Registrar receipt do perfil completo,
+encerrar a alocação de teste e confirmar a ausência remota.
+
+Não promover `configured` ou `estimated` para `verified`. Mudança de modelo/runtime/flags
+invalida o vínculo da medição anterior. Arquivos históricos não validam o catálogo atual.
+
+## Documentação de PR
+
+Descrever problema e comportamento resultante, validação executada e limites materiais.
+Para estado, informar cenários de timeout/restart/cancel/stop falho. Para artefatos,
+informar pin/hash/matriz e receipts. Para UI, exercitar o fluxo e verificar visualmente.
+Não incluir tokens, chaves, estado de conta bruto ou resultados fictícios de GPU.
+
+Plano de reconstrução e sequência R0–R8: [docs/RECONSTRUCTION.md](docs/RECONSTRUCTION.md).
