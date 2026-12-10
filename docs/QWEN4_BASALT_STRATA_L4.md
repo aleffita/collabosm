@@ -188,3 +188,62 @@ separados, com taxa de aceitação; (6) repetir a comparação curta 1 → 8 →
 com slots e pool explicitados. 32 históricos simultâneos de 1M não são
 inferidos de um pool de 1M. Preservar o vLLM como controle; nenhuma publicação
 foi feita. Publicação fica restrita ao HF privado depois de todos os gates.
+
+## Basalt-Ada com DFlash2, visão e pool elástico na L4
+
+O pack derivado do Orca Mix-33G recebeu `mmproj-BF16.gguf` e DFlash2
+fixados em revisão e SHA-256. A operação reaproveitou os tensores do pack
+original e ocorreu na mesma VM da referência vLLM. Use o
+[recibo do ensaio](evidence/qwen4-l4-basalt-dflash2-2026-12-10.json)
+para identificar o artefato e a carga.
+
+O Basalt abriu quatro slots com janela anunciada de 820.000 tokens usando
+KV `k8v4` e pool elástico. Essa combinação omite `--kv-resident`, que faz
+cada slot reservar seu próprio KV nessa revisão. Na rajada do runner
+`colab-qwen`, os dois runtimes completaram 8/8 pedidos com quatro clientes.
+Basalt entregou **36,8 tok/s agregados** e **20,5 tok/s por conversa** na
+mediana. O vLLM entregou **19,6** e **9,9 tok/s**, respectivamente. O TTFT
+p95 ficou em **11,53 s** no Basalt e **22,22 s** no vLLM. As representações
+dos pesos e os números de tokens efetivos diferem. Com um cliente, os dois
+turnos do Basalt fizeram 89,6 e 78,0 tok/s de decode interno. O tempo de
+ponta a ponta dessa rodada inclui a reinicialização automática do engine.
+
+O encoder dinâmico do pin anunciou visão, mas o primeiro pedido falhou
+porque o M-RoPE tinha só a faixa identidade. Uma adaptação da alocação do
+upstream reserva uma faixa adicional por slot de imagem. A build SM89 com
+essa mudança identificou duas imagens no mesmo turno em 0,408 s. Um turno
+seguinte com uma imagem no histórico e outra nova terminou em HTTP 503
+por erro CUDA. A disponibilidade de visão exige esse teste entre turnos.
+[Alocação do M-RoPE no upstream](https://github.com/jesdga95/basalt/blob/c696074aa19b348df8efcdf2ce5da31f3a61293e/src/models/qwen4exp/load/weights.cpp#L188) ·
+[Adaptação compilada para SM89](evidence/basalt-ada-mrope-ranges-2026-12-10.patch).
+
+O encoder CPU confirmou o mesmo erro com DFlash2. Com a especulação
+desativada no encoder dinâmico, os três pedidos passaram, incluindo oito
+imagens históricas e uma nova. Esse controle fez **52,4 tok/s por conversa**
+em C1 e, em C4, **11,3 tok/s por conversa** e **26,4 tok/s agregados**.
+Na taxa observada de 2,73 CU/h, as rajadas C4 custaram aproximadamente
+**20,61 CU por milhão** no Basalt DFlash2, **28,72** no Basalt sem
+especulação e **38,69** no vLLM. O cálculo usa a vazão agregada de ponta
+a ponta da rajada, incluindo prefill.
+
+No mesmo processo com quatro slots e especulação desativada, um pedido
+solo preencheu **779.990 tokens** de entrada, com zero cache reutilizado,
+e recuperou o marcador. O cliente mediu **363,87 s de TTFT**. O engine
+mediu **2.146 tok/s no prefill** e **34,4 tok/s** nos dez tokens de saída.
+O ensaio confirma um pedido longo em um pool de quatro slots.
+
+O Engram IQ4_NL ocupa 11.520.258.048 bytes. `mincore` mediu sua faixa
+exata no pack em 100% durante o load, 6,43% no fim do load inicial e 92,44%
+após releitura no ensaio seguinte. O limite de `mlock` da VM é 8 MiB. A
+opção `--ple-io ram` aqueceu o mapeamento. No ensaio longo, a releitura
+após o load deixou 93,76% das páginas residentes antes do prefill e
+92,35% depois. Ainda há páginas fora da RAM.
+
+O MiniMax M4 publica um caminho para buscar KV frio do SSD com
+antecedência de duas camadas de atenção. A implementação NVIDIA do
+MFlashKV usa RoCEv2 e DOCA GPUNetIO e o alvo assume controle de um NVMe
+dedicado. O caminho disponível na L4 usa o pool de KV do runtime e a RAM
+da VM. Use a arquitetura publicada como referência para medir a retenção
+de históricos e o custo de mover páginas entre tiers.
+[MFlashKV e MSA2](https://www.minimax.io/blog/mflashkv-open) ·
+[Requisitos do MFlashKV](https://github.com/MiniMax-AI/MFlashKV/blob/main/README.md).
