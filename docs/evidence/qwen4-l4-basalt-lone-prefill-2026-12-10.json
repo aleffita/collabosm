@@ -165,7 +165,8 @@
       { "case": "stable_last", "input_tokens": 14007, "cache_tokens": 13982, "ttft_s": 0.925 }
     ],
     "all_requests_completed": true,
-    "forced_tool_canary_valid_with_both_serializations": true
+    "forced_tool_canary_valid_with_both_serializations": true,
+    "forced_tool_verified_gateway_routes": ["/v1/responses", "/v1/chat/completions"]
   },
   "colab_qwen_burst": {
     "same_run_salt_as_loaded_model_control": "l4-orca-overnight-v2",
