@@ -1,17 +1,20 @@
 # Basalt, Basalt-Ada e Strata para Qwen4 Orca na L4
 
-Pesquisa e build de prova em 2026-12-09. O recibo vLLM da mesma L4 continua sendo a
-referência operacional, com 1.048.550 tokens de entrada, marcador recuperado, oito
-pedidos curtos sobrepostos, depois ondas 1 → 32 → 1 e 43,992 tok/s solo com
-HiSparse, MTP desligado e visão desligada ([recibo](evidence/qwen4-l4-1m-hisparse-2026-12-09.json)).
+Pesquisa iniciada em 2026-12-09. O perfil gerenciado Basalt-Ada reúne
+Engram em RAM, DFlash2, visão e quatro vagas na L4. A baseline de 820.000
+tokens e o ensaio gerenciado de 1.048.576 estão registrados abaixo. A
+referência histórica vLLM HiSparse recuperou o marcador em 1.048.550 tokens,
+atendeu oito pedidos curtos sobrepostos e alternou 1 → 32 → 1, com 43,992
+tok/s de decode solo. A leitura de contexto cheia dessa referência usou
+MTP e visão desligados. [Recibo vLLM](evidence/qwen4-l4-1m-hisparse-2026-12-09.json).
 
 ## Veredictos
 
-| Backend | Veredicto para SM89/L4 | Próximo passo de maior valor |
+| Backend | Evidência para SM89/L4 | Decisão |
 | --- | --- | --- |
-| Strata upstream v0.2.29 | **Elegível para ensaio primeiro.** Há artefato oficial Linux x86-64/CUDA 13 já fixado e hashado no histórico, Qwen4, API OpenAI, pool de slots, PLE, visão, MTP e DFlash2. O pacote declara SM89; não precisa compilar para testar. A integração local existente configura um slot e precisa de uma configuração de slots maior para avaliar multiplexação. | Preparar somente o pack derivado do Mix-33G já autorizado e executar na janela L4 coordenada pelo responsável do runtime. Fazer 1M individual e carga curta concorrente como gates separados. |
+| Strata upstream v0.2.29 | Artefato oficial Linux x86-64/CUDA 13 fixado no histórico, com SM89, Qwen4, API OpenAI, pool de slots, PLE, visão, MTP e DFlash2. | Priorizar o Basalt-Ada nas comparações com vLLM e llama.cpp. |
 | Basalt upstream v0.7.2 | **Não elegível como binário SM89.** Há release Linux x86-64, mas o upstream é voltado a Blackwell e a configuração de arquitetura dessa revisão limita o build a SM120/SM121. | Não usar os resultados ou binário do G4 como prova L4. |
-| Basalt-Ada | **Mix-33G derivado com 1M real na L4.** A build SM89 recuperou um marcador em 1.048.423 tokens com um slot. A triagem de 32K registrou 57,0 tok/s de decode. | Manter a tabela Engram integralmente residente, ajustar o orçamento de VRAM para concorrência e validar qualidade. |
+| Basalt-Ada | **Mix-33G com 1.048.514 tokens de entrada**, Engram em RAM e quatro vagas no processo gerenciado. | Manter o controle de 820K e oferecer a janela cheia no wizard. |
 
 ## O que a referência Basalt demonstra
 
@@ -527,3 +530,63 @@ simultâneos reaproveitaram **14.612 tokens** cada e começaram a responder
 em **0,98–1,77 s**. O grupo quente compartilhou o catálogo e o histórico
 do pedido inicial. A amostra verifica reuso e qualidade desse canário.
 [Recibo do histórico misto](evidence/qwen4-l4-basalt-lone-prefill-2026-12-10.json).
+
+### Janela cheia no perfil gerenciado
+
+A mesma L4 reaproveitou a build SM89 e o pack verificados. O Control Plane
+mudou somente `BASALT_CONTEXT` para **1.048.576**, com as quatro vagas,
+K8V5, Engram em RAM, visão e DFlash2. Os dois endpoints de modelos
+reportaram a janela efetiva, alias `Qwen4` e os quatro níveis de esforço.
+O canário com oito imagens no histórico e uma nova recuperou as três
+cores, com **1,62 s** até o primeiro texto.
+
+O [probe existente](../scripts/probe_long_context.py) usou 58.248 linhas,
+recuperou o marcador em **1.048.514 tokens de entrada** e gerou dez
+tokens. A repetição exata reaproveitou **1.048.509 tokens**. O pedido de
+36 tokens chegou 63 s após o início da leitura fria. O engine cedeu no
+token 188.416, atendeu o pedido curto e retomou a leitura longa.
+
+| Leitura do mesmo tipo de fixture | Basalt 820K | Basalt 1M |
+| --- | ---: | ---: |
+| Entrada efetiva | 779.990 | 1.048.514 |
+| TTFT frio | 315,79 s | 461,90 s |
+| TTFT da repetição exata | 3,03 s | 3,46 s |
+| TTFT do pedido curto durante a leitura | 6,11 s | 7,30 s |
+
+O controle longo foi medido no runtime direto. A janela de 1M foi
+medida pelo gateway local. O fixture foi ampliado e o pedido curto
+permaneceu idêntico. Durante e após a leitura, a região anônima da
+tabela Engram manteve **11.249.664 KiB de RSS**, com zero swap no
+processo. O pool estimou **1.551.616 células** compartilhadas ao iniciar.
+Quatro conversas com a janela cheia exigiriam 4.194.304 células.
+
+Na rajada publicada de dois turnos por agente, as duas janelas usaram o
+gateway, o mesmo salt e a sequência **1 → 4 → 1**. Os **12 pedidos**
+preservaram seus marcadores em cada perfil. A série de 1M começou
+logo após a repetição do contexto cheio. Durante a rajada, o runtime
+encolheu o backing KV longo de 1.048.576 para 8.192 células e retomou
+espaço para o cache de experts. As trajetórias geraram volumes
+diferentes de saída.
+
+| Rajada gerenciada | Basalt 820K | Basalt 1M após a leitura longa |
+| --- | ---: | ---: |
+| Decode mediano, primeiro C1 | 92,97 tok/s | 69,4 tok/s |
+| Decode mediano, retorno a C1 | 93,64 tok/s | 83,2 tok/s |
+| Vazão agregada em C4 | 46,87 tok/s | 43,90 tok/s |
+| TTFT p95 em C4 | 10,31 s | 12,01 s |
+| CU por milhão de tokens de saída em C4 | 16,18 | 17,27 |
+
+Os mesmos IDs de qualidade passaram **12/12 no HumanEval** e
+**3/4 no AIME** a 1M, frente a 12/12 e 4/4 no controle. A questão de
+ID 1 atingiu o teto de 4.096 tokens na rajada. Em execução isolada,
+o avaliador marcou a questão como correta a 4.096, ainda truncada,
+e a 6.144, com término normal após 5.625 tokens. Os retestes mantêm
+o resultado original da bateria e registram a sensibilidade ao teto.
+
+A configuração de catálogo de 820K permanece como padrão. A janela
+de 1M fica selecionável no wizard e pode ser aplicada na mesma VM.
+Para medir o efeito da janela na vazão curta, compare antes e depois de
+uma leitura longa em cada perfil. Registre o backing KV, o número de
+experts em VRAM e os tokens aceitos pelo drafter a cada rodada.
+[Recibo de 1M](evidence/qwen4-l4-basalt-managed-1m-2026-12-10.json) ·
+[Controle de 820K](evidence/qwen4-l4-basalt-lone-prefill-2026-12-10.json).

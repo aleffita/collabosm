@@ -27,6 +27,14 @@ O runner gera material de preenchimento com um salt por cenário para impedir
 reuso de cache entre rodadas. A trajetória reaproveita os próprios turnos e
 as rajadas compartilham metade do prefixo. [Código do colab-qwen](https://github.com/ninehills/colab-qwen/tree/2bc882644237e667585dae8e8912499b60d0dfeb).
 
+Para cada alteração de runtime, registre o recibo de controle e a diferença
+de configuração. Reuse os mesmos corpos, salt, caminho HTTP e IDs do AIME e
+do HumanEval sempre que a comparação permitir. Meça TTFT frio e quente, tokens
+reutilizados, decode solo e vazão da rajada com os tokens efetivos da rodada.
+Em ensaios de janela maior, registre a nova cardinalidade e confirme o marcador
+com a entrada preenchida e um pedido curto sobreposto. A tabela de
+[Basalt na L4](QWEN4_BASALT_STRATA_L4.md) vincula os controles aos recibos.
+
 Os ensaios usam uma GPU por vez. A próxima alocação começa após o Colab confirmar
 a liberação da anterior. As comparações de custo usam taxas observadas na conta
 e escalas iguais de concorrência. O cálculo inclui prefill e decode no tempo da rajada.
@@ -119,24 +127,27 @@ contêm 164 e 30 tarefas, respectivamente.
 | Runtime e pesos | Decode curto na L4 | Contexto com marcador recuperado | Concorrência e Engram |
 | --- | --- | --- | --- |
 | vLLM HiSparse, Orca W4A16 | 43,992 tok/s, mediana de três streams de 256 tokens medida no cliente | 1.048.550 tokens de entrada | Rajadas 1 → 32 → 1 e oito pedidos concluídos durante o prefill longo. Engram FP8 pinado na RAM. |
+| Basalt-Ada gerenciado, Orca Mix-33G | 69,4 e 83,2 tok/s nas duas fases solo da rajada após o ensaio longo | 1.048.514 tokens de entrada | Quatro vagas em pool K8V5, pedido curto concluído durante o prefill, Engram residente e DFlash2. |
 | Basalt-Ada SM89, derivado do Orca Mix-33G | 50,8 tok/s no engine em um pedido curto pós-1M. A triagem 32K teve mediana de 57,0 tok/s. | 1.048.423 tokens de entrada | Um slot. O mapeamento residente diminuiu após o prefill longo e não houve comprovação de retenção integral do Engram. |
 | llama.cpp b13099, Orca Mix-33G | 12,285 tok/s num ensaio de 52 tokens de entrada e 96 de saída. Outro ensaio, com cache de experts, mediu 11,904 tok/s. | Janela de 1.048.576 reportada por `/props`. O ensaio de preenchimento segue pendente. | Um slot na configuração observada. A residência integral do Engram e a sequência 1 → 8 → 1 seguem pendentes. |
 | llama.cpp com BasinKV API v13, Orca Mix-33G | 62,2 tok/s de decode solo na rajada `colab-qwen` com Engram em RAM e MTP nativo | 779.990 tokens de entrada recuperados | Um slot com janela configurada de 819.200, visão BF16 em CPU e KV INT8 em RAM. |
 
-As primeiras duas linhas têm janela configurada de 1M e usam métricas de
-decode diferentes. O Basalt-Ada também tem outra representação dos pesos. O
+As três primeiras linhas têm janela configurada de 1M e usam métricas de
+decode diferentes. O Basalt-Ada usa outro formato de pesos. O
 smoke do llama.cpp usa uma carga menor. Compare a vazão de ponta a ponta e o
 custo apenas após repetir a mesma carga. Os dados NVFP4 acima mantêm o
 prefill no denominador quando reportam CU por milhão de tokens.
 [vLLM](evidence/qwen4-l4-1m-hisparse-2026-12-09.json) ·
 [Basalt-Ada](evidence/qwen4-l4-basalt-ada-2026-12-09.json) ·
+[Basalt-Ada gerenciado](evidence/qwen4-l4-basalt-managed-1m-2026-12-10.json) ·
 [llama.cpp b13099](RUNTIME_MEMORY.md#medições-locais-o-que-foi-observado) ·
 [llama.cpp com BasinKV](evidence/qwen4-l4-basinkv-2026-12-10.json).
 
 Use o mesmo Orca W4A16 ou um derivado rastreável do Mix-33G em cada candidato.
-O alvo operacional atualizado é acima de 720 mil tokens, com visão e
-speculative decoding no mesmo perfil. A janela de 1M permanece como ensaio
-de pesquisa. Para comparar, faça a triagem curta antes de executar o marcador
+O alvo operacional é acima de 720 mil tokens, com visão e speculative
+decoding no mesmo perfil. O Basalt-Ada gerenciado permite selecionar a janela
+de 1M e mantê-la ao trocar de carga. Para comparar candidatos, faça a triagem
+curta antes de executar o marcador
 longo, a rajada 1 → 8 → 1 e os testes publicados de qualidade. Registre
 o método de medição, a taxa de aceitação do drafter, o pico de RAM e VRAM e
 a residência do Engram depois do prefill.
