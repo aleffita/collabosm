@@ -123,6 +123,11 @@ def test_runtime_reapply_below_new_allocation_reserve(make_control):
     assert preview['code'] == 'confirm_required'
     assert preview['warning']['reuse_allocation'] is True
 
+    cp.ledger.data['closed_cu'] = cp.budget_cu - 0.05
+    preview = cp.select(recipe)
+    assert preview['code'] == 'confirm_required'
+    assert preview['warning']['cu_left'] == 0.05
+
     cp.ledger.data['closed_cu'] = cp.budget_cu
     assert cp.select(recipe, confirm=True)['code'] == 'budget'
 
