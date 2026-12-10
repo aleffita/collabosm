@@ -87,12 +87,23 @@ def run_quality(suite: str, model: str, output: Path, limit: int | None) -> dict
     accuracy = [s.metrics["accuracy"].value for s in results.scores if "accuracy" in s.metrics]
     if len(accuracy) != 1:
         raise RuntimeError(f"{suite} did not produce its expected accuracy score")
+    sample_results = [
+        {
+            "id": sample.id,
+            "epoch": sample.epoch,
+            "scores": {name: score.value for name, score in (sample.scores or {}).items()},
+            "stop_reason": sample.output.choices[0].stop_reason if sample.output.choices else None,
+            "output_tokens": sample.output.usage.output_tokens if sample.output.usage else None,
+        }
+        for sample in eval_log.samples or []
+    ]
     return {
         "samples": results.completed_samples, "total_samples": results.total_samples, "accuracy": accuracy[0],
         "prompt_tokens": sum(item.input_tokens for item in usage),
         "output_tokens": sum(item.output_tokens for item in usage),
         "temperature": 0, "seed": 42, "max_tokens": 1024 if human else 4096,
         "reasoning_effort": effort, "limit": limit,
+        "sample_results": sample_results,
     }
 
 

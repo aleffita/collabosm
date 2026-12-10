@@ -1,0 +1,118 @@
+{
+  "date": "2026-12-10",
+  "gpu": "NVIDIA L4 SM89",
+  "same_allocation": true,
+  "control": "qwen4-l4-basalt-eager-ple-2026-12-10.json",
+  "source": {
+    "basalt_ada": "06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca",
+    "build_arch": 89,
+    "cuda": "13.0.88",
+    "gcc": "13.3.0",
+    "binary_bytes": 148792936,
+    "binary_sha256": "73f76aba4a8d5dfac3cb108d1d405de9e93ed580b980dbc58090e8efe1373335",
+    "ldd_missing": []
+  },
+  "profile": {
+    "model": "Orca Mix-33G with BF16 vision and DFlash2",
+    "pack_reused_from_control": true,
+    "pack_bytes": 35169052635,
+    "context": 820000,
+    "max_running": 4,
+    "kv": "k8v5",
+    "kv_pool": true,
+    "initial_elastic_kv_estimate_cells": 1560352,
+    "elastic_kv_ceiling_during_long_prefill_cells": 1432624,
+    "batch_window_graphs_observed": true,
+    "short_read": 0,
+    "spec": 8,
+    "vision": "dynamic",
+    "ple_io": "ram",
+    "expert_cache": "auto",
+    "vram_reserve_mib": 1536
+  },
+  "engram": {
+    "tensor_bytes": 11520258048,
+    "loader": "anonymous RAM, transparent huge pages, page-locked by the GPU driver",
+    "rss_kib_largest_engram_region_during_long_prefill": 11249664,
+    "anonymous_huge_pages_kib_in_region": 11249664,
+    "vm_swap_kib_during_long_prefill": 0
+  },
+  "reference_workload": {
+    "repo": "ninehills/colab-qwen",
+    "revision": "2bc882644237e667585dae8e8912499b60d0dfeb",
+    "seed": 42,
+    "temperature": 0,
+    "reasoning_effort": "none",
+    "output_cap": 192,
+    "context_estimate": 4096,
+    "turns_per_worker": 2,
+    "original_salt": "l4-orca-overnight-v1",
+    "loaded_model_repeat_salt": "l4-orca-overnight-v2"
+  },
+  "first_request_included_load": {
+    "ttft_ms": 102919.76,
+    "followup_ttft_ms": 1983.73,
+    "subsequent_c4_aggregate_output_tps": 48.99,
+    "subsequent_c4_ttft_ms_p95": 10718.463
+  },
+  "long_context": {
+    "prompt_sha256": "727a0468abdd5d90d0242787478d9f3b80eb6aa9c4353fa290fb66b6f865aca3",
+    "input_tokens": 779990,
+    "cold_ttft_s": 325.706,
+    "cold_wall_s": 326.379,
+    "cold_cached_tokens": 0,
+    "warm_ttft_s": 3.212,
+    "warm_cached_tokens": 779985,
+    "markers_recovered": true,
+    "short_prompt_tokens": 36,
+    "short_request_delay_s": 63,
+    "short_ttft_s": 263.164,
+    "short_marker_recovered": true,
+    "already_decoding_stream": {
+      "prompt_tokens": 55,
+      "output_tokens": 768,
+      "ttft_s": 1.151,
+      "max_content_gap_s": 2.904,
+      "concurrent_prompt_tokens": 100040,
+      "concurrent_prompt_ttft_s": 45.089,
+      "both_markers_recovered": true
+    }
+  },
+  "quality": {
+    "inspect_evals": "0.30.0",
+    "seed": 42,
+    "temperature": 0,
+    "aime2025": {
+      "passed": 4,
+      "samples": 4,
+      "reasoning_effort": "high",
+      "max_tokens": 4096,
+      "per_sample_output_tokens": { "0": 572, "1": 3929, "2": 829, "3": 1215 },
+      "all_stopped_normally": true,
+      "wall_s": 49.944
+    },
+    "humaneval": {
+      "passed": 12,
+      "samples": 12,
+      "reasoning_effort": "off",
+      "max_tokens": 1024,
+      "sandbox": "pinned Python image with network disabled",
+      "passed_ids": ["HumanEval/0", "HumanEval/1", "HumanEval/2", "HumanEval/3", "HumanEval/4", "HumanEval/5", "HumanEval/6", "HumanEval/7", "HumanEval/8", "HumanEval/9", "HumanEval/10", "HumanEval/11"],
+      "wall_s": 47.552
+    },
+    "vision_history": {
+      "history_images": 8,
+      "new_images": 1,
+      "expected_colors": ["red", "green", "blue"],
+      "observed_colors": ["red", "green", "blue"],
+      "prompt_tokens": 665,
+      "output_tokens": 26,
+      "ttft_s": 1.537
+    }
+  },
+  "loaded_model_burst": [
+    { "concurrency": 1, "completed": 2, "isolation_passed": true, "decode_tps_p50": 95.745, "ttft_ms_p50": 2529.38, "ttft_ms_p95": 3215.009, "aggregate_output_tps": 31.83, "cu_per_million_output_tokens": 23.82, "dflash_acceptance": 0.6, "prefix_cache_hit_rate": 0.427 },
+    { "concurrency": 4, "completed": 8, "isolation_passed": true, "decode_tps_p50": 36.245, "ttft_ms_p50": 7912.295, "ttft_ms_p95": 10103.537, "aggregate_output_tps": 46.19, "cu_per_million_output_tokens": 16.42, "dflash_acceptance": 0.6085, "prefix_cache_hit_rate": 0.407 },
+    { "concurrency": 1, "completed": 2, "isolation_passed": true, "decode_tps_p50": 90.21, "ttft_ms_p50": 2523.735, "ttft_ms_p95": 3096.572, "aggregate_output_tps": 32.21, "cu_per_million_output_tokens": 23.54, "dflash_acceptance": 0.6383, "prefix_cache_hit_rate": 0.4164 }
+  ]
+}
