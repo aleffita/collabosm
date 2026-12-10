@@ -44,6 +44,7 @@
     "desktop_version": "0.2.2-rc.5",
     "adapter": "@deepseek-ai/dsh-llm-pi-ai",
     "api": "openai-responses",
+    "installed_image_defaults": {"attachments_per_message": 20, "retained_images_per_request": 50, "base64_image_budget_mib": 20},
     "discovery_fields_observed": ["id", "name", "contextWindow", "maxTokens"],
     "profile_capabilities": {
       "input": ["text", "image"],
@@ -73,6 +74,20 @@
       "scope": "cumulative engine counters also include Harness traffic"
     },
     "near_window_probe": "Own long-context request was interrupted to prioritize Harness use. The vLLM 1M text receipt uses another runtime profile."
+  },
+  "multimodal_history_smoke": {
+    "context_configured": 820000,
+    "interim_images_per_prompt": 8,
+    "runs": [
+      {"case": "two_attachments", "input_tokens": 171, "output_tokens": 64, "colors_in_order": true, "ttft_s": 1.578, "wall_s": 3.413},
+      {"case": "one_new_with_history", "input_tokens": 198, "output_tokens": 25, "colors_in_order": true, "ttft_s": 1.528, "wall_s": 2.259}
+    ],
+    "native_images_per_prompt": 999,
+    "native_limit_runs": [
+      {"case": "two_attachments", "input_tokens": 167, "output_tokens": 4, "colors_in_order": true, "ttft_s": 1.472, "wall_s": 1.589},
+      {"case": "one_new_with_history", "input_tokens": 198, "output_tokens": 20, "colors_in_order": true, "ttft_s": 1.537, "wall_s": 2.198},
+      {"case": "eight_attachments_then_one_new", "historic_images": 8, "new_images": 1, "input_tokens": 670, "output_tokens": 6, "colors_in_order": true, "ttft_s": 1.696, "wall_s": 1.870}
+    ]
   },
   "harness_like_latency": {
     "description": "Synthetic Responses request with a fixed prefix of 16 benign tool schemas, 128 generated tokens and no other active request at the start. The second and third requests change only the prompt suffix.",

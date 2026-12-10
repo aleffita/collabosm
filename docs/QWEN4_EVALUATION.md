@@ -195,11 +195,24 @@ e troca parte do histórico enviado ao modelo por um resumo.
 [Armazenamento de anexos](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/docs/subsystems/attachment.md) ·
 [Compactação do Harness](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/compaction/README.md).
 
+O adaptador pi-ai instalado usa por padrão até 50 imagens e 20 MiB de imagens
+em base64 por pedido. Ao atingir esse orçamento, o Harness pode manter
+referências para anexos antigos e continuar com as imagens recentes no contexto
+visual. A substituição de uma imagem antiga encerra o reaproveitamento do prefixo
+a partir da posição alterada.
+[Orçamento do adaptador pi-ai](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/llm/llm-pi-ai/README.md) ·
+[Política de offload de imagens](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/compaction/compaction-image-offload/README.md).
+
 A contagem do vLLM se aplica à requisição completa, somando os turnos
 reenviados. As receitas Qwen4 deixam a contagem de imagens no valor nativo
 do vLLM pinado, 999. O contexto e o orçamento de memória continuam
 valendo para as imagens que chegam ao encoder.
 [Configuração multimodal no vLLM pinado](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/vllm/config/multimodal.py).
+
+Na L4, o alias `Qwen4` em Responses identificou a primeira e a oitava
+imagens do histórico e a nova imagem do turno atual. A chamada enviou nove
+imagens e emitiu o primeiro token em 1,70 s. O cenário também passou com
+duas imagens no turno atual e com uma imagem antiga seguida de uma nova.
 
 ## Reprodução
 
