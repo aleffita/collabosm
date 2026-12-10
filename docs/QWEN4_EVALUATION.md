@@ -213,6 +213,48 @@ mostrou ganho pequeno em decode solo, com menos folga de KV. Os pedidos
 de 14.186 tokens mediram a latência e o decode; a janela de 820.000
 tokens foi conferida na configuração.
 
+### Estabilidade do prefixo de ferramentas
+
+No perfil de 820.000 tokens, o Qwen4 servido foi consultado em inglês pelo
+DeepSeek Harness ACP. O modelo leu um resumo dos recibos no workspace do
+ensaio e sugeriu investigar a ordem das ferramentas e das chaves de seus
+esquemas, além do reaproveitamento de imagens. Essas sugestões deram origem
+aos ensaios abaixo. [DeepSeek Harness ACP](https://github.com/deepseek-ai/deepseek-harness/tree/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/acp/acp).
+
+| Variação em Responses | Tokens reaproveitados | TTFT |
+| --- | ---: | ---: |
+| Prefixo frio, 16 ferramentas | 0 | 11,584 s |
+| Mesmas ferramentas e mesma ordem em três turnos | 12.672 em cada | 1,792–1,802 s |
+| Ordem das chaves invertida nos esquemas | 0 | 11,591 s |
+| Ordem das ferramentas invertida | 0 | 11,638 s |
+
+O teste variou a última mensagem em todas as chamadas. A ordem das chaves
+também alterou a contagem de entrada, de 14.169 para 14.009 tokens. O cache
+voltou a funcionar ao restaurar a ordem inicial. Preserve a ordenação na
+origem enquanto o contrato das ferramentas continuar igual. Ordenar
+transparentemente todas as requisições no gateway mudaria o prompt do
+modelo. [Recibo da estabilidade do prefixo](evidence/qwen4-l4-tool-prefix-2026-12-10.json).
+
+### Checagem curta de qualidade
+
+O runner Inspect Evals 0.30.0 avaliou as quatro primeiras questões do
+AIME 2025 com raciocínio alto e as 12 primeiras tarefas de HumanEval
+com raciocínio desligado e contêiner sem rede. Foram usados temperatura
+zero, semente 42 e os mesmos tetos de 4.096 e 1.024 tokens, respectivamente.
+
+| Perfil L4 | AIME 2025 | HumanEval |
+| --- | ---: | ---: |
+| 1M, UVA 9 GiB, prefill 1.024 | 3/4 | 12/12 |
+| 820K, UVA 7,25 GiB, prefill 2.048 | 1/4 e 2/4 na repetição | 12/12 |
+
+Na rodada de 820K, a questão de índice 1 consumiu os 4.096 tokens em
+raciocínio. As duas outras respostas incorretas terminaram normalmente.
+O placar variou entre duas rodadas na mesma configuração. Os dois
+ficaram abaixo do recibo anterior. Preserve o perfil 1M como referência de
+qualidade e compare as diferenças de configuração em um ensaio pareado.
+[Recibo da checagem](evidence/qwen4-l4-quality-gate-2026-12-10.json) ·
+[Recibo anterior](evidence/qwen4-l4-live-2026-12-09.json).
+
 ## Imagens em conversas longas
 
 O Harness admite imagens por mensagem e mantém os anexos como referências
@@ -287,6 +329,22 @@ A nova tentativa foi recusada porque a tarefa já estava em andamento.
    para escolher os pesos que ficam na VRAM. Medir esse perfil com
    conversas e ferramentas representativas.
    [Conversão de packs no Basalt-Ada pinado](https://github.com/KurrynDev13/Basalt-Ada/blob/b79df2a0ecbb5140dec2b426f148a41e443b9c69/README.md#1-converting-gguf-to-a-basalt-pack).
+
+Para pesquisa adicional de cache híbrido, FlashStates preserva estados
+recorrentes nos pontos de retomada e coordena sua retenção com as páginas
+KV. PrefixChain explora a redundância entre checkpoints recorrentes.
+Os resultados publicados usam outros modelos e ambientes. Na L4,
+o primeiro controle é o checkpoint híbrido que já existe no vLLM pinado.
+[FlashStates](https://flashstates.ai/) · [PrefixChain](https://arxiv.org/abs/2611.40264).
+
+Para reduzir o recarregamento de perfis, o índice do W4A16 na VM mostrou
+2.333 tensores MTP em um único shard entre 16. O loader do vLLM aceita
+um predicado para pular o payload de shards sem pesos usados pelo modelo.
+O Qwen4Exp MTP atual descarta esses tensores depois que o loader já
+iniciou sua leitura. Uma mudança nesse predicado é candidata a reduzir
+tempo de troca de runtime. Seu efeito esperado se limita à inicialização.
+[Loader no pin](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/vllm/model_executor/model_loader/default_loader.py) ·
+[Classe MTP no pin](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/vllm/models/qwen4_exp/nvidia/mtp.py).
 
 ## Reprodução
 
