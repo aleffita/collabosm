@@ -1332,6 +1332,12 @@ else:
             self.known_endpoint = ep
         self.ledger.set_endpoint(ep)
 
+    def _runtime_health(self, url: str) -> tuple[int, float | None]:
+        code, body, latency = self._http_get(url + "/health", None, 10.0)
+        if code == 200 and isinstance(body, dict) and body.get("service") == "basalt" and body.get("loaded") is not True:
+            return 503, latency
+        return code, latency
+
     def _couple(self, why: str, token: int | None = None) -> dict[str, Any]:
         sessions = self._probe_sessions()
         if sessions is None:
@@ -1374,7 +1380,7 @@ else:
         url, key = (found.get("url") or "").rstrip("/"), found.get("key")
         code, ms = 0, None
         if url and key:
-            code, _, ms = self._http_get(url + "/health", None, 10.0)
+            code, ms = self._runtime_health(url)
         if code != 200:
             vm_stage = found.get("stage")
             if url and key and vm_stage == "ready":
@@ -1684,7 +1690,7 @@ else:
         if stage not in ("ready", "attached") or not base or busy:
             return
         root = root_of(base)
-        code, _, ms = self._http_get(root + "/health", None, 10.0)
+        code, ms = self._runtime_health(root)
         now = time.time()
         with self.lock:
             if self.epoch != epoch or self.state["stage"] != stage:
