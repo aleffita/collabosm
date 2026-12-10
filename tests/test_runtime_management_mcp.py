@@ -112,6 +112,38 @@ def test_release_rejects_stale_endpoint_and_budget_uses_local_limit(make_control
     assert cp.select('l4/qwen4-35b-a3b-orca-33g', confirm=True)['code'] == 'budget'
 
 
+def test_runtime_reapply_below_new_allocation_reserve(make_control):
+    cp = make_control()
+    recipe = 'l4/qwen4-35b-a3b-orca-33g'
+    cp.ledger.data['closed_cu'] = cp.budget_cu - 2
+    assert cp.select(recipe)['code'] == 'budget'
+
+    cp.allocation = {'session': 's', 'endpoint': 'ep', 'recipe': recipe}
+    preview = cp.select(recipe)
+    assert preview['code'] == 'confirm_required'
+    assert preview['warning']['reuse_allocation'] is True
+
+    cp.ledger.data['closed_cu'] = cp.budget_cu
+    assert cp.select(recipe, confirm=True)['code'] == 'budget'
+
+
+def test_campaign_budget_uses_fresh_colab_balance(make_control):
+    cp = make_control()
+    recipe = 'l4/qwen4-35b-a3b-orca-33g'
+    cp.ledger.data['closed_cu'] = 40.005
+    assert cp.preferences({'budget_cu': 40, 'budget_start_balance_cu': 724})['ok']
+    assert cp.select(recipe)['code'] == 'budget_balance_pending'
+
+    cp.state['balance'] = {'cu': 715.57, 'checked_at': time.time()}
+    assert cp.status()['cu_used'] == 8.43
+    preview = cp.select(recipe)
+    assert preview['warning']['cu_left'] == 31.57
+    assert cp.ledger.summary()['cu_used'] == 40.005
+
+    cp.state['balance'] = {'cu': 683.99, 'checked_at': time.time()}
+    assert cp.select(recipe, confirm=True)['code'] == 'budget'
+
+
 def test_pause_keeps_billing_and_allocation(make_control, monkeypatch):
     cp = make_control()
     cp.allocation = {'session': 's', 'endpoint': 'ep'}

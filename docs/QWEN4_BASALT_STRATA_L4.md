@@ -1,0 +1,114 @@
+# Basalt, Basalt-Ada e Strata para Qwen4 Orca na L4
+
+Pesquisa estática em 2026-12-09. O recibo vLLM da mesma L4 continua sendo a
+referência operacional: 1.048.550 tokens de entrada, marcador recuperado, 8
+pedidos curtos sobrepostos, depois ondas 1 → 32 → 1 e 43,992 tok/s solo com
+HiSparse, MTP desligado e visão desligada ([recibo](evidence/qwen4-l4-1m-hisparse-2026-12-09.json)).
+Não medi Basalt ou Strata na L4 nesta frente.
+
+## Veredictos
+
+| Backend | Veredicto para SM89/L4 | Próximo passo de maior valor |
+| --- | --- | --- |
+| Strata upstream v0.2.29 | **Elegível para ensaio primeiro.** Há artefato oficial Linux x86-64/CUDA 13 já fixado e hashado no histórico, Qwen4, API OpenAI, pool de slots, PLE, visão, MTP e DFlash2. O pacote declara SM89; não precisa compilar para testar. A integração local existente configura um slot e precisa de uma configuração de slots maior para avaliar multiplexação. | Preparar somente o pack derivado do Mix-33G já autorizado e executar na janela L4 coordenada pelo responsável do runtime. Fazer 1M individual e carga curta concorrente como gates separados. |
+| Basalt upstream v0.7.2 | **Não elegível como binário SM89.** Há release Linux x86-64, mas o upstream é voltado a Blackwell e a configuração de arquitetura dessa revisão limita o build a SM120/SM121. | Não usar os resultados ou binário do G4 como prova L4. |
+| Basalt-Ada | **Build de prova elegível, sem binário oficial.** Fork MIT explícito para Linux x86-64/CUDA SM89 e Qwen4; também documenta PLE em RAM, visão dinâmica, MTP e DFlash2. A conversão exata do Mix-33G ainda precisa passar no loader. | Após a janela de streams, compilar o pin abaixo na própria VM b27b19, sem reiniciar a VM. |
+
+## O que a referência Basalt demonstra
+
+[`ninehills/colab-qwen@2bc8826`](https://github.com/ninehills/colab-qwen/tree/2bc882644237e667585dae8e8912499b60d0dfeb)
+tem um commit público, de 2026-12-08. O README e o
+[script de inicialização](https://github.com/ninehills/colab-qwen/blob/2bc882644237e667585dae8e8912499b60d0dfeb/scripts/start_best_basalt_1m.sh)
+declaram G4 RTX PRO 6000 Blackwell, SM120, cerca de 95,6 GiB, Basalt `main`
+`>=889c97f7b`, pack NVFP4 `jesdga/Qwen4-35B-A3B-Basalt`, KV int8 e DFlash2.
+O script pede contexto 1.048.576, 16 slots e `--max-running 16`; os cenários
+relatados incluem burst até C=8 e recuperação em 218.196 tokens. Não há nessa
+evidência um prompt real de 1M nem medição em L4/SM89. Não extrapolar os números
+do Blackwell. O repositório de referência não declara licença.
+
+O [Basalt v0.7.2](https://github.com/jesdga95/basalt/releases/tag/v0.7.2)
+publica Linux x86-64, mas sua
+[configuração de arquitetura no commit da release](https://github.com/jesdga95/basalt/blob/c696074aa19b348df8efcdf2ce5da31f3a61293e/cmake/target_arch.cmake)
+aceita apenas SM120/SM121. O fork
+[Basalt-Ada@b79df2a](https://github.com/KurrynDev13/Basalt-Ada/tree/b79df2a0ecbb5140dec2b426f148a41e443b9c69)
+e o [upstream Basalt](https://github.com/jesdga95/basalt/tree/c696074aa19b348df8efcdf2ce5da31f3a61293e)
+são MIT. Basalt-Ada tem alvo explícito SM89, build Linux, `qwen4exp`, 1M declarado, visão,
+MTP e DFlash2. Seu README registra testes Qwen4 até 508K em RTX 4070 SUPER; isso
+é suporte de código, não validação de 1M na L4.
+
+O conversor Basalt-Ada tem entrada GGUF Qwen4 e conserva tensores quantizados no
+segmento GGUF; suas conversões densas precisam ser lidas no recibo. O fluxo de
+safetensors descrito pelo upstream é para NVFP4, FP4-Local e MXFP4, não declara
+suporte direto ao `compressed-tensors` W4A16 privado. Para evitar uma mudança de
+checkpoint, priorizar o Orca Mix-33G exato. Se uma conversão/requantização do
+Orca for necessária, registrar saída, ferramenta, parâmetros, hashes e licença
+como artefato derivado separado.
+
+## Strata: binário, slots e limites de comparação
+
+O [Strata v0.2.29](https://github.com/Niko1221/Strata/releases/tag/v0.2.29)
+publica `strata-q4-lite-0.1.77` Linux x86-64/CUDA 13 e `strata-control-0.1.77`;
+os tamanhos, hashes, SM89, driver mínimo 580.65 e GLIBC 2.34 estão no registro
+de runtimes acima. O [upstream Strata](https://github.com/Niko1221/Strata/tree/3f72fa282604d2405e00a73c928c5076bc0c0df0)
+é MIT. O [guia Qwen4 fixado](https://github.com/Niko1221/Strata/blob/3f72fa282604d2405e00a73c928c5076bc0c0df0/docs/QWEN4_35B.md)
+documenta GGUF ou pack `.strata`, PLE em RAM/mmap, visão e drafters MTP/DFlash2. A família é servida
+por APIs HTTP compatíveis; Responses permanece stateless na revisão analisada.
+O pin não exige build local.
+
+Strata upstream não é intrinsecamente single-slot: a documentação Qwen4 mostra
+4/8 slots e testes de oito streams. No exemplo publicado, 1M é o pool **total**
+para oito streams (131.072 posições por stream), em 3×V100; outra execução
+registrou recuperação em 1.035.830 tokens nessa configuração histórica. Isso
+não valida a L4. A mesma documentação diz que o interleaving de subprefill e
+decode de continuous batching ainda não estava implementado naquele snapshot.
+Portanto distinguir slots/multiplexação do scheduler contínuo do vLLM. O perfil
+do adapter neste checkout define `STRATA_QWEN4_PARALLEL_SLOTS=1`; é uma escolha
+do adapter, não um limite geral do engine. Imagem, MTP e 32 pedidos precisam de
+smokes próprios; a concorrência de imagens não deve ser inferida de suporte
+multimodal do modelo.
+
+O metadado da revisão Orca fixada declara Apache-2.0; a leitura autenticada
+prévia consta em [RUNTIME_MEMORY.md](RUNTIME_MEMORY.md). O HF restringiu a leitura
+direta do card nesta investigação, então preservar a cópia de licença do pack e
+validar o acesso pelo fluxo autenticado já existente.
+
+Para o Orca Mix-33G, a inspeção de header registrada no histórico encontrou
+912 tensores, 40 camadas alvo + `blk.40` MTP e experts Q4_K/Q5_K/IQ4_XS; os
+gate/up correspondem ao formato aceito pelo packer Strata. Isso sustenta
+compatibilidade de formato, não o carregamento completo. O GGUF fonte segue
+fixado por hash em [RUNTIME_MEMORY.md](RUNTIME_MEMORY.md). O W4A16 privado
+`compressed-tensors` não é um input GGUF diretamente intercambiável nesses
+engines; só usar uma derivação autorizada do Orca e identificar seu hash.
+
+## Build Basalt-Ada e gates de elegibilidade
+
+O preflight somente leitura em b27b19 confirmou L4 23.034 MiB, driver 580.82.07,
+CUDA 13.0.88, GCC 13.3, CMake 3.31.10, GLIBC 2.39 e 178 GiB livres em `/`.
+Ninja falta, mas Linux pode usar o gerador Makefiles. Com vLLM carregado havia
+1,9 GiB de RAM disponível, sem swap: não iniciar build nessa condição. Após os
+streams e unload coordenado do processo vLLM (sem reiniciar nem liberar a VM),
+o candidato pinado é:
+
+```bash
+git clone --filter=blob:none https://github.com/KurrynDev13/Basalt-Ada.git /content/basalt-ada
+git -C /content/basalt-ada checkout b79df2a0ecbb5140dec2b426f148a41e443b9c69
+cmake -S /content/basalt-ada -B /content/basalt-ada/build-sm89 \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=89 \
+  -DBASALT_MODELS=qwen4exp
+cmake --build /content/basalt-ada/build-sm89 --target basalt -j2
+```
+
+Clone, build, conversões e packs ficam em `/content` da VM, nunca no checkout
+Windows/WSL. Antes de compilar, confirmar `make`, Python e o espaço livre; depois
+registrar logs, versão, SHA do binário e `cuobjdump` com código SM89. Ainda não
+foi compilado nem executado nesta investigação.
+
+Elegibilidade de cada candidato exige: (1) carregar o hash exato do Mix-33G ou
+receita derivada aprovada, sem trocar pesos silenciosamente; (2) recuperar um
+marcador em prompt real de ~1.048.550 tokens e registrar tokens/latência; (3)
+confirmar PLE/Engram na residência escolhida e RAM/VRAM de pico; (4) testar uma
+imagem, tool round-trip e reasoning via API; (5) medir MTP e DFlash2 em ensaios
+separados, com taxa de aceitação; (6) repetir a comparação curta 1 → 8 → 32 → 1
+com slots e pool explicitados. 32 históricos simultâneos de 1M não são
+inferidos de um pool de 1M. Preservar o vLLM como controle; nenhuma publicação
+foi feita. Publicação fica restrita ao HF privado depois de todos os gates.

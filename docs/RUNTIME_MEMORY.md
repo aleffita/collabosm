@@ -4,6 +4,9 @@ Registro técnico de memória e runtimes para **Qwen4 na L4, com janela de
 1.048.576 tokens**. A análise de qualidade e custo está em
 [Avaliação do Qwen4](QWEN4_EVALUATION.md).
 
+Comparação fonte-a-fonte de Basalt, Basalt-Ada e Strata para a Orca na L4:
+[veredictos, pins e critérios de elegibilidade](QWEN4_BASALT_STRATA_L4.md).
+
 ## Escopo e identidade dos artefatos
 
 Os dois artefatos autorizados são os abaixo. Resultados de outros quantizadores, outros modelos ou GPUs ajudam a escolher uma técnica, mas não validam estes checkpoints.
@@ -338,6 +341,77 @@ de 1M em paralelo. [Recibo resumido](evidence/l4-2026-12-09.json).
 
 A L4 foi liberada após os streams. A CLI confirmou zero alocações. A diferença de
 saldo registrada entre início e fim foi de 7,96 CU, dentro da autorização de 40 CU.
+
+### L4 com HiSparse e prioridade para decode individual
+
+Em uma rodada posterior, o checkpoint privado W4A16 permaneceu na mesma L4 e no
+mesmo pin do vLLM. O perfil HiSparse usou KV FP8, Engram fixado em RAM, 11 GiB de
+histórico em host, 3 GiB de offload UVA, utilização de GPU de 0,88, workspace de
+índices de 64 MiB, prefill de até 1.024 tokens por lote e 32 sequências. O MTP
+ficou desligado e a torre visual permaneceu configurada para uma imagem por
+requisição. O runtime reportou **1.151.956 tokens de KV** entre host e GPU e
+concorrência de **1,10×** para requisições de 1.048.576 tokens.
+
+| Carga | NVFP4 com MTP de um token | HiSparse |
+| --- | ---: | ---: |
+| 1 conversa, mediana de decode em três streams de 256 tokens | 31,05 t/s | **41,64 t/s** |
+| 8 conversas independentes, 256 tokens por resposta, vazão agregada com prefill | 60,66 t/s | **99,61 t/s** |
+| 32 conversas independentes, 64 tokens por resposta, vazão agregada com prefill | 57,22 t/s | **80,49 t/s** |
+
+Os 32 streams concluíram e o mesmo processo voltou a atender uma conversa
+individual na sequência. A medição de decode isolado usou 433 tokens de entrada
+por stream. A sonda recuperou o marcador com **262.130** e **524.300 tokens de
+entrada**, com o primeiro token em 149,09 s e 257,29 s. Nesta rodada, a janela de
+1.048.576 foi verificada na inicialização e a maior entrada executada foi de
+524.300 tokens. [Medições e configurações](evidence/qwen4-l4-decode-hisparse-2026-12-09.json).
+
+### L4 HiSparse: janela cheia e decode individual (2026-12-09)
+
+Na sessão existente `b27b19`, sem criar ou liberar alocação, reapliquei o W4A16
+`a0139e2daef27addbc04bc67d589b35ed56be90c` com o vLLM
+`8fd55d77fceec38d4d3367dbfca98f33733f88fc` (`0.35.0rc1.dev641+g8fd55d77f`).
+O perfil efetivo usou contexto e `max_model_len` 1.048.576, KV FP8 E4M3 em layout
+BLNHC, HiSparse, host pool 10,25 GiB, offload UVA de experts pedido em 2,5 GiB
+(2,57 GiB reportados), GPU a 0,88, lote de prefill 1.024, 32 sequências, indexer
+64 MiB, MTP desligado e Engram em RAM. A torre visual ficou **desligada**; estes
+resultados qualificam texto.
+
+O log confirmou PLE FP8 em `weight_device=cpu, pinned=True` e Engram resolvido com
+`cpu_offload=True` e `disk_offload=False`. O vLLM também emitiu o aviso de que
+`VLLM_ENGRAM_CONFIG` é uma variável de ambiente desconhecida; a confirmação acima
+vem da configuração Engram resolvida e da linha de carregamento PLE, não desse env.
+HiSparse reportou 10,25 GiB de pool host para **1.072.896 tokens** (508 blocos,
+10,2 GiB de fonte host) e 2,4 GiB para indexer/residente/hot pool compartilhado na
+GPU (1.177 blocos; 2,37 GiB de memória KV disponíveis). O pool host excede o contexto
+configurado em 24.320 tokens. O vLLM reportou `max_model_len=1048576`.
+
+| Medição | Resultado |
+| --- | ---: |
+| Entrada compacta de 524.300 tokens, 524.600 bytes | 200 OK; usage 524.300 + 10 tokens; marcador recuperado; TTFT 346,90 s; 347,14 s total |
+| Entrada compacta de 1.048.550 tokens, 1.048.850 bytes | 200 OK; usage 1.048.550 + 10 tokens; marcador recuperado; TTFT 847,10 s; 847,34 s total; 1.237,46 tokens de prompt/s pelo tempo total |
+
+A entrada maior ficou 26 tokens abaixo do limite configurado e 24.346 tokens abaixo
+da capacidade reportada para o pool HiSparse. Uma onda de oito pedidos independentes,
+64 tokens de saída e 24 linhas de prefixo concluiu em 68,85 s enquanto a entrada
+cheia ainda era processada. Foram 8/8 sucessos, TTFT p50 5,06 s, p95 8,15 s e
+7,44 tokens/s agregados incluindo prefill. Portanto o TTFT de 847,10 s da chamada
+cheia inclui essa sobreposição; não é uma rodada isolada.
+
+Depois, sem reiniciar o processo, a sequência independente 1 → 32 → 1 concluiu
+1/1, 32/32 e 1/1 pedidos de 64 tokens. A vazão agregada incluindo prefill foi
+25,57, 96,24 e 25,02 tokens/s; TTFT p95 foi 1,06, 17,21 e 1,11 s. Três streams
+isolados de 256 tokens tiveram `client_decode_tps` de 43,988, 43,992 e 44,004 t/s,
+mediana **43,992 t/s**, com TTFT ~1,09 s. Esta carga usa o mesmo formato independente
+de 24 linhas e 256 tokens da leitura HiSparse anterior, cuja mediana foi 41,64 t/s.
+
+Durante os prefills, a RAM disponível ficou entre 1.946 e 2.058 MiB, sem swap e com
+PSI full avg10 em 0,00; a L4 permaneceu até 21,6 de 23,0 GiB alocados, com utilização
+observada de 100% durante cálculo. Ao terminar, o Control Plane reportou runtime
+`ready`, zero pedidos ativos e link 200. O saldo real no Control API passou de
+713,710 CU antes da reaplicação para 712,119 CU depois dos ensaios (queda observada
+de 1,591 CU). Contra o saldo ancorado em 724 CU e o limite de 40 CU, o ledger marcou
+11,881 CU usados e 28,119 CU restantes. A sessão e a VM permaneceram ativas.
+[Recibo e detalhes estruturados](evidence/qwen4-l4-1m-hisparse-2026-12-09.json).
 
 ## Outros aceleradores
 

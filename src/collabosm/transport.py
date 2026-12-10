@@ -39,13 +39,12 @@ class SSHTransport:
             raise RuntimeError("SSH state directory path is too long for a ControlPath")
         common = ["ssh", "-S", str(control), f"root@collabosm-{identity}"]
         command_env = {**os.environ, "LC_ALL": "C"}
-        if self.endpoint != endpoint and receipt.exists():
-            saved = json.loads(receipt.read_text())
-            if saved.get("endpoint") == endpoint and saved.get("remote_port", 8090) == remote_port:
-                self.endpoint, self.base = endpoint, saved["base"]
         check = subprocess.run([*common[:3], "-O", "check", common[3]], capture_output=True, timeout=10, env=command_env)
         if check.returncode == 0:
-            if self.endpoint == endpoint and self.base:
+            # The worker may have replaced this master and chosen a new local port.
+            saved = json.loads(receipt.read_text()) if receipt.exists() else {}
+            if saved.get("endpoint") == endpoint and saved.get("remote_port", 8090) == remote_port:
+                self.endpoint, self.base = endpoint, saved["base"]
                 self.socket_path = control
                 return self.base
             raise RuntimeError("A live SSH master has no matching forwarding receipt")

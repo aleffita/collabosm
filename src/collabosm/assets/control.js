@@ -113,8 +113,8 @@ const setting = (title, description, input) =>
   `<div class="setting-row"><div class="setting-copy"><b>${title}</b><p>${description}</p></div>${input}</div>`;
 const field = (key, label, options) =>
   `<select class="field" aria-label="${label}" data-setting="${key}">${options.map(([v, t]) => `<option value="${v}" ${String(cfg[key]) === String(v) ? "selected" : ""}>${t}</option>`).join("")}</select>`;
-const input = (key, label, min, max) =>
-  `<input class="field number" type="number" aria-label="${label}" data-setting="${key}" min="${min}" max="${max}" value="${cfg[key]}">`;
+const input = (key, label, min, max, step = 1) =>
+  `<input class="field number" type="number" aria-label="${label}" data-setting="${key}" min="${min}" max="${max}" step="${step}" value="${cfg[key]}">`;
 const allocatedGpu = () =>
   state?.recipes.find((r) => r.id === state?.allocation?.recipe)?.gpu;
 function useRecipe(r, runtime = {}) {
@@ -158,10 +158,10 @@ function useRecipe(r, runtime = {}) {
     ubatch: argNumber("-ub", 512),
     threads: argNumber("-t", 0),
     expertCache: argNumber("--moe-cache-mib", 0),
-    cpuOffload: Number(argv.match(/--cpu-offload-gb[",\s]+(\d+)/)?.[1] ?? 0),
+    cpuOffload: Number(argv.match(/--cpu-offload-gb[",\s]+(\d+(?:\.\d+)?)/)?.[1] ?? 0),
     memoryProfile,
     pleStorage: engram.cpu_offload ? "ram" : "disk",
-    hostPool: Number(argv.match(/host_pool_gib[\\":\s]+(\d+)/)?.[1] ?? 12),
+    hostPool: Number(argv.match(/host_pool_gib[\\":\s]+(\d+(?:\.\d+)?)/)?.[1] ?? 12),
     runtimeBackend: env.ENGINE === "strata-qwen4" ? "strata-qwen4" : "llamacpp",
     maxSeqs: Number(env.VLLM_MAX_NUM_SEQS || env.LLAMA_PARALLEL || 1),
     maxBatch: Number(env.VLLM_MAX_BATCHED_TOKENS || 2048),
@@ -324,7 +324,7 @@ function wizard() {
           setting(
             "Pesos em RAM",
             "Offload de pesos para liberar VRAM para o contexto.",
-            input("cpuOffload", "Offload em GB", 0, 48),
+            input("cpuOffload", "Offload em GB", 0, 48, 0.25),
           ) +
           `<p class="muted">Uma conversa ou várias usam o mesmo runtime. O escalonador agrupa os pedidos e enfileira o excesso quando o pool está ocupado.</p>`
         : setting(
@@ -433,7 +433,7 @@ function wizard() {
           setting(
             "Pool KV em RAM",
             "Capacidade total compartilhada entre os pedidos ativos, em GiB.",
-            input("hostPool", "Pool KV em GiB", 10, 32),
+            input("hostPool", "Pool KV em GiB", 10, 32, 0.25),
           )
         : setting(
             "Microbatch",
@@ -452,7 +452,7 @@ function wizard() {
           )
     }</div></details><div class="notice">Este é o perfil configurado. Carregamento, contexto efetivamente disponível e desempenho são verificados na sessão; estimativas não recebem selo de medição.</div>`;
   if (step === 3)
-    body = `<div class="eyebrow">VOCÊ CONTROLA A ALOCAÇÃO</div><h1>Uma falha não leva sua VM.</h1><p class="intro">Defina o que acontece durante a sessão. Recuperação, publicação e liberação são decisões separadas.</p><div class="settings">${setting("Se a inicialização falhar", "Preservar permite ajustar e tentar novamente na mesma alocação.", `<select class="field" id="failure-policy"><option value="preserve" ${state.on_start_failure === "preserve" ? "selected" : ""}>Preservar a VM</option><option value="release_created" ${state.on_start_failure === "release_created" ? "selected" : ""}>Liberar VM criada aqui</option></select>`)}${setting("Conexão local", "SSH multiplexado. O endereço e a chave do seu harness continuam iguais.", badge("SSH · loopback", "positive"))}${setting("Publicar via Cloudflare", "Opcional. Chaves próprias, rotacionadas a cada novo túnel.", `<input type="checkbox" class="switch" aria-label="Publicar via Cloudflare" id="public-policy" ${state.public_tunnel ? "checked" : ""}>`)}${setting("Limite de consumo", "Teto em compute units contabilizadas pelo aplicativo.", `<input class="field number" id="budget-policy" aria-label="Orçamento em CU" type="number" min="1" value="${state.budget_cu}">`)}${setting("Inatividade", "Tempo sem uso antes de liberar a VM, em minutos.", `<input class="field number" id="idle-policy" aria-label="Inatividade em minutos" type="number" min="1" value="${state.idle_stop_min}">`)}</div><div class="notice">A chave local é persistente. A publicação pública usa outra geração de credenciais e pode falhar sem derrubar o acesso por SSH.</div>`;
+    body = `<div class="eyebrow">VOCÊ CONTROLA A ALOCAÇÃO</div><h1>Uma falha não leva sua VM.</h1><p class="intro">Defina o que acontece durante a sessão. Recuperação, publicação e liberação são decisões separadas.</p><div class="settings">${setting("Se a inicialização falhar", "Preservar permite ajustar e tentar novamente na mesma alocação.", `<select class="field" id="failure-policy"><option value="preserve" ${state.on_start_failure === "preserve" ? "selected" : ""}>Preservar a VM</option><option value="release_created" ${state.on_start_failure === "release_created" ? "selected" : ""}>Liberar VM criada aqui</option></select>`)}${setting("Conexão local", "SSH multiplexado. O endereço e a chave do seu harness continuam iguais.", badge("SSH · loopback", "positive"))}${setting("Publicar via Cloudflare", "Opcional. Chaves próprias, rotacionadas a cada novo túnel.", `<input type="checkbox" class="switch" aria-label="Publicar via Cloudflare" id="public-policy" ${state.public_tunnel ? "checked" : ""}>`)}${setting("Limite de consumo", "Teto em compute units para a fonte de consumo selecionada.", `<input class="field number" id="budget-policy" aria-label="Orçamento em CU" type="number" min="1" value="${state.budget_cu}">`)}${setting("Saldo no início da rodada", "Preencha para usar o consumo medido pelo Colab. Com o campo vazio, o limite usa o histórico local estimado.", `<input class="field number" id="budget-start-balance" aria-label="Saldo inicial em CU" type="number" min="0" step="0.01" value="${state.budget_start_balance_cu ?? ""}">`)}${setting("Inatividade", "Tempo sem uso antes de liberar a VM, em minutos.", `<input class="field number" id="idle-policy" aria-label="Inatividade em minutos" type="number" min="1" value="${state.idle_stop_min}">`)}</div><div class="notice">A chave local é persistente. A publicação pública usa outra geração de credenciais e pode falhar sem derrubar o acesso por SSH.</div>`;
   if (step === 4) {
     const w = review?.warning;
     body = `<h1>Revise sua sessão</h1><p class="intro">${replacing ? "A VM atual será liberada e seus arquivos locais serão descartados. O Colab tentará alocar a GPU escolhida após confirmar a liberação." : state.allocation ? "A VM e seus arquivos serão preservados. O runtime atual será reiniciado com o perfil escolhido." : "A cobrança começa ao iniciar a alocação."}</p><div class="review-head">${badge(isStrata() ? "Strata" : r.engine)}${badge(contextLabel(w?.context ?? cfg.context))}${badge(state.on_start_failure === "preserve" ? "VM preservada em falhas" : "Liberação automática configurada")}</div>${[
@@ -728,11 +728,13 @@ async function copy(value) {
   }
 }
 async function savePolicies() {
+  const startBalance = $("budget-start-balance")?.value;
   const p = {
     on_start_failure: $("failure-policy")?.value || state.on_start_failure,
     public_tunnel: $("public-policy")?.checked ?? state.public_tunnel,
     transport: "ssh",
     budget_cu: Number($("budget-policy")?.value || state.budget_cu),
+    budget_start_balance_cu: startBalance === undefined ? state.budget_start_balance_cu : startBalance === "" ? null : Number(startBalance),
     idle_stop_min: Number($("idle-policy")?.value || state.idle_stop_min),
   };
   const result = await post("/control/preferences", p);

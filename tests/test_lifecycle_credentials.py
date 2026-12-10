@@ -14,6 +14,7 @@ from collabosm.control import _SubprocessJobHandle
 from collabosm.credentials import accepts, new_key, rotate
 from collabosm.lifecycle import load_allocation, save_allocation
 from collabosm.server import create_app
+from collabosm.transport import SSHTransport
 from tests.conftest import ScriptedLauncher, StubColabClient
 from tests.test_control import _wait
 
@@ -70,6 +71,26 @@ def test_allocation_and_local_key_survive_restart(make_control, tmp_settings):
     assert again.local_key == key
     assert again.session == "auto123"
     assert load_allocation(tmp_settings.state_dir)["endpoint"] == "ep-1"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Colab SSH transport runs in WSL")
+def test_replaced_ssh_master_uses_current_receipt(tmp_path, monkeypatch):
+    transport = SSHTransport(tmp_path)
+    transport.folder.mkdir()
+    transport.endpoint = "ep-1"
+    transport.base = "http://127.0.0.1:9000"
+    current = "http://127.0.0.1:9001"
+    (transport.folder / "test.json").write_text(json.dumps({
+        "endpoint": "ep-1", "remote_port": 8090, "base": current,
+    }))
+
+    def check(args, **_kwargs):
+        assert args[3:5] == ["-O", "check"]
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(subprocess, "run", check)
+    assert transport._ensure_locked("s", "ep-1", 8090, "test", recover_stale=False) == current
+    assert transport.base == current
 
 
 def test_failed_runtime_preserves_identity_and_open_billing(make_control):

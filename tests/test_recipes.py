@@ -59,6 +59,18 @@ def test_qwen4_vllm_cache_layout_is_explicit_and_reversible() -> None:
     assert recipes.normalize_overrides(row, {"kv_layout": "auto"}) == {"VLLM_KV_CACHE_LAYOUT": ""}
 
 
+def test_hisparse_preserves_fractional_memory_budgets() -> None:
+    reg = recipes.load()
+    row = next(row for row in recipes.flat(reg) if row["id"] == "l4/qwen4-35b-a3b-orca-w4a16-vllm")
+    overrides = recipes.normalize_overrides(row, {
+        "memory_profile": "hisparse", "cpu_offload_gb": 2.5, "hisparse_host_gib": 10.25,
+    })
+    argv = json.loads(overrides["VLLM_EXTRA_ARGV"])
+    assert argv[argv.index("--cpu-offload-gb") + 1] == "2.5"
+    transfer = json.loads(argv[argv.index("--kv-transfer-config") + 1])
+    assert transfer["kv_connector_extra_config"]["host_pool_gib"] == 10.25
+
+
 def test_normalize_overrides_clamps_614k_to_1m_and_computes_yarn() -> None:
     reg = recipes.load()
     orca = next(r for r in recipes.flat(reg) if r["id"] == "l4/qwen38-fn-orca")

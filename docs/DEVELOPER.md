@@ -27,6 +27,14 @@ primeiro encerra os processos do perfil anterior por receipt/PID/início/grupo; 
 reutiliza os hashes/artefatos/pesos. `runtime/stop` preserva VM e ledger; `stop` libera VM
 somente quando a ausência exata foi confirmada. Falha nunca prova fim de cobrança.
 
+Para limitar uma rodada pelo saldo do Colab, informe **Saldo no início da rodada**
+e **Limite de consumo** no Control Plane. A API `POST /control/preferences` aceita
+os mesmos valores em `budget_start_balance_cu` e `budget_cu`. Nesse modo, o orçamento
+compara o saldo inicial com a amostra recente da CLI. O ledger continua guardando
+as estimativas de custo de cada sessão. Quando o saldo está indisponível ou antigo,
+a API sinaliza `budget_balance_pending` ao iniciar uma operação e aguarda uma
+amostra recente para decidir sobre liberação por orçamento.
+
 ## Mapa de manutenção
 
 | Fonte | Contrato |
