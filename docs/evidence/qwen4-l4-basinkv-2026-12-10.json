@@ -1,0 +1,692 @@
+{
+  "gpu": "NVIDIA L4 SM89",
+  "source": {
+    "basinkv": "f5262a7d978e392f50db947af8769dd1ac7e10c1",
+    "llama_cpp": "15dd330d5529f7fbb158f2b0a9e93cec5fbcf548",
+    "api": 13,
+    "cuda": "13.0.88",
+    "gcc": "13.3.0",
+    "generator": "Unix Makefiles",
+    "build_arch": 89,
+    "build": "Release",
+    "ggml_native": false
+  },
+  "executing_entrypoint": {
+    "bytes": 30872,
+    "sha256": "4581f1b4beafe0354af557e9bb492359a4d215ab4c88adab32f05ad7f252285b",
+    "version_exited": 0,
+    "version": "version: 1.1.1-dev (build 1, commit 15dd330) built with GNU 13.3.0 for Linux x86_64",
+    "missing": [],
+    "glibc": "2.39"
+  },
+  "model": {
+    "repo": "orcarouter/Qwen4-35B-A3B-abliterated-GGUF",
+    "revision": "b2a21ecd9c38ee6ce71a56015c21cadd74d0a40a",
+    "bytes": 33102024960,
+    "sha256": "3f21677a16d5177a5901701cd7f86680972b84541fdc41d906e1d90dd3538811"
+  },
+  "vision": {
+    "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+    "revision": "85a51187d937d87d799be9a10fa30732ee31432c",
+    "bytes": 902822144,
+    "sha256": "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e",
+    "placement": "CPU"
+  },
+  "profile": {
+    "configured_context": 819200,
+    "slots": 1,
+    "qsa_layers": 10,
+    "qsa_prefill_tile": 32,
+    "qsa_gpu_index_mib": 500,
+    "qsa_gpu_total_mib": 590.18,
+    "qsa_host_max_mib": 10137.5,
+    "target_microbatch": 512,
+    "batch": 2048,
+    "target_kv": "f16 hot/int8 host",
+    "prompt_cache_ram_mib": 4096,
+    "drafter": "native MTP",
+    "draft_depth": 1
+  },
+  "capacity_trials": [
+    {
+      "cpu_moe_layers": 4,
+      "draft_resize": "default",
+      "stage_failed": "MTP graph compute buffer allocation",
+      "allocation_failed_mib": 1565.78
+    },
+    {
+      "cpu_moe_layers": 8,
+      "draft_resize": "default",
+      "smoke": [
+        {
+          "configured_context": 819200,
+          "slots": 1,
+          "mode": "smoke"
+        },
+        {
+          "context": 819200,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 36,
+            "total_tokens": 46,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 36,
+            "prompt_ms": 6380.647,
+            "prompt_per_token_ms": 177.24019444444446,
+            "prompt_per_second": 5.642061063713445,
+            "predicted_n": 10,
+            "predicted_ms": 730.628,
+            "predicted_per_token_ms": 81.18088888888889,
+            "predicted_per_second": 12.3181701221415,
+            "draft_n": 5,
+            "draft_n_accepted": 5
+          },
+          "passed": true,
+          "ttft_s": 7.033,
+          "wall_s": 7.764,
+          "answer": "ORCA-L4-7319"
+        },
+        {
+          "context": 819200,
+          "usage": {
+            "completion_tokens": 8,
+            "prompt_tokens": 62,
+            "total_tokens": 70,
+            "prompt_tokens_details": {
+              "cached_tokens": 13
+            }
+          },
+          "timings": {
+            "cache_n": 13,
+            "prompt_n": 49,
+            "prompt_ms": 2747.868,
+            "prompt_per_token_ms": 56.0789387755102,
+            "prompt_per_second": 17.83200648648334,
+            "predicted_n": 8,
+            "predicted_ms": 504.161,
+            "predicted_per_token_ms": 72.023,
+            "predicted_per_second": 13.884453577329463,
+            "draft_n": 4,
+            "draft_n_accepted": 3
+          },
+          "passed": true,
+          "ttft_s": 3.442,
+          "wall_s": 3.947,
+          "answer": "A: red\nB: green"
+        }
+      ]
+    },
+    {
+      "cpu_moe_layers": 4,
+      "draft_microbatch": 128,
+      "draft_kv": "q8_0",
+      "stage_failed": "MTP graph compute buffer allocation",
+      "allocation_failed_mib": 2078.43
+    },
+    {
+      "cpu_moe_layers": 4,
+      "draft_microbatch": 128,
+      "draft_kv": "f16",
+      "stage_failed": "first request, QSA prefill scratch allocation"
+    }
+  ],
+  "mapped_profile": {
+    "cpu_moe_layers": 5,
+    "draft_microbatch": 128,
+    "draft_kv": "f16",
+    "smoke": [
+      {
+        "configured_context": 819200,
+        "slots": 1,
+        "mode": "smoke"
+      },
+      {
+        "context": 819200,
+        "usage": {
+          "completion_tokens": 10,
+          "prompt_tokens": 36,
+          "total_tokens": 46,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 36,
+          "prompt_ms": 641.394,
+          "prompt_per_token_ms": 17.8165,
+          "prompt_per_second": 56.12774675160666,
+          "predicted_n": 10,
+          "predicted_ms": 252.6,
+          "predicted_per_token_ms": 28.066666666666666,
+          "predicted_per_second": 35.62945368171022,
+          "draft_n": 5,
+          "draft_n_accepted": 5
+        },
+        "passed": true,
+        "ttft_s": 1.286,
+        "wall_s": 1.541,
+        "answer": "ORCA-L4-7319"
+      },
+      {
+        "context": 819200,
+        "usage": {
+          "completion_tokens": 8,
+          "prompt_tokens": 62,
+          "total_tokens": 70,
+          "prompt_tokens_details": {
+            "cached_tokens": 13
+          }
+        },
+        "timings": {
+          "cache_n": 13,
+          "prompt_n": 49,
+          "prompt_ms": 738.852,
+          "prompt_per_token_ms": 15.07861224489796,
+          "prompt_per_second": 66.3191004423078,
+          "predicted_n": 8,
+          "predicted_ms": 196.58,
+          "predicted_per_token_ms": 28.082857142857144,
+          "predicted_per_second": 35.60891240207549,
+          "draft_n": 4,
+          "draft_n_accepted": 3
+        },
+        "passed": true,
+        "ttft_s": 1.422,
+        "wall_s": 1.62,
+        "answer": "A is red\nB is green"
+      }
+    ],
+    "burst_c1": {
+      "concurrency": 1,
+      "total_requests": 2,
+      "ok_requests": 2,
+      "ttft_ms": {
+        "count": 2,
+        "mean": 13394.25,
+        "p50": 13394.25,
+        "p95": 21093.111,
+        "min": 4839.96,
+        "max": 21948.54
+      },
+      "decode_tps": {
+        "count": 2,
+        "mean": 48.47,
+        "p50": 48.47,
+        "p95": 54.887,
+        "min": 41.34,
+        "max": 55.6
+      },
+      "total_prompt_tokens": 16889,
+      "total_output_tokens": 275,
+      "aggregate_output_tps": 8.35,
+      "isolation_passed": true
+    },
+    "published_workload": "ninehills/colab-qwen@2bc882644237e667585dae8e8912499b60d0dfeb scripts/bench_agent.py",
+    "passphrase_32k": [
+      {
+        "configured_context": 819200,
+        "slots": 1,
+        "mode": "long"
+      },
+      {
+        "prompt_sha256": "385747d38957a911a592aa3c60ff6dda2c0259e63ae9d07c6f252f52af95b4db",
+        "bytes": 183422
+      },
+      {
+        "context": 819200,
+        "usage": {
+          "completion_tokens": 10,
+          "prompt_tokens": 32720,
+          "total_tokens": 32730,
+          "prompt_tokens_details": {
+            "cached_tokens": 13
+          }
+        },
+        "timings": {
+          "cache_n": 13,
+          "prompt_n": 32707,
+          "prompt_ms": 24343.811,
+          "prompt_per_token_ms": 0.7442997217720978,
+          "prompt_per_second": 1343.544772016181,
+          "predicted_n": 10,
+          "predicted_ms": 297.223,
+          "predicted_per_token_ms": 33.02477777777778,
+          "predicted_per_second": 30.280294593621623,
+          "draft_n": 5,
+          "draft_n_accepted": 5
+        },
+        "passed": true,
+        "ttft_s": 25.498,
+        "wall_s": 25.802,
+        "answer": "ORCA-L4-7319"
+      }
+    ],
+    "engram_32k": {
+      "ple_bytes": 11520258048,
+      "total_pages": 2812564,
+      "mapped_pages": 2812564,
+      "resident_pages": 34374,
+      "swapped_pages": 0,
+      "memory": [
+        "VmLck:\t       0 kB",
+        "VmRSS:\t16094960 kB",
+        "VmSwap:\t       0 kB"
+      ]
+    },
+    "enabling_flag": "--load-mode mmap --lazy-mode on"
+  },
+  "eager_profile": {
+    "cpu_moe_layers": 5,
+    "draft_microbatch": 128,
+    "draft_kv": "f16",
+    "enabling_flag": "--load-mode none --lazy-mode off",
+    "engram_model_buffer_mib": 10986.57,
+    "host_residence_during_long_prefill": {
+      "areas_at_least_1_gib": [
+        {
+          "kind": "anonymous",
+          "Size": 4091904,
+          "Rss": 0,
+          "Private_Dirty": 0,
+          "Anonymous": 0,
+          "Swap": 0,
+          "Locked": 0
+        },
+        {
+          "kind": "anonymous",
+          "Size": 67108864,
+          "Rss": 0,
+          "Private_Dirty": 0,
+          "Anonymous": 0,
+          "Swap": 0,
+          "Locked": 0
+        },
+        {
+          "kind": "anonymous",
+          "Size": 1711592,
+          "Rss": 881660,
+          "Private_Dirty": 881660,
+          "Anonymous": 881660,
+          "Swap": 0,
+          "Locked": 0
+        },
+        {
+          "kind": "anonymous",
+          "Size": 2250932,
+          "Rss": 0,
+          "Private_Dirty": 0,
+          "Anonymous": 0,
+          "Swap": 0,
+          "Locked": 0
+        },
+        {
+          "kind": "file",
+          "Size": 2409280,
+          "Rss": 2409280,
+          "Private_Dirty": 2409280,
+          "Anonymous": 0,
+          "Swap": 0,
+          "Locked": 0
+        },
+        {
+          "kind": "anonymous",
+          "Size": 18693312,
+          "Rss": 0,
+          "Private_Dirty": 0,
+          "Anonymous": 0,
+          "Swap": 0,
+          "Locked": 0
+        },
+        {
+          "kind": "anonymous",
+          "Size": 11258580,
+          "Rss": 11250420,
+          "Private_Dirty": 11250420,
+          "Anonymous": 11250420,
+          "Swap": 0,
+          "Locked": 0
+        }
+      ],
+      "status": [
+        "VmLck:\t       0 kB",
+        "VmRSS:\t26327696 kB",
+        "VmSwap:\t       0 kB"
+      ]
+    },
+    "cold_long": [
+      {
+        "configured_context": 819200,
+        "slots": 1,
+        "mode": "long"
+      },
+      {
+        "prompt_sha256": "727a0468abdd5d90d0242787478d9f3b80eb6aa9c4353fa290fb66b6f865aca3",
+        "bytes": 4376437
+      },
+      {
+        "context": 819200,
+        "usage": {
+          "completion_tokens": 10,
+          "prompt_tokens": 779990,
+          "total_tokens": 780000,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 779990,
+          "prompt_ms": 664198.315,
+          "prompt_per_token_ms": 0.851547218554084,
+          "prompt_per_second": 1174.3330002275,
+          "predicted_n": 10,
+          "predicted_ms": 356.795,
+          "predicted_per_token_ms": 39.64388888888889,
+          "predicted_per_second": 25.224568729942963,
+          "draft_n": 5,
+          "draft_n_accepted": 5
+        },
+        "passed": true,
+        "ttft_s": 667.161,
+        "wall_s": 667.546,
+        "answer": "ORCA-L4-7319"
+      }
+    ],
+    "warm_long": [
+      {
+        "configured_context": 819200,
+        "slots": 1,
+        "mode": "long"
+      },
+      {
+        "prompt_sha256": "727a0468abdd5d90d0242787478d9f3b80eb6aa9c4353fa290fb66b6f865aca3",
+        "bytes": 4376437
+      },
+      {
+        "context": 819200,
+        "usage": {
+          "completion_tokens": 10,
+          "prompt_tokens": 779990,
+          "total_tokens": 780000,
+          "prompt_tokens_details": {
+            "cached_tokens": 779986
+          }
+        },
+        "timings": {
+          "cache_n": 779986,
+          "prompt_n": 4,
+          "prompt_ms": 252.094,
+          "prompt_per_token_ms": 63.0235,
+          "prompt_per_second": 15.867097193903861,
+          "predicted_n": 10,
+          "predicted_ms": 283.291,
+          "predicted_per_token_ms": 31.476777777777777,
+          "predicted_per_second": 31.76945261233149,
+          "draft_n": 5,
+          "draft_n_accepted": 5
+        },
+        "passed": true,
+        "ttft_s": 3.232,
+        "wall_s": 3.542,
+        "answer": "ORCA-L4-7319"
+      }
+    ],
+    "host_residence_after_long_prefill": {
+      "areas_at_least_1_gib": [
+        {
+          "kind": "anonymous",
+          "Size": 4091904,
+          "Rss": 0,
+          "Private_Dirty": 0,
+          "Anonymous": 0,
+          "Swap": 0,
+          "Locked": 0
+        },
+        {
+          "kind": "anonymous",
+          "Size": 67108864,
+          "Rss": 0,
+          "Private_Dirty": 0,
+          "Anonymous": 0,
+          "Swap": 0,
+          "Locked": 0
+        },
+        {
+          "kind": "tagged",
+          "Size": 1196816,
+          "Rss": 984372,
+          "Private_Dirty": 984372,
+          "Anonymous": 984372,
+          "Swap": 0,
+          "Locked": 0
+        },
+        {
+          "kind": "anonymous",
+          "Size": 1711592,
+          "Rss": 881660,
+          "Private_Dirty": 881660,
+          "Anonymous": 881660,
+          "Swap": 0,
+          "Locked": 0
+        },
+        {
+          "kind": "anonymous",
+          "Size": 2250932,
+          "Rss": 0,
+          "Private_Dirty": 0,
+          "Anonymous": 0,
+          "Swap": 0,
+          "Locked": 0
+        },
+        {
+          "kind": "file",
+          "Size": 2409280,
+          "Rss": 2409280,
+          "Private_Dirty": 2409280,
+          "Anonymous": 0,
+          "Swap": 0,
+          "Locked": 0
+        },
+        {
+          "kind": "anonymous",
+          "Size": 18693312,
+          "Rss": 0,
+          "Private_Dirty": 0,
+          "Anonymous": 0,
+          "Swap": 0,
+          "Locked": 0
+        },
+        {
+          "kind": "anonymous",
+          "Size": 11258580,
+          "Rss": 11250424,
+          "Private_Dirty": 11250424,
+          "Anonymous": 11250424,
+          "Swap": 0,
+          "Locked": 0
+        }
+      ],
+      "status": [
+        "VmLck:\t       0 kB",
+        "VmRSS:\t26868836 kB",
+        "VmSwap:\t       0 kB"
+      ]
+    },
+    "burst_c1": {
+      "concurrency": 1,
+      "total_requests": 2,
+      "ok_requests": 2,
+      "ttft_ms": {
+        "count": 2,
+        "mean": 5506.92,
+        "p50": 5506.92,
+        "p95": 7186.887,
+        "min": 3640.29,
+        "max": 7373.55
+      },
+      "decode_tps": {
+        "count": 2,
+        "mean": 62.155,
+        "p50": 62.155,
+        "p95": 72.474,
+        "min": 50.69,
+        "max": 73.62
+      },
+      "total_prompt_tokens": 17572,
+      "total_output_tokens": 227,
+      "aggregate_output_tps": 14.85,
+      "isolation_passed": true
+    },
+    "smoke": [
+      {
+        "configured_context": 819200,
+        "slots": 1,
+        "mode": "smoke"
+      },
+      {
+        "context": 819200,
+        "usage": {
+          "completion_tokens": 10,
+          "prompt_tokens": 36,
+          "total_tokens": 46,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 36,
+          "prompt_ms": 289.425,
+          "prompt_per_token_ms": 8.039583333333333,
+          "prompt_per_second": 124.38455558434826,
+          "predicted_n": 10,
+          "predicted_ms": 186.828,
+          "predicted_per_token_ms": 20.758666666666667,
+          "predicted_per_second": 48.17265078039694,
+          "draft_n": 5,
+          "draft_n_accepted": 5
+        },
+        "passed": true,
+        "ttft_s": 1.247,
+        "wall_s": 1.436,
+        "answer": "ORCA-L4-7319"
+      },
+      {
+        "context": 819200,
+        "usage": {
+          "completion_tokens": 8,
+          "prompt_tokens": 62,
+          "total_tokens": 70,
+          "prompt_tokens_details": {
+            "cached_tokens": 13
+          }
+        },
+        "timings": {
+          "cache_n": 13,
+          "prompt_n": 49,
+          "prompt_ms": 747.884,
+          "prompt_per_token_ms": 15.262938775510204,
+          "prompt_per_second": 65.5181819640479,
+          "predicted_n": 8,
+          "predicted_ms": 150.393,
+          "predicted_per_token_ms": 21.484714285714286,
+          "predicted_per_second": 46.54471950157255,
+          "draft_n": 4,
+          "draft_n_accepted": 3
+        },
+        "passed": true,
+        "ttft_s": 1.438,
+        "wall_s": 1.59,
+        "answer": "A is red\nB is green"
+      }
+    ],
+    "quality": {
+      "model": "Qwen4",
+      "context": 819200,
+      "suites": {
+        "aime2025": {
+          "samples": 4,
+          "total_samples": 4,
+          "accuracy": 0.75,
+          "prompt_tokens": 789,
+          "output_tokens": 6963,
+          "temperature": 0,
+          "seed": 42,
+          "max_tokens": 4096,
+          "reasoning_effort": "high",
+          "limit": 4,
+          "wall_s": 148.067
+        },
+        "humaneval": {
+          "samples": 12,
+          "total_samples": 12,
+          "accuracy": 1.0,
+          "prompt_tokens": 1781,
+          "output_tokens": 1830,
+          "temperature": 0,
+          "seed": 42,
+          "max_tokens": 1024,
+          "reasoning_effort": "off",
+          "limit": 12,
+          "wall_s": 63.47
+        }
+      }
+    },
+    "vision_history": [
+      {
+        "configured_context": 819200,
+        "slots": 1,
+        "mode": "vision-history"
+      },
+      {
+        "context": 819200,
+        "usage": {
+          "completion_tokens": 12,
+          "prompt_tokens": 170,
+          "total_tokens": 182,
+          "prompt_tokens_details": {
+            "cached_tokens": 13
+          }
+        },
+        "timings": {
+          "cache_n": 13,
+          "prompt_n": 157,
+          "prompt_ms": 3024.127,
+          "prompt_per_token_ms": 19.26195541401274,
+          "prompt_per_second": 51.915809091350994,
+          "predicted_n": 12,
+          "predicted_ms": 221.562,
+          "predicted_per_token_ms": 20.142,
+          "predicted_per_second": 49.64750273061265,
+          "draft_n": 6,
+          "draft_n_accepted": 5
+        },
+        "passed": true,
+        "ttft_s": 3.773,
+        "wall_s": 3.997,
+        "answer": "A: Red\nB: Green\nC: Blue"
+      }
+    ],
+    "humaneval_template_probe": {
+      "reasoning_effort_off_only": 500,
+      "reasoning_effort_off_and_enable_thinking_false": 200,
+      "diagnosis": "The Orca GGUF template raises on conflicting thinking settings."
+    }
+  },
+  "controls": {
+    "vllm_1m": "qwen4-l4-prefill-batch-2026-12-10.json",
+    "basalt_k8v4": "qwen4-l4-basalt-eager-ple-2026-12-10.json"
+  },
+  "vm_runtime_archive": {
+    "filename": "llamacpp-basinkv-f5262a7-sm89-cuda13.tar.gz",
+    "bytes": 499975163,
+    "sha256": "5e4c51d240853f29b8891d65bd8d4d7c2e3fd26e21c7bc7492184247fd57151c",
+    "verification": "Packaged launcher version and ldd with installed NVIDIA driver"
+  }
+}

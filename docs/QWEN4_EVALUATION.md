@@ -120,6 +120,7 @@ contêm 164 e 30 tarefas, respectivamente.
 | vLLM HiSparse, Orca W4A16 | 43,992 tok/s, mediana de três streams de 256 tokens medida no cliente | 1.048.550 tokens de entrada | Rajadas 1 → 32 → 1 e oito pedidos concluídos durante o prefill longo. Engram FP8 pinado na RAM. |
 | Basalt-Ada SM89, derivado do Orca Mix-33G | 50,8 tok/s no engine em um pedido curto pós-1M. A triagem 32K teve mediana de 57,0 tok/s. | 1.048.423 tokens de entrada | Um slot. O mapeamento residente diminuiu após o prefill longo e não houve comprovação de retenção integral do Engram. |
 | llama.cpp b13099, Orca Mix-33G | 12,285 tok/s num ensaio de 52 tokens de entrada e 96 de saída. Outro ensaio, com cache de experts, mediu 11,904 tok/s. | Janela de 1.048.576 reportada por `/props`. O ensaio de preenchimento segue pendente. | Um slot na configuração observada. A residência integral do Engram e a sequência 1 → 8 → 1 seguem pendentes. |
+| llama.cpp com BasinKV API v13, Orca Mix-33G | 62,2 tok/s de decode solo na rajada `colab-qwen` com Engram em RAM e MTP nativo | 779.990 tokens de entrada recuperados | Um slot com janela configurada de 819.200, visão BF16 em CPU e KV INT8 em RAM. |
 
 As primeiras duas linhas têm janela configurada de 1M e usam métricas de
 decode diferentes. O Basalt-Ada também tem outra representação dos pesos. O
@@ -128,7 +129,8 @@ custo apenas após repetir a mesma carga. Os dados NVFP4 acima mantêm o
 prefill no denominador quando reportam CU por milhão de tokens.
 [vLLM](evidence/qwen4-l4-1m-hisparse-2026-12-09.json) ·
 [Basalt-Ada](evidence/qwen4-l4-basalt-ada-2026-12-09.json) ·
-[llama.cpp](RUNTIME_MEMORY.md#medições-locais-o-que-foi-observado).
+[llama.cpp b13099](RUNTIME_MEMORY.md#medições-locais-o-que-foi-observado) ·
+[llama.cpp com BasinKV](evidence/qwen4-l4-basinkv-2026-12-10.json).
 
 Use o mesmo Orca W4A16 ou um derivado rastreável do Mix-33G em cada candidato.
 O alvo operacional atualizado é acima de 720 mil tokens, com visão e
@@ -145,11 +147,31 @@ Engram na RAM, passou em 4/4 no AIME e 12/12 no HumanEval, e fez **70,72
 tok/s de decode solo** na rajada de referência. Um pedido curto apresentado
 durante o prefill longo esperou **301,68 s** pelo primeiro token. A
 [comparação com a rajada vLLM e os controles Basalt](QWEN4_BASALT_STRATA_L4.md#engram-residente-e-commit-imediato-do-gdn)
-mantém essa espera explícita. O número do llama.cpp na tabela acima continua
-sendo o de um smoke curto, em carga diferente. O teste separado do MTP
+mantém essa espera explícita. O número do llama.cpp b13099 na tabela acima
+vem de um smoke curto, em carga diferente. O teste separado do MTP
 do Orca depende de preparar a cauda `blk.40` como drafter.
 [Rota de conversão do Basalt-Ada](https://github.com/KurrynDev13/Basalt-Ada/tree/b79df2a0ecbb5140dec2b426f148a41e443b9c69) ·
 [Receitas do Colab](../src/collabosm/data/recipes.json).
+
+O BasinKV recuperou o mesmo marcador em **779.990 tokens reais** na L4
+com Engram IQ4_NL em RAM, MTP nativo e um slot. Com o mesmo corpo de
+entrada, o TTFT frio foi **667,16 s** frente a **656,81 s** do vLLM em
+lote 2.048 e **364,55 s** do Basalt. A repetição exata no BasinKV
+reusou 779.986 tokens e entregou texto em **3,23 s**. O Engram inteiro
+permaneceu na RAM durante e depois da leitura. Na rajada solo do
+`colab-qwen`, esse perfil alcançou **62,2 tok/s** de decode mediano e
+**5,51 s** até o primeiro texto. O vLLM 2.048 mediu 32,8 tok/s e 5,63 s
+no mesmo protocolo, com o Orca W4A16. Cada série teve dois turnos por
+agente. O perfil anterior `mmap` do BasinKV mediu 48,5 tok/s e 13,39 s.
+
+Com a tabela em RAM e o MTP ligado, o BasinKV acertou **3/4 no AIME**,
+**12/12 no HumanEval** e as três cores em uma conversa com oito imagens
+no histórico e uma nova. O template do GGUF devolveu HTTP 500 quando
+o avaliador pediu `reasoning_effort=off` com o modo de raciocínio ainda
+ativo. O avaliador passou a desabilitá-lo explicitamente para HumanEval.
+[BasinKV](evidence/qwen4-l4-basinkv-2026-12-10.json) ·
+[vLLM](evidence/qwen4-l4-prefill-batch-2026-12-10.json) ·
+[Basalt](evidence/qwen4-l4-basalt-eager-ple-2026-12-10.json).
 
 ## Referências de desempenho da comunidade
 

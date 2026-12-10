@@ -70,11 +70,12 @@ def run_quality(suite: str, model: str, output: Path, limit: int | None) -> dict
     human = suite == "humaneval"
     effort = "off" if human else "high"
     compose = Path(__file__).with_name("humaneval-sandbox.yml").resolve()
+    template = {"reasoning_effort": effort, "enable_thinking": False} if human else {"reasoning_effort": effort}
     eval_log, = inspect_eval(
         f"inspect_evals/{suite}", model=f"openai-api/collabosm/{model}",
         sandbox=("docker", str(compose)) if human else None,
         temperature=0, seed=42, max_tokens=1024 if human else 4096,
-        extra_body={"chat_template_kwargs": {"reasoning_effort": effort}},
+        extra_body={"chat_template_kwargs": template},
         max_connections=8, max_samples=8, limit=limit,
         log_dir=str(output / suite), display="plain",
         log_model_api=False, log_samples=True,

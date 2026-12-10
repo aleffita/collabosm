@@ -420,20 +420,35 @@ pinada. Um conjunto CLOCK em VRAM concentra os tokens ativos. O índice
 na GPU continua crescendo com o contexto. O relatório do projeto mediu
 **43,6 tok/s de decode e 1.433 tok/s de prefill a 256K na L4** com outro
 GGUF Qwen4, KV host INT8 e uma camada de experts na CPU. O pico observado
-foi de 22.326 MiB de 22.611 MiB utilizáveis. O próprio projeto documenta
-visão e MTP nativo para Qwen4. Os resultados publicados de MTP vêm da A100
-e da MI300X. A janela acima de 720 mil ainda precisa ser medida na L4.
+foi de 22.326 MiB de 22.611 MiB utilizáveis. Os resultados publicados
+de MTP vêm da A100 e da MI300X.
 [Resultados do BasinKV no Qwen4](https://zellige.ai/research/basinkv-qwen4) ·
 [Integração llama.cpp](https://github.com/zellige-ai/basinkv/blob/f5262a7d978e392f50db947af8769dd1ac7e10c1/integrations/llamacpp/README.md).
 
-O patch do BasinKV `f5262a7d978e392f50db947af8769dd1ac7e10c1` passou
-em `--check-only` sobre llama.cpp `15dd330d5529f7fbb158f2b0a9e93cec5fbcf548`
-na VM. O inventário do Orca Mix-33G confirmou QSA, uma camada MTP `blk.40`
-e 11.520.258.048 bytes de Engram IQ4_NL. Esse tensor pertence ao GGUF
-Orca. A tabela FP8 pertence ao W4A16 do vLLM. A triagem testa o Mix-33G
-e o projetor existentes, com KV host INT8, MTP e um slot inicialmente.
-Mede VRAM e residência na RAM, faz o canário visual e verifica o contexto
-em seguida. O número publicado de 256K serve de referência comunitária.
+O patch do BasinKV `f5262a7d978e392f50db947af8769dd1ac7e10c1` foi
+aplicado sobre llama.cpp `15dd330d5529f7fbb158f2b0a9e93cec5fbcf548` e o
+`llama-server` compilou na mesma VM para SM89, com CUDA 13.0.88 e GCC
+13.3. O GGUF Mix-33G e o projetor BF16 passaram pelo SHA-256 das suas
+revisões de origem. O tensor Engram é IQ4_NL, com 11.520.258.048 bytes.
+
+Em 819.200 tokens e um slot, a tentativa inicial com quatro camadas de
+experts na CPU excedeu a VRAM ao reservar o buffer de compute do MTP.
+Oito camadas permitiram servir o canário visual e manter o MTP, com
+12,3 tok/s de decode no canário de texto. Reduzir o microbatch do MTP
+para 128 permitiu inicializar quatro camadas com KV F16 no draft. A
+primeira requisição ainda excedeu a VRAM ao alocar o workspace QSA.
+O teste com cinco camadas concluiu as duas requisições visuais e de
+texto com MTP e seguiu para a carga publicada.
+
+O perfil com cinco camadas em CPU, `-b 2048 -ub 512` no alvo e
+microbatch 128 no draft mediu 500 MiB de índice QSA na GPU, 80,62 MiB
+para o conjunto CLOCK ativo e até 10.137,50 MiB de KV INT8 e índices
+pinados em host. Com `mmap`, o processo tinha 34.374 de 2.812.564 páginas
+do Engram presentes após o canário de 32.720 tokens. Com
+`--load-mode none --lazy-mode off`, o loader alocou um buffer CPU
+de 10.986,57 MiB para o tensor inteiro. Durante a leitura longa, a área
+anônima correspondente registrou 11.250.420 KiB de RSS e zero swap.
+[Tentativas, amostras e residência](evidence/qwen4-l4-basinkv-2026-12-10.json).
 
 ## Outros aceleradores
 
