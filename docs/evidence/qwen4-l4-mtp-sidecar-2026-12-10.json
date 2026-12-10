@@ -1,0 +1,241 @@
+{
+  "gpu": "NVIDIA L4",
+  "vllm": "8fd55d77fceec38d4d3367dbfca98f33733f88fc",
+  "reference_profile": "qwen4-l4-vllm-prefix64-1m-2026-12-10.json",
+  "reference_burst": "qwen4-l4-mtp-1207-2026-12-10.json#control_1m_original",
+  "draft": {
+    "source_revision": "Alefita/Qwen4-35B-A3B-Orca-W4A16-vLLM@a0139e2daef27addbc04bc67d589b35ed56be90c",
+    "source_shard": "model-mtp-t2w.safetensors",
+    "tensor_count": 2333,
+    "bytes": 559911320,
+    "sha256": "68fcc91e6e6c9a1d05b7aac9da91ca2d0ae8c4f1babd0ab51a7e9c2c7d3100e9",
+    "config_sha256": "b878df9676514ca4b71f2917090dda3a7926498aeac0c3165b5139e74df0ea07",
+    "hardlink": true
+  },
+  "preflight": {
+    "method": "mtp",
+    "tokens": 1,
+    "draft_quantization": "compressed-tensors",
+    "draft_dtype": "torch.bfloat16",
+    "target_quantization": "compressed-tensors",
+    "max_model_len": 1048576,
+    "draft_architectures": [
+      "Qwen4ExpMTP"
+    ]
+  },
+  "boot": {
+    "target_load_s": 152.81,
+    "draft_load_s": 1.52,
+    "kv_available_gib": 8.66,
+    "gpu_kv_capacity_tokens": 1159058,
+    "reference_draft_load_s": 83.69
+  },
+  "workload": {
+    "source": "ninehills/colab-qwen/scripts/bench_agent.py",
+    "revision": "2bc882644237e667585dae8e8912499b60d0dfeb",
+    "sha256": "1d3cd21a4a5c1218136e91b584ac15a03ab47fe6ea54e8ffdc937ce44b9d9341",
+    "concurrency": [
+      1,
+      4
+    ],
+    "turns_per_client": 2,
+    "context_target": 4096,
+    "output_cap": 192,
+    "seed": 42,
+    "temperature": 0,
+    "reasoning_effort": "none",
+    "billing_rate_cu_per_h": 2.73
+  },
+  "burst": [
+    {
+      "clients": 1,
+      "requests": 2,
+      "completed": 2,
+      "prompt_tokens": 17735,
+      "output_tokens": 322,
+      "ttft_ms": {
+        "count": 2,
+        "mean": 7913.845,
+        "p50": 7913.845,
+        "p95": 9810.159,
+        "min": 5806.83,
+        "max": 10020.86
+      },
+      "decode_tps": {
+        "count": 2,
+        "mean": 32.1,
+        "p50": 32.1,
+        "p95": 33.792,
+        "min": 30.22,
+        "max": 33.98
+      },
+      "isolation_passed": true,
+      "aggregate_output_tps_including_prefill": 12.35
+    },
+    {
+      "clients": 4,
+      "requests": 8,
+      "completed": 8,
+      "prompt_tokens": 73012,
+      "output_tokens": 1066,
+      "ttft_ms": {
+        "count": 8,
+        "mean": 27227.694,
+        "p50": 26584.68,
+        "p95": 40337.119,
+        "min": 11269.06,
+        "max": 40434.79
+      },
+      "decode_tps": {
+        "count": 8,
+        "mean": 10.397,
+        "p50": 8.745,
+        "p95": 15.875,
+        "min": 5.75,
+        "max": 15.92
+      },
+      "isolation_passed": true,
+      "aggregate_output_tps_including_prefill": 12.63
+    }
+  ],
+  "counters": {
+    "accepted_tokens": 635,
+    "draft_tokens": 745,
+    "verified_tokens": 745,
+    "acceptance_rate": 0.8523489932885906,
+    "successful_requests": 10,
+    "cache_hit_tokens": 37312,
+    "prompt_tokens": 90747
+  },
+  "responses_tools": [
+    {
+      "case": "cold",
+      "input": 14165,
+      "cached": 0,
+      "output": 2,
+      "ttft_s": 17.524
+    },
+    {
+      "case": "same_request_replayed_after_cold_measurement",
+      "input": 14165,
+      "cached": 14144,
+      "output": 2,
+      "ttft_s": 0.954
+    },
+    {
+      "case": "stable_turn",
+      "input": 14165,
+      "cached": 14144,
+      "output": 2,
+      "ttft_s": 0.94
+    },
+    {
+      "case": "schema_keys_reordered",
+      "input": 14005,
+      "cached": 0,
+      "output": 2,
+      "ttft_s": 17.616
+    },
+    {
+      "case": "stable_again",
+      "input": 14165,
+      "cached": 14144,
+      "output": 2,
+      "ttft_s": 0.909
+    },
+    {
+      "case": "tools_reordered",
+      "input": 14165,
+      "cached": 0,
+      "output": 2,
+      "ttft_s": 17.644
+    },
+    {
+      "case": "stable_last",
+      "input": 14165,
+      "cached": 14144,
+      "output": 2,
+      "ttft_s": 0.935
+    }
+  ],
+  "quality": {
+    "humaneval": {
+      "samples": 12,
+      "accuracy": 1.0,
+      "limit": 12,
+      "seed": 42,
+      "temperature": 0,
+      "max_tokens": 1024,
+      "reasoning_effort": "off"
+    },
+    "aime": {
+      "samples": 4,
+      "accuracy": 0.5,
+      "limit": 4,
+      "seed": 42,
+      "temperature": 0,
+      "max_tokens": 4096,
+      "reasoning_effort": "high"
+    }
+  },
+  "aime_cases": {
+    "sidecar_1m": [
+      {
+        "id": "0",
+        "correct": true,
+        "generated_tokens": 555
+      },
+      {
+        "id": "1",
+        "correct": false,
+        "generated_tokens": 4096
+      },
+      {
+        "id": "2",
+        "correct": true,
+        "generated_tokens": 2966
+      },
+      {
+        "id": "3",
+        "correct": false,
+        "generated_tokens": 1495
+      }
+    ],
+    "embedded_1m_trials_correct_ids": [
+      [
+        "0",
+        "2"
+      ],
+      [
+        "0",
+        "2",
+        "3"
+      ]
+    ]
+  },
+  "vision": {
+    "stored_images": 8,
+    "new_images": 1,
+    "status": "completed",
+    "passed": true,
+    "ttft_visible_s": 3.933,
+    "usage": {
+      "input_tokens": 666,
+      "input_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 640,
+        "input_tokens_per_turn": [],
+        "cached_tokens_per_turn": []
+      },
+      "output_tokens": 74,
+      "output_tokens_details": {
+        "reasoning_tokens": 61,
+        "tool_output_tokens": 0,
+        "output_tokens_per_turn": [],
+        "tool_output_tokens_per_turn": []
+      },
+      "total_tokens": 740
+    },
+    "answer": "a: red, b: green, c: blue"
+  }
+}

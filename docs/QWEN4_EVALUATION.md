@@ -438,6 +438,49 @@ manteve. O ganho de boot justifica medir o **próprio MTP Orca num
 diretório separado**, reaproveitando o shard W4A16 da mesma revisão.
 [Recibo da carga pareada](evidence/qwen4-l4-mtp-1207-2026-12-10.json).
 
+### MTP Orca em um shard separado
+
+O vLLM carregou os 2.333 tensores MTP originais a partir de um diretório
+com um hardlink para o shard W4A16. Na mesma L4 e com a janela de
+1.048.576, o tempo registrado pelo carregador do drafter caiu de
+**83,69 s para 1,52 s**. O carregamento dos pesos do alvo levou **152,81 s**
+e o pool ficou em **1.159.058 tokens**. A economia de 82,17 s corresponde
+ao carregamento do draft. As demais etapas do boot continuam presentes.
+
+Na carga de agentes de referência, o diretório separado completou 10/10
+pedidos com isolamento e aceitou 635 de 745 propostas do MTP (85,2%).
+O decode solo mediano foi 32,1 tok/s contra 30,3 no controle embutido.
+Em C4, a vazão agregada com prefill foi 12,6 tok/s contra 14,3 e o TTFT
+p95 foi 40,34 s contra 32,97 s. As trajetórias geradas mudaram o total de
+tokens de entrada e saída; a série curta serve para triagem, e o ganho
+confirmado dessa mudança é o tempo de recarga.
+
+O pedido do Harness com 16 ferramentas e 14.165 tokens teve TTFT frio
+de 17,52 s. Os três turnos com prefixo estável reaproveitaram 14.144
+tokens e o TTFT mediano ficou em 0,94 s, próximo do controle embutido.
+Mudar a ordem das ferramentas ou das chaves eliminou o hit nos dois
+perfis. [Recibo do MTP original separado](evidence/qwen4-l4-mtp-sidecar-2026-12-10.json).
+
+Os controles mantiveram **12/12 no HumanEval** e recuperaram as três
+cores esperadas em Responses com oito imagens no histórico e uma nova.
+No AIME, o diretório separado acertou **2/4** (questões 0 e 2), igual à
+primeira rodada do controle. O controle embutido acertou 3/4 na repetição,
+com acerto adicional na questão 3. A questão 1 atingiu o limite de 4.096
+tokens nas três rodadas. O diretório separado fica disponível como opção
+de recarga rápida. A receita de referência continua com o MTP embutido.
+
+O [script de preparação](../scripts/prepare_qwen4_mtp_sidecar.py) roda na
+VM com o snapshot já baixado. Ele confere a revisão e os dois hashes,
+cria o diretório por staging e reaproveita um hardlink existente. Informe
+o diretório retornado em `overrides.draft_model` ao aplicar a receita
+vLLM com MTP. O arquivo de pesos continua associado à revisão original.
+
+```bash
+python3 prepare_qwen4_mtp_sidecar.py \
+  /content/models/qwen4-orca-w4a16-vllm \
+  /content/models/qwen4-orca-mtp-embedded-a0139e2
+```
+
 ## Reprodução
 
 ```bash
