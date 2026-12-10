@@ -4,6 +4,9 @@ Registro técnico de memória e runtimes para **Qwen4 na L4, com janela de
 1.048.576 tokens**. A análise de qualidade e custo está em
 [Avaliação do Qwen4](QWEN4_EVALUATION.md).
 
+Comparação fonte-a-fonte de Basalt, Basalt-Ada e Strata para a Orca na L4:
+[veredictos, pins e critérios de elegibilidade](QWEN4_BASALT_STRATA_L4.md).
+
 ## Escopo e identidade dos artefatos
 
 Os dois artefatos autorizados são os abaixo. Resultados de outros quantizadores, outros modelos ou GPUs ajudam a escolher uma técnica, mas não validam estes checkpoints.
