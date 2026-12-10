@@ -525,6 +525,18 @@ A compilação CPU do BasinKV estava em execução durante a rajada de
 turnos por agente, e as trajetórias tiveram volumes diferentes de saída.
 [Recibo do orçamento de prefill](evidence/qwen4-l4-prefill-batch-2026-12-10.json).
 
+Na leitura fria do mesmo corpo de **779.990 tokens**, o lote 2.048
+recuperou o marcador em **656,81 s**, ante **808,31 s** no controle de
+1.024. Durante a leitura, um pedido independente de 50 tokens recebeu
+seu primeiro texto em **2,82 s** e recuperou o marcador. A repetição
+exata do corpo longo teve **3,72 s** de TTFT, com **779.968 tokens**
+reaproveitados pelo contador do engine e três pedidos concluídos no total.
+Os pedidos concorrentes e quentes dos dois ensaios têm corpos distintos.
+A janela de 1.048.576 é a capacidade configurada desse perfil, e os
+779.990 tokens são a entrada de fato recuperada nesta rodada.
+[Recibo do ensaio](evidence/qwen4-l4-prefill-batch-2026-12-10.json) ·
+[Controle de lote 1.024](evidence/qwen4-l4-vllm-prefix64-1m-2026-12-10.json).
+
 ## Reprodução
 
 ```bash
