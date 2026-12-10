@@ -679,6 +679,35 @@
       "diagnosis": "The Orca GGUF template raises on conflicting thinking settings."
     }
   },
+  "two_slots": {
+    "timestamp_utc": "2026-12-10T10:06:55Z",
+    "gpu": "same NVIDIA L4 SM89 allocation",
+    "configured_context_per_slot": 819200,
+    "slots": 2,
+    "kv_unified": true,
+    "cpu_moe_layers": 9,
+    "draft_microbatch": 64,
+    "engram_loading": "--load-mode none --lazy-mode off",
+    "capacity_trials": [
+      { "cpu_moe_layers": 6, "draft_microbatch": 128, "failed_allocation": "prefill_scratch" },
+      { "cpu_moe_layers": 6, "draft_microbatch": 64, "failed_allocation": "prefill_kv_rows" },
+      { "cpu_moe_layers": 7, "draft_microbatch": 64, "failed_allocation": "qsa layer state in second slot" }
+    ],
+    "overlap": {
+      "long_prompt_tokens": 32720,
+      "short_prompt_tokens": 36,
+      "long_tokens_read_before_short_submission": 2061,
+      "long_ttft_s": 31.143,
+      "short_ttft_s": 27.377,
+      "short_finished_before_long": false,
+      "both_canaries_passed": true
+    },
+    "colab_qwen_burst": [
+      { "concurrency": 1, "requests_ok": 2, "decode_tps_p50": 47.15, "ttft_ms_p95": 8398.961, "aggregate_output_tps": 14.42, "cross_slot_leaks": 0 },
+      { "concurrency": 2, "requests_ok": 4, "decode_tps_p50": 32.8, "ttft_ms_p95": 15206.816, "aggregate_output_tps": 17.98, "cross_slot_leaks": 0 },
+      { "concurrency": 1, "requests_ok": 2, "decode_tps_p50": 48.005, "ttft_ms_p95": 7294.299, "aggregate_output_tps": 15.9, "cross_slot_leaks": 0 }
+    ]
+  },
   "controls": {
     "vllm_1m": "qwen4-l4-prefill-batch-2026-12-10.json",
     "basalt_k8v4": "qwen4-l4-basalt-eager-ple-2026-12-10.json"

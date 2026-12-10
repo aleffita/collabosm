@@ -169,6 +169,17 @@ Com a tabela em RAM e o MTP ligado, o BasinKV acertou **3/4 no AIME**,
 no histórico e uma nova. O template do GGUF devolveu HTTP 500 quando
 o avaliador pediu `reasoning_effort=off` com o modo de raciocínio ainda
 ativo. O avaliador passou a desabilitá-lo explicitamente para HumanEval.
+
+O perfil BasinKV com dois slots de 819.200 tokens, nove camadas de
+experts em CPU e microbatch 64 no draft alternou de um para dois clientes
+e de volta para um na mesma instância. Na rajada `colab-qwen`, o decode
+mediano foi **47,15 → 32,80 → 48,01 tok/s por stream**, com **8/8
+pedidos concluídos**, canários isolados e TTFT p95 de **15,21 s** no
+trecho com dois clientes. Em outro ensaio, um pedido de 36 tokens
+enviado durante a leitura de 32.720 tokens levou **27,38 s** até o
+primeiro texto e terminou depois do pedido longo. O perfil preserva
+a capacidade configurada de cada slot. A recuperação acima de 720K
+continua medida no perfil de um slot.
 [BasinKV](evidence/qwen4-l4-basinkv-2026-12-10.json) ·
 [vLLM](evidence/qwen4-l4-prefill-batch-2026-12-10.json) ·
 [Basalt](evidence/qwen4-l4-basalt-eager-ple-2026-12-10.json).

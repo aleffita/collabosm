@@ -448,6 +448,14 @@ do Engram presentes após o canário de 32.720 tokens. Com
 `--load-mode none --lazy-mode off`, o loader alocou um buffer CPU
 de 10.986,57 MiB para o tensor inteiro. Durante a leitura longa, a área
 anônima correspondente registrou 11.250.420 KiB de RSS e zero swap.
+
+Com dois slots de 819.200 e KV unificado, seis camadas em CPU ficaram
+sem VRAM nos workspaces de prefill. Sete camadas e microbatch 64 no
+draft abriram os dois slots, mas a alocação do estado QSA no segundo
+pedido abortou. Nove camadas, mantendo microbatch 64 e o Engram eager,
+concluíram a rajada 1 → 2 → 1 sem reinicialização. O custo de abrir
+espaço para o segundo slot aparece no decode solo, de 62,2 tok/s
+com cinco camadas para 47,15–48,01 tok/s com nove.
 [Tentativas, amostras e residência](evidence/qwen4-l4-basinkv-2026-12-10.json).
 
 ## Outros aceleradores
