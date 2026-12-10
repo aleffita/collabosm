@@ -510,3 +510,20 @@ terminaram com dois tokens de saída. O canário de chamada forçada
 retornou o mesmo nome de função e argumentos nas duas serializações.
 [Recibo dos seis pedidos](evidence/qwen4-l4-basalt-lone-prefill-2026-12-10.json) ·
 [Fixture reaproveitado](../scripts/probe_qwen4_tool_prefix.py).
+
+### Ferramentas e histórico visual no mesmo prefixo
+
+O Qwen4, consultado em inglês pelo DeepSeek Harness, sugeriu aquecer o
+catálogo antes de uma rajada multimodal. O canário juntou os mesmos 16
+schemas a oito imagens anteriores e uma nova. Em texto livre, três de
+cinco pedidos listaram as cores na ordem esperada. Duas repetições dos
+sufixos problemáticos chegaram ao teto de saída. Um novo prefixo com
+o catálogo ativo respondeu com as três cores.
+
+Com um schema JSON para identificar `A`, `B` e `C`, os **cinco pedidos**
+devolveram as cores corretas e terminaram normalmente. O pedido frio de
+**14.640 tokens** levou **5,77 s** ao primeiro texto. Quatro pedidos
+simultâneos reaproveitaram **14.612 tokens** cada e começaram a responder
+em **0,98–1,77 s**. O grupo quente compartilhou o catálogo e o histórico
+do pedido inicial. A amostra verifica reuso e qualidade desse canário.
+[Recibo do histórico misto](evidence/qwen4-l4-basalt-lone-prefill-2026-12-10.json).
