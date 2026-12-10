@@ -14,6 +14,8 @@
     "filename": "basalt-ada-06fd7ec-linux-x86_64-sm89-qwen4-grid.tar.gz",
     "bytes": 62230669,
     "sha256": "f69bb5302caa3380d67d5854fd88994fb76773fac36a54c2ae028fb66efcd864",
+    "github_release": "https://github.com/aleffita/collabosm/releases/tag/runtime-basalt-ada-06fd7ec-sm89-grid",
+    "anonymous_colab_download_sha256_verified": true,
     "sm89_cubins": 124,
     "ldd_missing": [],
     "packaged_engine_and_server_help_passed": true,
@@ -26,6 +28,17 @@
       "responses_sse_marker_passed": true,
       "responses_sse_completed": true
     }
+  },
+  "model_pack": {
+    "private_repo": "Alefita/Qwen4-35B-A3B-Orca-Mix33G-Basalt",
+    "revision": "159226e3013b97f8d253ed12e81953cfa95db83a",
+    "filename": "Qwen4-35B-A3B-Orca-Mix33G-vision-DFlash2.basalt",
+    "bytes": 35169052635,
+    "sha256": "8f7999db6cc4e21f10c2a3f8dadfce90be759dff8082f2156ba99e6a8a9f1791",
+    "verified_private_revision_metadata": true,
+    "drafter_repo": "RadixArk/Qwen4-35B-A3B-Dflash2",
+    "drafter_revision": "162f0a55c9d0649a91eaf7d4514df15f6c5c95c8",
+    "drafter_sha256": "50dd263ecee4e8e8ec26c1a7c3d3b9630450305483c35cad2f4b60cb7ad3dc9d"
   },
   "profile": {
     "context": 820000,

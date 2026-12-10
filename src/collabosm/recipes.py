@@ -14,7 +14,7 @@ from collabosm.config import resolve_recipes_path
 
 STATUSES = ("verified", "unmeasured", "placeholder")
 LLAMA_ENGINES = ("llamacpp", "ik-llama")
-ENGINES = ("exl3", "strata", "maya", "strata-orca", *LLAMA_ENGINES, "vllm")
+ENGINES = ("exl3", "strata", "maya", "strata-orca", "basalt-qwen4", *LLAMA_ENGINES, "vllm")
 LLAMA_KV_TYPES = ("f16", "q8_0", "q5_1", "q5_0", "q4_1", "q4_0", "iq4_nl")
 LLAMA_ARG_TOKEN = re.compile(r"^[\w.=:,/@+\-]+$")
 DEFAULT_RECIPE = "l4/qwen4-35b-a3b-orca-33g"
@@ -113,6 +113,10 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
         return {}
     env = recipe_row.get("env") or {}
     engine = env.get("ENGINE", "exl3")
+    if engine == "basalt-qwen4":
+        if set(overrides) == {"context"} and str(overrides["context"]) == env.get("BASALT_CONTEXT"):
+            return {}
+        raise ValueError("The qualified Basalt profile uses its catalog settings")
     native_ctx = int(recipe_row.get("native_ctx") or 262144)
     out: dict[str, str] = {}
 
@@ -676,6 +680,8 @@ def validate(reg: dict[str, Any]) -> list[str]:
             out.append(f"{rid}: unknown gpu {r.get('gpu')!r}")
         if r.get("model") not in models:
             out.append(f"{rid}: unknown model {r.get('model')!r}")
+        elif models[r["model"]].get("engine") == "basalt-qwen4" and r.get("gpu") != "l4":
+            out.append(f"{rid}: the pinned Basalt SM89 profile targets the L4")
         if r.get("status") not in STATUSES:
             out.append(f"{rid}: status must be one of {'/'.join(STATUSES)}")
         for k, v in (r.get("env") or {}).items():

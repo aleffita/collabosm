@@ -59,6 +59,10 @@ elif [ "${ENGINE:-exl3}" = "strata-qwen4" ]; then
   . /content/strata_qwen4.sh
   strata_qwen4_start || { status "stage=serve_failed"; exit 1; }
   PROC="$STRATA_PROC"
+elif [ "${ENGINE:-exl3}" = "basalt-qwen4" ]; then
+  . /content/basalt_qwen4.sh
+  basalt_qwen4_start || { status "stage=serve_failed"; exit 1; }
+  PROC="$BASALT_PROC"
 elif [ "${ENGINE:-exl3}" = "strata-orca" ]; then
   # the OrcaRouter GGUF on Strata (strata-orca.sh): same port, key, tunnel below
   . /content/strata.sh
@@ -133,6 +137,8 @@ runtime_config = {k:os.environ[k] for k in (
     'VLLM_MAX_NUM_SEQS','VLLM_MAX_BATCHED_TOKENS','VLLM_GPU_MEM_UTIL','VLLM_LIMIT_MM',
     'VLLM_MM_PROCESSOR_KWARGS','VLLM_ENGRAM_CONFIG','VLLM_EXTRA_ARGV','VLLM_SPEC_CONFIG',
     'VLLM_SPARSE_INDEXER_MAX_LOGITS_MB','VLLM_LONG_PREFILL_THRESHOLD','VLLM_KV_CACHE_LAYOUT',
+    'BASALT_CONTEXT',
+    'BASALT_RUNTIME','BASALT_DIR','BASALT_MODEL_FILE','BASALT_MODEL_SHA256',
     'PYTORCH_ALLOC_CONF') if k in os.environ}
 if runtime_config.get("ENGINE") == "vllm":
     log = pathlib.Path("/content/serve.log")

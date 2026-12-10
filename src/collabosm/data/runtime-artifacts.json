@@ -1,6 +1,25 @@
 {
   "schema_version": 1,
   "runtimes": {
+    "basalt-ada-06fd7ec-sm89-qwen4": {
+      "engine": "basalt-qwen4",
+      "version": "06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca",
+      "source_commit": "06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca",
+      "platform": "linux-x86_64",
+      "cuda": "13.0.88",
+      "cuda_archs": ["89"],
+      "glibc_min": "2.39",
+      "driver_min": "580.82.07",
+      "verification": "L4 SM89 packaged engine/server smoke and API health/auth/chat/Responses checks passed 2026-12-10; see docs/evidence/qwen4-l4-basalt-lone-prefill-2026-12-10.json",
+      "artifacts": [{
+        "filename": "basalt-ada-06fd7ec-linux-x86_64-sm89-qwen4-grid.tar.gz",
+        "url": "https://github.com/aleffita/collabosm/releases/download/runtime-basalt-ada-06fd7ec-sm89-grid/basalt-ada-06fd7ec-linux-x86_64-sm89-qwen4-grid.tar.gz",
+        "size": 62230669,
+        "sha256": "f69bb5302caa3380d67d5854fd88994fb76773fac36a54c2ae028fb66efcd864"
+      }],
+      "executable": "bin/basalt",
+      "executable_sha256": "e8c8e73e09183076078c1ca8f7bed94a3c169f7231a075b9417cc9a4daff85df"
+    },
     "llamacpp-b12973-cu128-linux-x86_64": {
       "engine": "llamacpp",
       "version": "b12973",

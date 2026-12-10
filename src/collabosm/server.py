@@ -28,6 +28,7 @@ QWEN4_ALIAS = "Qwen4"
 # MultiModalConfig.get_limit_per_prompt in the pinned vLLM build.
 VLLM_DEFAULT_MM_LIMIT = 999
 QWEN4_VLLM_REASONING_EFFORTS = {"off": "none", "low": "low", "high": "high", "xhigh": "xhigh"}
+QWEN4_BASALT_REASONING_EFFORTS = {"off": "off", "low": "low", "high": "high", "xhigh": "xhigh"}
 NO_LIVE_SESSION_MSG = (
     "No GPU instance is running: select a recipe in the Control Plane tab and wait for Ready before sending."
 )
@@ -215,7 +216,8 @@ def _enrich_models_payload(raw: bytes, control: ControlPlane) -> bytes:
         effective_env = control.state.get("runtime_configuration") if is_active else None
         env = effective_env or (rec or {}).get("env") or {}
         ctx = int(
-            item.get("max_model_len")
+            env.get("BASALT_CONTEXT")
+            or item.get("max_model_len")
             or meta.get("n_ctx")
             or env.get("LLAMA_CONTEXT")
             or env.get("VLLM_CONTEXT")
@@ -255,6 +257,8 @@ def _enrich_models_payload(raw: bytes, control: ControlPlane) -> bytes:
                 item["reasoningEfforts"] = QWEN4_VLLM_REASONING_EFFORTS
         elif env.get("ENGINE") in ("llamacpp", "ik-llama"):
             has_vision = has_vision and env.get("LLAMA_VISION", "none") != "none"
+        elif env.get("ENGINE") == "basalt-qwen4" and is_active:
+            item["reasoningEfforts"] = QWEN4_BASALT_REASONING_EFFORTS
         elif env.get("ENGINE") in ("strata", "strata-orca"):
             has_vision = has_vision and env.get("STRATA_VISION", "none") in ("cpu", "gpu")
         elif env.get("ENGINE") == "exl3" and "VISION" in env:

@@ -458,6 +458,12 @@ existente com alias `Qwen4`. A saúde retornou 503 durante o carregamento
 e 200 ao terminar. A consulta sem chave recebeu 401. Chat Completions
 autenticado devolveu o marcador e Responses em SSE emitiu
 `response.completed` com o texto esperado.
+O Colab baixou a pré-release pública e validou o SHA-256 do arquivo.
+O pack de pesos foi enviado diretamente da VM ao Hugging Face privado.
+A revisão `159226e3013b97f8d253ed12e81953cfa95db83a` confirmou tamanho
+e SHA-256 idênticos aos da execução. A versão fixada do DFlash2 é
+`162f0a55c9d0649a91eaf7d4514df15f6c5c95c8`.
 [Recibo do patch](evidence/qwen4-l4-basalt-lone-prefill-2026-12-10.json) ·
 [Patch reproduzível](evidence/basalt-ada-lone-prefill-2026-12-10.patch) ·
+[Pré-release SM89](https://github.com/aleffita/collabosm/releases/tag/runtime-basalt-ada-06fd7ec-sm89-grid) ·
 [Admissão por limite de chunk upstream](https://github.com/jesdga95/basalt/pull/1860).

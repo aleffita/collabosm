@@ -71,13 +71,15 @@ const recipe = () => recipes().find((r) => r.id === cfg.recipe);
 const model = () => state?.models.find((m) => m.id === cfg.model);
 const profile = () => model()?.wizard_profile;
 const isVllm = () => profile() === "orca-vllm";
+const isBasalt = () => profile() === "orca-basalt";
 const isStrata = () =>
   profile() === "orca-gguf" && cfg.runtimeBackend === "strata-qwen4";
 const pair = () =>
   recipe()?.gpu === cfg.gpu && recipe()?.model_id === cfg.model;
 const contextOf = (env) =>
   Number(
-    env.LLAMA_CONTEXT ||
+    env.BASALT_CONTEXT ||
+      env.LLAMA_CONTEXT ||
       env.VLLM_CONTEXT ||
       env.STRATA_CONTEXT ||
       env.CACHE_SIZE ||
@@ -183,6 +185,7 @@ function chooseModel(id) {
 }
 function overrides() {
   const r = recipe();
+  if (isBasalt()) return {};
   if (!profile()) {
     return Number(cfg.context) === (contextOf(r.env) ?? r.native_ctx)
       ? {}
@@ -309,7 +312,9 @@ function wizard() {
       <div class="settings">${setting("Janela de contexto", "O valor efetivo será conferido na revisão antes de iniciar.", input("context", "Tokens de contexto", 4096, Math.max(r.native_ctx || 0, cfg.context || 0)))}</div>
       <details><summary>Configuração do catálogo</summary><pre class="log">${esc(JSON.stringify(r.env, null, 2))}</pre></details>`;
   }
-  if (step === 2 && profile())
+  if (step === 2 && isBasalt())
+    body = `<h1>Revise o perfil Basalt</h1><p class="intro">Orca Mix-33G · DFlash2 · visão multimodal</p><div class="window"><b>${num(cfg.context, 0)}</b><span>tokens de contexto configurado</span></div><div class="settings">${setting("Conversas simultâneas", "O pool KV compartilhado admite pedidos conforme o espaço disponível.", badge("Até 4 conversas"))}${setting("Engram", "A tabela permanece residente durante a leitura do contexto.", badge("RAM"))}${setting("Admissão durante prefill", "O runtime pode pausar uma leitura longa para atender um pedido curto.", badge("K8V5"))}</div>`;
+  if (step === 2 && profile() && !isBasalt())
     body = `<div class="eyebrow">CONTEXTO SEM ABRIR MÃO DO MODELO</div><h1>Configure o contexto</h1><div class="window"><b>${new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 }).format(cfg.context)}</b><span>${contextLabel(cfg.context)}<br>de contexto configurado</span></div><div class="memory-plan"><div><span>VRAM</span><p>Trabalho ativo e cache quente</p><strong>GPU</strong></div><div><span>RAM</span><p>${isVllm() ? "Pesos com offload e tabelas do modelo" : "Experts e KV fora da VRAM"}</p><strong>Host</strong></div><div><span>DISCO</span><p>Pesos persistidos e ${isVllm() ? "cache de artefatos" : "Engram sob demanda"}</p><strong>SSD / mmap</strong></div></div><div class="settings">${
       isVllm()
         ? setting(
@@ -463,7 +468,7 @@ function wizard() {
     body = `<div class="eyebrow">VOCÊ CONTROLA A ALOCAÇÃO</div><h1>Uma falha não leva sua VM.</h1><p class="intro">Defina o que acontece durante a sessão. Recuperação, publicação e liberação são decisões separadas.</p><div class="settings">${setting("Se a inicialização falhar", "Preservar permite ajustar e tentar novamente na mesma alocação.", `<select class="field" id="failure-policy"><option value="preserve" ${state.on_start_failure === "preserve" ? "selected" : ""}>Preservar a VM</option><option value="release_created" ${state.on_start_failure === "release_created" ? "selected" : ""}>Liberar VM criada aqui</option></select>`)}${setting("Conexão local", "SSH multiplexado. O endereço e a chave do seu harness continuam iguais.", badge("SSH · loopback", "positive"))}${setting("Publicar via Cloudflare", "Opcional. Chaves próprias, rotacionadas a cada novo túnel.", `<input type="checkbox" class="switch" aria-label="Publicar via Cloudflare" id="public-policy" ${state.public_tunnel ? "checked" : ""}>`)}${setting("Limite de consumo", "Teto em compute units para a fonte de consumo selecionada.", `<input class="field number" id="budget-policy" aria-label="Orçamento em CU" type="number" min="1" value="${state.budget_cu}">`)}${setting("Saldo no início da rodada", "Preencha para usar o consumo medido pelo Colab. Com o campo vazio, o limite usa o histórico local estimado.", `<input class="field number" id="budget-start-balance" aria-label="Saldo inicial em CU" type="number" min="0" step="0.01" value="${state.budget_start_balance_cu ?? ""}">`)}${setting("Inatividade", "Tempo sem uso antes de liberar a VM, em minutos.", `<input class="field number" id="idle-policy" aria-label="Inatividade em minutos" type="number" min="1" value="${state.idle_stop_min}">`)}</div><div class="notice">A chave local é persistente. A publicação pública usa outra geração de credenciais e pode falhar sem derrubar o acesso por SSH.</div>`;
   if (step === 4) {
     const w = review?.warning;
-    body = `<h1>Revise sua sessão</h1><p class="intro">${replacing ? "A VM atual será liberada e seus arquivos locais serão descartados. O Colab tentará alocar a GPU escolhida após confirmar a liberação." : state.allocation ? "A VM e seus arquivos serão preservados. O runtime atual será reiniciado com o perfil escolhido." : "A cobrança começa ao iniciar a alocação."}</p><div class="review-head">${badge(isStrata() ? "Strata" : r.engine)}${badge(contextLabel(w?.context ?? cfg.context))}${badge(state.on_start_failure === "preserve" ? "VM preservada em falhas" : "Liberação automática configurada")}</div>${[
+    body = `<h1>Revise sua sessão</h1><p class="intro">${replacing ? "A VM atual será liberada e seus arquivos locais serão descartados. O Colab tentará alocar a GPU escolhida após confirmar a liberação." : state.allocation ? "A VM e seus arquivos serão preservados. O runtime atual será reiniciado com o perfil escolhido." : "A cobrança começa ao iniciar a alocação."}</p><div class="review-head">${badge(isBasalt() ? "Basalt-Ada" : isStrata() ? "Strata" : r.engine)}${badge(contextLabel(w?.context ?? cfg.context))}${badge(state.on_start_failure === "preserve" ? "VM preservada em falhas" : "Liberação automática configurada")}</div>${[
       ["Modelo", `${r.model} · ${r.short}`],
       ["GPU", r.card],
       ["Conexão", `SSH multiplexado · ${base()}`],
@@ -471,7 +476,9 @@ function wizard() {
         "Memória",
         isVllm()
           ? `${cfg.cpuOffload} GB de pesos em RAM`
-          : !profile()
+          : isBasalt()
+            ? "Engram em RAM · pool KV compartilhado K8V5"
+            : !profile()
             ? contextLabel(w?.context ?? cfg.context)
             : `${cfg.cpuLayers} camadas de experts na CPU · KV ${cfg.kvLocation === "ram" ? "RAM" : "VRAM"}`,
       ],
