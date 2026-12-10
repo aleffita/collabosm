@@ -1,0 +1,114 @@
+{
+  "date": "2026-12-10",
+  "gpu": "NVIDIA L4 SM89",
+  "gpu_vram_mib": 23034,
+  "same_allocation": true,
+  "cu_per_hour_observed": 2.73,
+  "control_receipt": "qwen4-l4-basalt-lone-prefill-2026-12-10.json",
+  "source": {
+    "basalt_ada": "06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca",
+    "binary_sha256": "e8c8e73e09183076078c1ca8f7bed94a3c169f7231a075b9417cc9a4daff85df",
+    "orca_pack_revision": "159226e3013b97f8d253ed12e81953cfa95db83a",
+    "orca_pack_sha256": "8f7999db6cc4e21f10c2a3f8dadfce90be759dff8082f2156ba99e6a8a9f1791",
+    "drafter_revision": "162f0a55c9d0649a91eaf7d4514df15f6c5c95c8"
+  },
+  "profile": {
+    "recipe": "l4/qwen4-35b-a3b-orca-33g-basalt",
+    "control_context": 820000,
+    "candidate_context": 1048576,
+    "max_running": 4,
+    "kv": "k8v5",
+    "kv_pool_initial_cell_estimate": 1551616,
+    "vram_reserve_mib": 1536,
+    "ple_io": "ram",
+    "drafter": "dflash2",
+    "spec": 8,
+    "short_read": 0,
+    "vision": "dynamic"
+  },
+  "long_context": {
+    "route": "/v1/chat/completions",
+    "fixture": "scripts/probe_long_context.py --lines 58248",
+    "fixture_sha256": "e07a51169baf674095dbdd5b99ffc8a5863a92a977e4d2d326580483fc5fc4e2",
+    "prompt_tokens": 1048514,
+    "completion_tokens": 10,
+    "marker_cold_and_warm": true,
+    "cold": {"ttft_s": 461.902, "wall_s": 462.110, "cached_tokens": 0},
+    "warm": {"ttft_s": 3.456, "wall_s": 3.655, "cached_tokens": 1048509},
+    "fresh_prefill_read_segments": [
+      {"tokens": 188416, "engine_ms": 61658},
+      {"tokens": 860098, "engine_ms": 395050}
+    ],
+    "overlap": {
+      "same_short_prompt_as_control": true,
+      "delay_s": 63,
+      "prompt_tokens": 36,
+      "ttft_s": 7.305,
+      "wall_s": 7.458,
+      "marker_found": true,
+      "finished_before_long": true,
+      "long_request_yield_position": 188416
+    },
+    "engram": {
+      "loader_page_locked": true,
+      "loader_table_gib": 10.73,
+      "anonymous_region_rss_kib_during": 11249664,
+      "anonymous_region_rss_kib_after": 11249664,
+      "process_swap_kib_during": 0,
+      "process_swap_kib_after": 0
+    }
+  },
+  "burst": {
+    "runner_revision": "2bc882644237e667585dae8e8912499b60d0dfeb",
+    "runner_sha256": "1d3cd21a4a5c1218136e91b584ac15a03ab47fe6ea54e8ffdc937ce44b9d9341",
+    "same_gateway": true,
+    "candidate_run_after_full_window_warm_read": true,
+    "salt": "l4-orca-overnight-v2",
+    "turns": 2,
+    "target_prefix_tokens": 4096,
+    "output_cap": 192,
+    "seed": 42,
+    "temperature": 0,
+    "reasoning_effort": "none",
+    "isolation_passed": true,
+    "levels": [
+      {"concurrency": 1, "successes": 2, "prompt_tokens": 18970, "output_tokens": 304, "wall_s": 11.087, "ttft_p50_ms": 3389.675, "ttft_p95_ms": 3856.788, "decode_p50_tps": 69.420, "aggregate_tps": 27.42},
+      {"concurrency": 4, "successes": 8, "prompt_tokens": 63318, "output_tokens": 1111, "wall_s": 25.307, "ttft_p50_ms": 6899.325, "ttft_p95_ms": 12008.270, "decode_p50_tps": 27.090, "aggregate_tps": 43.90},
+      {"concurrency": 1, "successes": 2, "prompt_tokens": 18587, "output_tokens": 338, "wall_s": 9.685, "ttft_p50_ms": 2782.930, "ttft_p95_ms": 3269.272, "decode_p50_tps": 83.165, "aggregate_tps": 34.90}
+    ]
+  },
+  "models": {
+    "routes": ["/models", "/v1/models"],
+    "alias": "Qwen4",
+    "context_length": 1048576,
+    "input": ["text", "image"],
+    "reasoning_efforts": ["off", "low", "high", "xhigh"]
+  },
+  "vision_history": {
+    "history_images": 8,
+    "new_images": 1,
+    "observed_colors": ["red", "green", "blue"],
+    "prompt_tokens": 665,
+    "output_tokens": 17,
+    "ttft_s": 1.617
+  },
+  "quality": {
+    "inspect_evals": "0.30.0",
+    "same_sample_ids_as_control": true,
+    "seed": 42,
+    "temperature": 0,
+    "aime2025": {
+      "passed": 3,
+      "samples": 4,
+      "reasoning_effort": "high",
+      "max_tokens": 4096,
+      "output_tokens_by_id": {"0": 628, "1": 4096, "2": 1527, "3": 1197},
+      "capped_id": "1",
+      "isolated_rechecks": [
+        {"id": "1", "max_tokens": 4096, "passed": true, "stop_reason": "max_tokens", "output_tokens": 4096},
+        {"id": "1", "max_tokens": 6144, "passed": true, "stop_reason": "stop", "output_tokens": 5625}
+      ]
+    },
+    "humaneval": {"passed": 12, "samples": 12, "reasoning_effort": "off", "max_tokens": 1024}
+  }
+}

@@ -185,8 +185,7 @@ function chooseModel(id) {
 }
 function overrides() {
   const r = recipe();
-  if (isBasalt()) return {};
-  if (!profile()) {
+  if (!profile() || isBasalt()) {
     return Number(cfg.context) === (contextOf(r.env) ?? r.native_ctx)
       ? {}
       : { context: Number(cfg.context) };
@@ -313,7 +312,7 @@ function wizard() {
       <details><summary>Configuração do catálogo</summary><pre class="log">${esc(JSON.stringify(r.env, null, 2))}</pre></details>`;
   }
   if (step === 2 && isBasalt())
-    body = `<h1>Revise o perfil Basalt</h1><p class="intro">Orca Mix-33G · DFlash2 · visão multimodal</p><div class="window"><b>${num(cfg.context, 0)}</b><span>tokens de contexto configurado</span></div><div class="settings">${setting("Conversas simultâneas", "O pool KV compartilhado admite pedidos conforme o espaço disponível.", badge("Até 4 conversas"))}${setting("Engram", "A tabela permanece residente durante a leitura do contexto.", badge("RAM"))}${setting("Admissão durante prefill", "O runtime pode pausar uma leitura longa para atender um pedido curto.", badge("K8V5"))}</div>`;
+    body = `<h1>Configure o Basalt</h1><p class="intro">Orca Mix-33G · DFlash2 · visão multimodal</p><div class="settings">${setting("Janela de contexto", "Limite em tokens por conversa. O runtime aplica a janela na próxima inicialização.", input("context", "Tokens de contexto", 4096, r.native_ctx))}${setting("Conversas simultâneas", "O pool KV compartilhado admite pedidos conforme o espaço disponível.", badge("Até 4 conversas"))}${setting("Engram", "A tabela permanece residente durante a leitura do contexto.", badge("RAM"))}${setting("Admissão durante prefill", "O runtime pode pausar uma leitura longa para atender um pedido curto.", badge("K8V5"))}</div>`;
   if (step === 2 && profile() && !isBasalt())
     body = `<div class="eyebrow">CONTEXTO SEM ABRIR MÃO DO MODELO</div><h1>Configure o contexto</h1><div class="window"><b>${new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 }).format(cfg.context)}</b><span>${contextLabel(cfg.context)}<br>de contexto configurado</span></div><div class="memory-plan"><div><span>VRAM</span><p>Trabalho ativo e cache quente</p><strong>GPU</strong></div><div><span>RAM</span><p>${isVllm() ? "Pesos com offload e tabelas do modelo" : "Experts e KV fora da VRAM"}</p><strong>Host</strong></div><div><span>DISCO</span><p>Pesos persistidos e ${isVllm() ? "cache de artefatos" : "Engram sob demanda"}</p><strong>SSD / mmap</strong></div></div><div class="settings">${
       isVllm()

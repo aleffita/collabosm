@@ -113,11 +113,18 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
         return {}
     env = recipe_row.get("env") or {}
     engine = env.get("ENGINE", "exl3")
-    if engine == "basalt-qwen4":
-        if set(overrides) == {"context"} and str(overrides["context"]) == env.get("BASALT_CONTEXT"):
-            return {}
-        raise ValueError("The qualified Basalt profile uses its catalog settings")
     native_ctx = int(recipe_row.get("native_ctx") or 262144)
+    if engine == "basalt-qwen4":
+        if set(overrides) != {"context"}:
+            raise ValueError("The Basalt profile only supports a context override")
+        ctx = overrides["context"]
+        if isinstance(ctx, str) and ctx.isascii() and ctx.isdecimal():
+            ctx = int(ctx)
+        if type(ctx) is not int or not 4096 <= ctx <= native_ctx:
+            raise ValueError(f"Basalt context must be an integer between 4096 and {native_ctx}")
+        if str(ctx) == env.get("BASALT_CONTEXT"):
+            return {}
+        return {"BASALT_CONTEXT": str(ctx)}
     out: dict[str, str] = {}
 
     if overrides.get("context") is not None:

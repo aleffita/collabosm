@@ -60,6 +60,18 @@ def test_qwen4_vllm_cache_layout_is_explicit_and_reversible() -> None:
     assert recipes.normalize_overrides(row, {"kv_layout": "auto"}) == {"VLLM_KV_CACHE_LAYOUT": ""}
 
 
+def test_basalt_context_override_preserves_the_qualified_launch_profile() -> None:
+    row = next(row for row in recipes.flat(recipes.load()) if row["id"] == "l4/qwen4-35b-a3b-orca-33g-basalt")
+    assert recipes.normalize_overrides(row, {"context": 820000}) == {}
+    assert recipes.normalize_overrides(row, {"context": "820000"}) == {}
+    assert recipes.normalize_overrides(row, {"context": 1048576}) == {"BASALT_CONTEXT": "1048576"}
+    for invalid in (4095, 1048577, 820000.5, True):
+        with pytest.raises(ValueError, match="Basalt context must be an integer"):
+            recipes.normalize_overrides(row, {"context": invalid})
+    with pytest.raises(ValueError, match="only supports a context override"):
+        recipes.normalize_overrides(row, {"context": 1048576, "kv": "fp16"})
+
+
 def test_hisparse_preserves_fractional_memory_budgets() -> None:
     reg = recipes.load()
     row = next(row for row in recipes.flat(reg) if row["id"] == "l4/qwen4-35b-a3b-orca-w4a16-vllm")
