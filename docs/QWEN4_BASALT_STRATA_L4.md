@@ -251,12 +251,12 @@ O mesmo runner de qualidade do vLLM mediu **3/4 no AIME 2025** e
 Na rodada seguinte, o primeiro pedido curto de calibração encerrou
 o engine em `gdn_commit_lazy` antes de iniciar o contexto longo.
 
-O Engram IQ4_NL ocupa 11.520.258.048 bytes. `mincore` mediu sua faixa
+O Engram IQ4_NL ocupa 11.520.258.048 bytes. Nesta build, `mincore` mediu sua faixa
 exata no pack em 100% durante o load, 6,43% no fim do load inicial e 92,44%
 após releitura no ensaio seguinte. O limite de `mlock` da VM é 8 MiB. A
 opção `--ple-io ram` aqueceu o mapeamento. No ensaio longo, a releitura
 após o load deixou 93,76% das páginas residentes antes do prefill e
-92,35% depois. Ainda há páginas fora da RAM.
+92,35% depois. A build abaixo repete a medição dentro do processo do engine.
 
 O MiniMax M4 publica um caminho para buscar KV frio do SSD com
 antecedência de duas camadas de atenção. A implementação NVIDIA do
@@ -266,3 +266,65 @@ da VM. Use a arquitetura publicada como referência para medir a retenção
 de históricos e o custo de mover páginas entre tiers.
 [MFlashKV e MSA2](https://www.minimax.io/blog/mflashkv-open) ·
 [Requisitos do MFlashKV](https://github.com/MiniMax-AI/MFlashKV/blob/main/README.md).
+
+### Engram residente e commit imediato do GDN
+
+Uma segunda build SM89 manteve o backport de M-RoPE e `--short-read 0`,
+desativou o commit adiado do estado GDN e registrou a faixa do Engram com
+`cudaHostRegister`. Os demais caminhos assíncronos conservaram a seleção
+da revisão original. O patch experimental registra páginas de um
+mapeamento privado somente para leitura e desfaz o registro antes do
+`munmap`. [Patch compilado](evidence/basalt-ada-gdn-ple-2026-12-10.patch) ·
+[API CUDA de registro de memória](https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__MEMORY.html).
+
+Durante os testes de qualidade e durante o prefill longo, o `pagemap`
+do processo do engine indicou **2.812.563 de 2.812.563 páginas presentes**,
+zero páginas em swap e zero páginas compartilhadas na faixa registrada
+de 11.520.258.048 bytes. A medição em outro processo, sobre o arquivo,
+mostrou que quase todo o cache do arquivo já havia sido recuperado pelo
+SO. A evidência de RAM do Engram vem do mapeamento privado do engine.
+
+As mesmas amostras publicadas em [Avaliação do Qwen4](QWEN4_EVALUATION.md)
+passaram em **4/4 no AIME 2025** e **12/12 no HumanEval**. Os três casos
+visuais e 12 marcadores em três rajadas mistas de quatro clientes também
+passaram. Um pedido de texto incluiu a tag `</think>` no conteúdo e
+houve avisos CUDA durante leituras visuais. A série anterior com a mesma
+quantização e commit adiado fez 3/4 e 12/12. A amostra AIME tem quatro
+questões e serve como regressão de perfil, com semente e teto fixos.
+
+Com DFlash2 ativo, o mesmo pedido frio recuperou o marcador em **779.990
+tokens reais**, com **364,55 s de TTFT** e prefill de **2.142 tok/s**. As
+páginas do Engram continuaram presentes ao fim. Um segundo pedido de 33
+tokens chegou cerca de um minuto depois do início do prefill. Ele acertou
+seu marcador, com **301,68 s de TTFT**. Os quatro slots atendem rajadas
+curtas com isolamento, mas esse prefill frio ainda retém as outras
+conversas. Nesse pin, o adapter Qwen4 declara zero linhas para as janelas
+de prefill e mantém o yield desativado. `--prefill` dimensiona o trabalho
+de leitura e preserva a admissão exclusiva. O upstream passou a intercalar
+decode de slots ativos com chunks de 8.192 posições em leituras acima de
+16K. A correção ainda deixa novas admissões na fila. São dois testes
+distintos para o próximo backport: a maior pausa entre tokens de um stream
+já ativo e o TTFT de um novo pedido curto que chega durante o prefill.
+[Adapter no pin SM89](https://github.com/KurrynDev13/Basalt-Ada/blob/b79df2a0ecbb5140dec2b426f148a41e443b9c69/src/models/qwen4exp/serve/qfn_session.hpp#L14-L19) ·
+[Correção upstream #1962](https://github.com/jesdga95/basalt/pull/1962) ·
+[Sondagem de concorrência e residência](evidence/qwen4-l4-basalt-eager-ple-2026-12-10.json).
+
+| Perfil na mesma L4 | Decode C1 mediano | TTFT C1 mediano | Vazão C4 | TTFT C4 p95 | CU por milhão C4 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| vLLM W4A16 | 38,10 tok/s | 5,62 s | 19,65 tok/s | 22,22 s | 38,59 |
+| Basalt Orca com DFlash2 e commit adiado | 91,12 tok/s | 2,90 s | 35,11 tok/s | 11,56 s | 21,60 |
+| Basalt Orca com DFlash2, commit imediato e Engram registrado | 70,72 tok/s | 2,78 s | 33,84 tok/s | 13,49 s | 22,41 |
+
+As três linhas reaplicam a mesma rajada `colab-qwen`. Cada linha tem dois
+pedidos solo e oito em C4, com representações de pesos e contagens de saída
+diferentes entre runtimes. A vazão agregada inclui prefill. As duas builds
+Basalt usam a mesma quantização e a mesma janela. A aceitação de DFlash2
+solo mudou de 61,09% para 43,32%. Essa amostra mede o custo do perfil
+combinado. Para atribuir o delta ao commit GDN ou ao registro das páginas,
+é preciso variar uma opção por vez com cache e sequência de pedidos fixos.
+
+Dois pedidos SSE diretos a `/v1/responses` emitiram `response.completed`.
+Um reconheceu duas imagens e o outro emitiu os eventos de argumentos da
+ferramenta e retornou o argumento esperado. A promoção ao gateway também
+requer alias, capabilities, autenticação e execução pelo Harness. O vLLM
+gerenciado é o perfil servido enquanto o candidato avança nesses gates.

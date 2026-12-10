@@ -9,3 +9,4 @@
 *.css text eol=lf
 *.js text eol=lf
 *.lock text eol=lf
+docs/evidence/*.patch text eol=lf

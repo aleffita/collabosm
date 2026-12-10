@@ -1,0 +1,99 @@
+diff --git a/src/models/qwen4exp/decode/verify/commit.cpp b/src/models/qwen4exp/decode/verify/commit.cpp
+index 2a384ad9..13cf1e78 100644
+--- a/src/models/qwen4exp/decode/verify/commit.cpp
++++ b/src/models/qwen4exp/decode/verify/commit.cpp
+@@ -13,6 +13,7 @@
+ #include <algorithm>
+ #include <atomic>
+ #include <exception>
++#include <cstdlib>
+ #include <string>
+ 
+ namespace basalt::core {
+@@ -64,7 +65,8 @@ bool Verifier::finisher_on() const {
+ }
+ 
+ bool Verifier::lazy_on() const {
+-    return finisher_on() && !prof_on_ && dm_ != nullptr && gs_nk0_ == 0 && lz_s_ != nullptr;
++    static const bool force_eager = std::getenv("BASALT_EXPERIMENT_EAGER_GDN") != nullptr;
++    return !force_eager && finisher_on() && !prof_on_ && dm_ != nullptr && gs_nk0_ == 0 && lz_s_ != nullptr;
+ }
+ 
+ // the stage's GDN layers after its first, the lazy ones
+diff --git a/src/models/qwen4exp/kernels/ngram.cpp b/src/models/qwen4exp/kernels/ngram.cpp
+index ad6d5aab..5bcd8385 100644
+--- a/src/models/qwen4exp/kernels/ngram.cpp
++++ b/src/models/qwen4exp/kernels/ngram.cpp
+@@ -10,6 +10,8 @@
+ #include "basalt/platform/mapped_file.hpp"
+ #include "basalt/platform/memory.hpp"
+ 
++#include <cuda_runtime_api.h>
++#include <cstdlib>
+ #include <cerrno>
+ #include <cmath>
+ #include <cstdio>
+@@ -138,6 +140,7 @@ enum class PleFormat { IQ4_NL, Q5_0, Q5_1, Q8_0, BF16 };
+ 
+ struct PleTable::Impl {
+     GgufFile* file = nullptr;
++    void* registered_ple = nullptr;
+     const uint8_t* data = nullptr;
+     uint64_t n_rows = 0;
+     PleFormat fmt = PleFormat::IQ4_NL;
+@@ -295,6 +298,21 @@ bool PleTable::open(const std::string& gguf_path, std::string& err, const PleIoO
+         const uint64_t page = 4096;
+         const uintptr_t a0 = (uintptr_t) impl_->data & ~(uintptr_t) (page - 1);
+         const uintptr_t a1 = (uintptr_t) impl_->data + (uintptr_t) need;
++        if (std::getenv("BASALT_EXPERIMENT_PIN_PLE")) {
++            const size_t span = (size_t) ((a1 - a0 + page - 1) & ~(page - 1));
++            const cudaError_t pin = cudaHostRegister((void*) a0, span, cudaHostRegisterPortable | cudaHostRegisterReadOnly);
++            if (pin == cudaSuccess) {
++                impl_->registered_ple = (void*) a0;
++                impl_->locked = true;
++                impl_->mode = io.mode;
++                basalt::log::info("basalt", "PLE CUDA-registered %llu bytes in mapped host memory",
++                                 (unsigned long long) span);
++                return true;
++            }
++            basalt::log::warn("basalt", "PLE CUDA registration declined for %llu bytes: %s",
++                             (unsigned long long) span, cudaGetErrorString(pin));
++            (void) cudaGetLastError();
++        }
+         // The pages are asked for ahead and locked; where the OS refuses, touching them gets them resident, which is
+         // what the decode path needs.
+         // The bytes placed go out as the engine's load lines, under their own target (outside the model total).
+@@ -374,6 +392,14 @@ void PleTable::close() {
+     wait_prefetches();
+     impl_->reader.close();
+     impl_->pending = false;
++    if (impl_->registered_ple) {
++        const cudaError_t unpin = cudaHostUnregister(impl_->registered_ple);
++        if (unpin != cudaSuccess) {
++            basalt::log::warn("basalt", "PLE CUDA unregister: %s", cudaGetErrorString(unpin));
++            (void) cudaGetLastError();
++        }
++        impl_->registered_ple = nullptr;
++    }
+     impl_->locked = false;   // the unmap below releases the lock
+     impl_->mode = PleIo::Mmap;
+     delete impl_->file;
+diff --git a/src/models/qwen4exp/load/weights.cpp b/src/models/qwen4exp/load/weights.cpp
+index effcfcf5..26c1d04e 100644
+--- a/src/models/qwen4exp/load/weights.cpp
++++ b/src/models/qwen4exp/load/weights.cpp
+@@ -131,9 +131,11 @@ int weights(Context& context) {
+     std::vector<int32_t> mrope_host;
+     if (o.vision) {
+         const int64_t cells = o.max_context + 64;
+-        mrope_host.resize((size_t) cells * 3);
+-        for (int64_t c = 0; c < cells; ++c)
+-            mrope_host[(size_t) c * 3] = mrope_host[(size_t) c * 3 + 1] = mrope_host[(size_t) c * 3 + 2] = (int32_t) c;
++        // Preserve an identity range and one writable range per image slot.
++        const int64_t ranges = 1 + std::min(std::max(o.batch, 1), 8);
++        mrope_host.resize((size_t) (cells * ranges) * 3);
++        for (int64_t c = 0; c < cells * ranges; ++c)
++            mrope_host[(size_t) c * 3] = mrope_host[(size_t) c * 3 + 1] = mrope_host[(size_t) c * 3 + 2] = (int32_t) (c % cells);
+         if (cudaMalloc(&d_mrope, mrope_host.size() * sizeof(int32_t)) != cudaSuccess ||
+             basalt::core::device_copy(d_mrope, mrope_host.data(), mrope_host.size() * sizeof(int32_t), cudaMemcpyHostToDevice) !=
+                 cudaSuccess) {

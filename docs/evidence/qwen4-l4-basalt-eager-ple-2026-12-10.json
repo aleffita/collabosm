@@ -1,0 +1,243 @@
+{
+  "date": "2026-12-10",
+  "gpu": "NVIDIA L4",
+  "same_allocation": true,
+  "previous_trial": "qwen4-l4-basalt-dflash2-2026-12-10.json",
+  "reference_workload": {
+    "repo": "ninehills/colab-qwen",
+    "revision": "2bc882644237e667585dae8e8912499b60d0dfeb",
+    "script": "scripts/bench_agent.py",
+    "seed": 42,
+    "reasoning_effort": "none",
+    "temperature": 0,
+    "output_cap": 192,
+    "context_estimate": 4096,
+    "turns_per_worker": 2,
+    "concurrency": [
+      1,
+      4
+    ]
+  },
+  "basalt_ada": {
+    "commit": "b79df2a0ecbb5140dec2b426f148a41e443b9c69",
+    "pack_bytes": 35169052635,
+    "pack_sha256": "8f7999db6cc4e21f10c2a3f8dadfce90be759dff8082f2156ba99e6a8a9f1791",
+    "configured_context": 820000,
+    "pooled_slots": 4,
+    "kv": "k8v4",
+    "drafter": "dflash2",
+    "spec_window": 8,
+    "vision": "dynamic",
+    "cuda_arch": 89,
+    "binary_sha256": "c28cfaaac0423cd2fff3b54cf452598420f06fc68543fc6bc9dfbca9f52854b7",
+    "patch_sha256": "d1eed963ab4973f68dbbb00f66df70f22a638212c828dae58a352f8294d7c83e",
+    "short_read": 0,
+    "ple_io": "ram",
+    "vram_reserve_mib": 1536,
+    "expert_cache": "auto",
+    "gdn_lazy_commit_disabled": true,
+    "cuda_ple_registration": true
+  },
+  "bursts": [
+    {
+      "concurrency": 1,
+      "completed": 2,
+      "requests": 2,
+      "isolation_passed": true,
+      "prompt_tokens": 16102,
+      "output_tokens": 319,
+      "decode_tps_p50": 70.72,
+      "ttft_ms_p50": 2779.655,
+      "ttft_ms_p95": 3268.269,
+      "wall_s": 10.009,
+      "aggregate_output_tps": 31.87,
+      "cu_per_million_output_tokens": 23.79,
+      "dflash_acceptance_rate": 0.4332,
+      "prefix_cache_hit_rate": 0.4002
+    },
+    {
+      "concurrency": 4,
+      "completed": 8,
+      "requests": 8,
+      "isolation_passed": true,
+      "prompt_tokens": 71643,
+      "output_tokens": 1090,
+      "decode_tps_p50": 18.55,
+      "ttft_ms_p50": 8446.305,
+      "ttft_ms_p95": 13490.124,
+      "wall_s": 32.214,
+      "aggregate_output_tps": 33.84,
+      "cu_per_million_output_tokens": 22.41,
+      "dflash_acceptance_rate": 0.6051,
+      "prefix_cache_hit_rate": 0.4208
+    }
+  ],
+  "observed_cu_per_hour": 2.73,
+  "quality": {
+    "runner": "scripts/evaluate_qwen4.py:run_quality",
+    "inspect_evals": "0.30.0",
+    "aime2025": {
+      "samples": 4,
+      "total_samples": 4,
+      "accuracy": 1.0,
+      "prompt_tokens": 828,
+      "output_tokens": 7067,
+      "temperature": 0,
+      "seed": 42,
+      "max_tokens": 4096,
+      "reasoning_effort": "high",
+      "limit": 4,
+      "wall_s": 60.944
+    },
+    "humaneval": {
+      "samples": 12,
+      "total_samples": 12,
+      "accuracy": 1.0,
+      "prompt_tokens": 1937,
+      "output_tokens": 1898,
+      "temperature": 0,
+      "seed": 42,
+      "max_tokens": 1024,
+      "reasoning_effort": "off",
+      "limit": 12,
+      "wall_s": 47.45
+    }
+  },
+  "vision": [
+    {
+      "case": "two_images",
+      "passed": true,
+      "answer": "red, blue",
+      "prompt_tokens": 165,
+      "completion_tokens": 4,
+      "elapsed_s": 0.93
+    },
+    {
+      "case": "two_turns",
+      "passed": true,
+      "answer": " red blue",
+      "prompt_tokens": 191,
+      "completion_tokens": 3,
+      "elapsed_s": 0.84
+    },
+    {
+      "case": "eight_then_one",
+      "passed": true,
+      "answer": "red, green, blue",
+      "prompt_tokens": 662,
+      "completion_tokens": 6,
+      "elapsed_s": 2.306
+    }
+  ],
+  "mixed": {
+    "concurrency": 4,
+    "waves": 3,
+    "passed": 12,
+    "http_200": 12,
+    "reasoning_markup_in_content": 1
+  },
+  "responses_streaming": [
+    {
+      "case": "vision",
+      "status": 200,
+      "events": [
+        "response.completed",
+        "response.content_part.added",
+        "response.content_part.done",
+        "response.created",
+        "response.in_progress",
+        "response.output_item.added",
+        "response.output_item.done",
+        "response.output_text.delta",
+        "response.output_text.done"
+      ],
+      "text_or_tool": [
+        "red",
+        ",",
+        " blue"
+      ],
+      "elapsed_s": 0.677
+    },
+    {
+      "case": "tool",
+      "status": 200,
+      "events": [
+        "response.completed",
+        "response.created",
+        "response.function_call_arguments.delta",
+        "response.function_call_arguments.done",
+        "response.in_progress",
+        "response.output_item.added",
+        "response.output_item.done"
+      ],
+      "text_or_tool": [
+        {
+          "type": "function_call",
+          "status": "completed",
+          "name": "record_color",
+          "arguments": "{\"color\":\"red\"}"
+        }
+      ],
+      "elapsed_s": 0.59
+    }
+  ],
+  "engram": {
+    "tensor": "per_layer_token_embd.weight",
+    "pack_offset_bytes": 19509944320,
+    "tensor_bytes": 11520258048,
+    "resident_owner_pages": {
+      "quality": {
+        "mapping_permissions": "r--p",
+        "pages": 2812563,
+        "resident_present_pages": 2812563,
+        "present_file_or_shared_pages": 0,
+        "swap_pages": 0,
+        "resident_percent": 100.0
+      },
+      "long_prefill": {
+        "mapping_permissions": "r--p",
+        "pages": 2812563,
+        "resident_present_pages": 2812563,
+        "present_file_or_shared_pages": 0,
+        "swap_pages": 0,
+        "resident_percent": 100.0
+      },
+      "after_long": {
+        "mapping_permissions": "r--p",
+        "pages": 2812563,
+        "resident_present_pages": 2812563,
+        "present_file_or_shared_pages": 0,
+        "swap_pages": 0,
+        "resident_percent": 100.0
+      }
+    },
+    "separate_backing_file": {
+      "pages_in_cache": 2906,
+      "percent_in_cache": 0.103
+    }
+  },
+  "long_context_with_short_overlap": {
+    "lines": 43330,
+    "elapsed_s": 365.285,
+    "ttft_s": 364.549,
+    "hash": "727a0468abdd5d90d0242787478d9f3b80eb6aa9c4353fa290fb66b6f865aca3",
+    "prompt_tokens": 779990,
+    "completion_tokens": 10,
+    "marker_found": true,
+    "cached_tokens": 0,
+    "prefill_tps": 2142.4,
+    "engine_decode_tps": 14.4,
+    "short_request": {
+      "prompt_tokens": 33,
+      "short_request_ttft_s": 301.679,
+      "elapsed_s": 301.777,
+      "marker_correct": true
+    }
+  },
+  "outstanding": [
+    "Short request queued through most of the cold long prefill.",
+    "The mixed test leaked a closing reasoning tag in one content field.",
+    "Pending CUDA invalid argument warnings appeared even when requests succeeded.",
+    "Native Responses canaries ran on a private direct connection. Gateway integration and Harness capability discovery were not validated for this variant."
+  ]
+}
