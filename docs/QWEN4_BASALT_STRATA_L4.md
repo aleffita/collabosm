@@ -232,6 +232,25 @@ e recuperou o marcador. O cliente mediu **363,87 s de TTFT**. O engine
 mediu **2.146 tok/s no prefill** e **34,4 tok/s** nos dez tokens de saída.
 O ensaio confirma um pedido longo em um pool de quatro slots.
 
+Com `--short-read 0`, o DFlash2 continuou ligado e os três casos visuais
+passaram. A mudança força o caminho de prefill também para os trechos
+curtos do pedido. Três rajadas mistas de quatro clientes passaram nos
+12 marcadores. Uma resposta deixou uma tag de raciocínio aparecer no
+texto, e o engine registrou avisos CUDA em algumas leituras visuais.
+
+No replay aquecido do `colab-qwen`, esse perfil mediu **91,1 tok/s** de
+decode solo e **28,7 tok/s agregados de ponta a ponta**. Em quatro clientes,
+mediu **16,7 tok/s por conversa** na mediana e **35,1 tok/s agregados**.
+O TTFT mediano solo ficou em **2,90 s**. No vLLM com a mesma carga, ficou
+em **5,62 s**. O cache teve 41% de acertos no recibo do Basalt. A validação
+de 779.990 tokens acima usou o controle sem especulação.
+
+O mesmo runner de qualidade do vLLM mediu **3/4 no AIME 2025** e
+**12/12 no HumanEval** com DFlash2 e `--short-read 0`. O AIME demorou
+59 s na fase de avaliação e uma questão atingiu o teto de geração.
+Na rodada seguinte, o primeiro pedido curto de calibração encerrou
+o engine em `gdn_commit_lazy` antes de iniciar o contexto longo.
+
 O Engram IQ4_NL ocupa 11.520.258.048 bytes. `mincore` mediu sua faixa
 exata no pack em 100% durante o load, 6,43% no fim do load inicial e 92,44%
 após releitura no ensaio seguinte. O limite de `mlock` da VM é 8 MiB. A

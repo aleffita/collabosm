@@ -109,6 +109,42 @@
       "prompt_tokens": 662,
       "completion_tokens": 6,
       "elapsed_s": 3.659
+    },
+    {
+      "build": "mrope_backport",
+      "encoder": "dynamic",
+      "draft_width": 8,
+      "short_read": 0,
+      "case": "two_images",
+      "passed": true,
+      "answer": "red, blue",
+      "prompt_tokens": 165,
+      "completion_tokens": 4,
+      "elapsed_s": 0.886
+    },
+    {
+      "build": "mrope_backport",
+      "encoder": "dynamic",
+      "draft_width": 8,
+      "short_read": 0,
+      "case": "two_turns",
+      "passed": true,
+      "answer": " red blue",
+      "prompt_tokens": 191,
+      "completion_tokens": 3,
+      "elapsed_s": 0.854
+    },
+    {
+      "build": "mrope_backport",
+      "encoder": "dynamic",
+      "draft_width": 8,
+      "short_read": 0,
+      "case": "eight_then_one",
+      "passed": true,
+      "answer": "red, green, blue",
+      "prompt_tokens": 662,
+      "completion_tokens": 6,
+      "elapsed_s": 2.337
     }
   ],
   "engram": {
@@ -1086,6 +1122,374 @@
           }
         ]
       }
+    ],
+    "basalt_spec8_short0": [
+      {
+        "concurrency": 1,
+        "summary": {
+          "concurrency": 1,
+          "turns_per_session": 2,
+          "total_requests": 2,
+          "ok_requests": 2,
+          "error_requests": 0,
+          "wall_clock_s": 8.21,
+          "total_prompt_tokens": 16384,
+          "total_output_tokens": 236,
+          "aggregate_output_tps": 28.74,
+          "ttft_ms": {
+            "count": 2,
+            "mean": 2902.81,
+            "p50": 2902.81,
+            "p95": 3674.533,
+            "min": 2045.34,
+            "max": 3760.28
+          },
+          "decode_tps": {
+            "count": 2,
+            "mean": 91.12,
+            "p50": 91.12,
+            "p95": 101.317,
+            "min": 79.79,
+            "max": 102.45
+          },
+          "tpot_ms": {
+            "count": 2,
+            "mean": 11.147,
+            "p50": 11.147,
+            "p95": 12.394,
+            "min": 9.761,
+            "max": 12.533
+          },
+          "cross_slot_leaks": 0,
+          "cross_slot_leak_details": [],
+          "own_canary_ok": 1,
+          "isolation_passed": true,
+          "hygiene_issue_count": 0
+        },
+        "engine_metrics": {
+          "mtp_acceptance_rate": 0.6109,
+          "spec_draft_tokens_delta": 257,
+          "spec_accepted_tokens_delta": 157,
+          "mtp_source": "server_timings",
+          "prefix_cache_hit_rate": 0.4129,
+          "prefix_cache_source": "response_usage_or_timings"
+        },
+        "requests": [
+          {
+            "label": "burst_c1_s1_t1",
+            "http_status": 200,
+            "ok": true,
+            "prompt_tokens": 6722,
+            "output_tokens": 44,
+            "cached_tokens": 0,
+            "ttft_ms": 3760.28,
+            "first_visible_ms": 3760.28,
+            "decode_tps": 79.79,
+            "e2e_s": 4.2992,
+            "finish_reason": "tool_calls",
+            "server_timings": {
+              "cache_n": 0,
+              "prompt_n": 6722,
+              "prompt_ms": 2974.1,
+              "prompt_per_token_ms": 0.442,
+              "prompt_per_second": 2260.2,
+              "predicted_n": 44,
+              "predicted_ms": 658.2,
+              "predicted_per_token_ms": 14.959,
+              "predicted_per_second": 66.8,
+              "draft_n": 70,
+              "draft_n_accepted": 24
+            }
+          },
+          {
+            "label": "burst_c1_s1_t2",
+            "http_status": 200,
+            "ok": true,
+            "prompt_tokens": 9662,
+            "output_tokens": 192,
+            "cached_tokens": 6765,
+            "ttft_ms": 2045.34,
+            "first_visible_ms": 2045.34,
+            "decode_tps": 102.45,
+            "e2e_s": 3.91,
+            "finish_reason": "length",
+            "server_timings": {
+              "cache_n": 6765,
+              "prompt_n": 2897,
+              "prompt_ms": 1353.7,
+              "prompt_per_token_ms": 0.467,
+              "prompt_per_second": 2140.1,
+              "predicted_n": 192,
+              "predicted_ms": 1882.0,
+              "predicted_per_token_ms": 9.802,
+              "predicted_per_second": 102.0,
+              "draft_n": 187,
+              "draft_n_accepted": 133
+            }
+          }
+        ]
+      },
+      {
+        "concurrency": 4,
+        "summary": {
+          "concurrency": 4,
+          "turns_per_session": 2,
+          "total_requests": 8,
+          "ok_requests": 8,
+          "error_requests": 0,
+          "wall_clock_s": 30.59,
+          "total_prompt_tokens": 68627,
+          "total_output_tokens": 1074,
+          "aggregate_output_tps": 35.11,
+          "ttft_ms": {
+            "count": 8,
+            "mean": 7577.024,
+            "p50": 8371.975,
+            "p95": 11564.93,
+            "min": 2069.46,
+            "max": 11584.95
+          },
+          "decode_tps": {
+            "count": 8,
+            "mean": 18.181,
+            "p50": 16.655,
+            "p95": 22.98,
+            "min": 15.78,
+            "max": 23.55
+          },
+          "tpot_ms": {
+            "count": 8,
+            "mean": 56.197,
+            "p50": 60.09,
+            "p95": 63.261,
+            "min": 42.46,
+            "max": 63.37
+          },
+          "cross_slot_leaks": 0,
+          "cross_slot_leak_details": [],
+          "own_canary_ok": 4,
+          "isolation_passed": true,
+          "hygiene_issue_count": 0
+        },
+        "engine_metrics": {
+          "mtp_acceptance_rate": 0.5389,
+          "spec_draft_tokens_delta": 1143,
+          "spec_accepted_tokens_delta": 616,
+          "mtp_source": "server_timings",
+          "prefix_cache_hit_rate": 0.4108,
+          "prefix_cache_source": "response_usage_or_timings"
+        },
+        "requests": [
+          {
+            "label": "burst_c4_s1_t1",
+            "http_status": 200,
+            "ok": true,
+            "prompt_tokens": 7599,
+            "output_tokens": 84,
+            "cached_tokens": 0,
+            "ttft_ms": 11584.95,
+            "first_visible_ms": 11584.95,
+            "decode_tps": 15.86,
+            "e2e_s": 16.8189,
+            "finish_reason": "tool_calls",
+            "server_timings": {
+              "cache_n": 0,
+              "prompt_n": 7599,
+              "prompt_ms": 2854.3,
+              "prompt_per_token_ms": 0.376,
+              "prompt_per_second": 2662.3,
+              "predicted_n": 84,
+              "predicted_ms": 13275.6,
+              "predicted_per_token_ms": 159.947,
+              "predicted_per_second": 6.3,
+              "draft_n": 98,
+              "draft_n_accepted": 42
+            }
+          },
+          {
+            "label": "burst_c4_s1_t2",
+            "http_status": 200,
+            "ok": true,
+            "prompt_tokens": 11009,
+            "output_tokens": 192,
+            "cached_tokens": 7682,
+            "ttft_ms": 5021.51,
+            "first_visible_ms": 5021.51,
+            "decode_tps": 23.55,
+            "e2e_s": 13.1314,
+            "finish_reason": "length",
+            "server_timings": {
+              "cache_n": 7682,
+              "prompt_n": 3327,
+              "prompt_ms": 1467.8,
+              "prompt_per_token_ms": 0.441,
+              "prompt_per_second": 2266.7,
+              "predicted_n": 192,
+              "predicted_ms": 9700.7,
+              "predicted_per_token_ms": 50.524,
+              "predicted_per_second": 19.8,
+              "draft_n": 192,
+              "draft_n_accepted": 117
+            }
+          },
+          {
+            "label": "burst_c4_s2_t1",
+            "http_status": 200,
+            "ok": true,
+            "prompt_tokens": 6747,
+            "output_tokens": 58,
+            "cached_tokens": 0,
+            "ttft_ms": 11443.52,
+            "first_visible_ms": 11443.52,
+            "decode_tps": 18.88,
+            "e2e_s": 14.4627,
+            "finish_reason": "tool_calls",
+            "server_timings": {
+              "cache_n": 0,
+              "prompt_n": 6747,
+              "prompt_ms": 2512.7,
+              "prompt_per_token_ms": 0.372,
+              "prompt_per_second": 2685.2,
+              "predicted_n": 58,
+              "predicted_ms": 3405.7,
+              "predicted_per_token_ms": 58.719,
+              "predicted_per_second": 17.0,
+              "draft_n": 72,
+              "draft_n_accepted": 30
+            }
+          },
+          {
+            "label": "burst_c4_s2_t2",
+            "http_status": 200,
+            "ok": true,
+            "prompt_tokens": 9315,
+            "output_tokens": 192,
+            "cached_tokens": 6804,
+            "ttft_ms": 2069.46,
+            "first_visible_ms": 2069.46,
+            "decode_tps": 17.05,
+            "e2e_s": 13.2743,
+            "finish_reason": "length",
+            "server_timings": {
+              "cache_n": 6804,
+              "prompt_n": 2511,
+              "prompt_ms": 1198.6,
+              "prompt_per_token_ms": 0.477,
+              "prompt_per_second": 2094.9,
+              "predicted_n": 192,
+              "predicted_ms": 10479.5,
+              "predicted_per_token_ms": 75.938,
+              "predicted_per_second": 13.2,
+              "draft_n": 199,
+              "draft_n_accepted": 123
+            }
+          },
+          {
+            "label": "burst_c4_s3_t1",
+            "http_status": 200,
+            "ok": true,
+            "prompt_tokens": 6770,
+            "output_tokens": 83,
+            "cached_tokens": 0,
+            "ttft_ms": 11527.75,
+            "first_visible_ms": 11527.75,
+            "decode_tps": 16.15,
+            "e2e_s": 16.6056,
+            "finish_reason": "tool_calls",
+            "server_timings": {
+              "cache_n": 0,
+              "prompt_n": 6770,
+              "prompt_ms": 2484.5,
+              "prompt_per_token_ms": 0.367,
+              "prompt_per_second": 2724.9,
+              "predicted_n": 83,
+              "predicted_ms": 8063.5,
+              "predicted_per_token_ms": 97.151,
+              "predicted_per_second": 10.3,
+              "draft_n": 102,
+              "draft_n_accepted": 43
+            }
+          },
+          {
+            "label": "burst_c4_s3_t2",
+            "http_status": 200,
+            "ok": true,
+            "prompt_tokens": 10211,
+            "output_tokens": 192,
+            "cached_tokens": 6852,
+            "ttft_ms": 2162.93,
+            "first_visible_ms": 2162.93,
+            "decode_tps": 16.26,
+            "e2e_s": 13.9126,
+            "finish_reason": "length",
+            "server_timings": {
+              "cache_n": 6852,
+              "prompt_n": 3359,
+              "prompt_ms": 1485.9,
+              "prompt_per_token_ms": 0.442,
+              "prompt_per_second": 2260.6,
+              "predicted_n": 192,
+              "predicted_ms": 11734.8,
+              "predicted_per_token_ms": 61.119,
+              "predicted_per_second": 16.4,
+              "draft_n": 180,
+              "draft_n_accepted": 108
+            }
+          },
+          {
+            "label": "burst_c4_s4_t1",
+            "http_status": 200,
+            "ok": true,
+            "prompt_tokens": 6774,
+            "output_tokens": 81,
+            "cached_tokens": 0,
+            "ttft_ms": 11505.64,
+            "first_visible_ms": 11505.64,
+            "decode_tps": 15.78,
+            "e2e_s": 16.5752,
+            "finish_reason": "tool_calls",
+            "server_timings": {
+              "cache_n": 0,
+              "prompt_n": 6774,
+              "prompt_ms": 2508.2,
+              "prompt_per_token_ms": 0.37,
+              "prompt_per_second": 2700.7,
+              "predicted_n": 81,
+              "predicted_ms": 10541.0,
+              "predicted_per_token_ms": 130.136,
+              "predicted_per_second": 7.7,
+              "draft_n": 110,
+              "draft_n_accepted": 43
+            }
+          },
+          {
+            "label": "burst_c4_s4_t2",
+            "http_status": 200,
+            "ok": true,
+            "prompt_tokens": 10202,
+            "output_tokens": 192,
+            "cached_tokens": 6854,
+            "ttft_ms": 5300.43,
+            "first_visible_ms": 5300.43,
+            "decode_tps": 21.92,
+            "e2e_s": 14.0139,
+            "finish_reason": "length",
+            "server_timings": {
+              "cache_n": 6854,
+              "prompt_n": 3348,
+              "prompt_ms": 1507.0,
+              "prompt_per_token_ms": 0.45,
+              "prompt_per_second": 2221.6,
+              "predicted_n": 192,
+              "predicted_ms": 8809.6,
+              "predicted_per_token_ms": 45.883,
+              "predicted_per_second": 21.8,
+              "draft_n": 190,
+              "draft_n_accepted": 110
+            }
+          }
+        ]
+      }
     ]
   },
   "basalt_spec_off_long": {
@@ -1118,5 +1522,291 @@
     "decode_tokens_per_second_engine": 34.4,
     "cached_input_tokens": 0,
     "slot_policy": "Four elastic slots were configured. The long request ran alone."
+  },
+  "basalt_spec8_short0_mixed": {
+    "waves": 3,
+    "concurrency": 4,
+    "results": [
+      {
+        "wave": 1,
+        "case": "text",
+        "http_status": 200,
+        "passed": true,
+        "elapsed_s": 2.474,
+        "answer": "COLLAB1.",
+        "reasoning_markup_in_content": false
+      },
+      {
+        "wave": 1,
+        "case": "red_blue",
+        "http_status": 200,
+        "passed": true,
+        "elapsed_s": 2.4,
+        "answer": "red blue",
+        "reasoning_markup_in_content": false
+      },
+      {
+        "wave": 1,
+        "case": "green_yellow",
+        "http_status": 200,
+        "passed": true,
+        "elapsed_s": 2.523,
+        "answer": "green, yellow",
+        "reasoning_markup_in_content": false
+      },
+      {
+        "wave": 1,
+        "case": "blue_red",
+        "http_status": 200,
+        "passed": true,
+        "elapsed_s": 2.497,
+        "answer": " blue\nred",
+        "reasoning_markup_in_content": false
+      },
+      {
+        "wave": 2,
+        "case": "text",
+        "http_status": 200,
+        "passed": true,
+        "elapsed_s": 2.28,
+        "answer": "COLLAB2.",
+        "reasoning_markup_in_content": false
+      },
+      {
+        "wave": 2,
+        "case": "red_blue",
+        "http_status": 200,
+        "passed": true,
+        "elapsed_s": 2.331,
+        "answer": " red\nblue",
+        "reasoning_markup_in_content": false
+      },
+      {
+        "wave": 2,
+        "case": "green_yellow",
+        "http_status": 200,
+        "passed": true,
+        "elapsed_s": 2.256,
+        "answer": "green, yellow",
+        "reasoning_markup_in_content": false
+      },
+      {
+        "wave": 2,
+        "case": "blue_red",
+        "http_status": 200,
+        "passed": true,
+        "elapsed_s": 2.303,
+        "answer": "blue red",
+        "reasoning_markup_in_content": false
+      },
+      {
+        "wave": 3,
+        "case": "text",
+        "http_status": 200,
+        "passed": true,
+        "elapsed_s": 3.09,
+        "answer": "The user is asking me to repeat a specific code: \"COLLAB3\". This appears to be a simple instruction to echo or repeat the given text. There's no complex reasoning needed here - I just need to output the code as requested.</think>COLLAB3.",
+        "reasoning_markup_in_content": true
+      },
+      {
+        "wave": 3,
+        "case": "red_blue",
+        "http_status": 200,
+        "passed": true,
+        "elapsed_s": 2.165,
+        "answer": " red, blue",
+        "reasoning_markup_in_content": false
+      },
+      {
+        "wave": 3,
+        "case": "green_yellow",
+        "http_status": 200,
+        "passed": true,
+        "elapsed_s": 2.216,
+        "answer": "green, yellow",
+        "reasoning_markup_in_content": false
+      },
+      {
+        "wave": 3,
+        "case": "blue_red",
+        "http_status": 200,
+        "passed": true,
+        "elapsed_s": 2.191,
+        "answer": "blue, red",
+        "reasoning_markup_in_content": false
+      }
+    ],
+    "warnings": "Engine logged a pending CUDA invalid argument before some visual reads, without a failed request in this test."
+  },
+  "basalt_spec8_short0_quality": {
+    "model": "Qwen4-35B-A3B-abliterated-Mix-33G",
+    "context": 820000,
+    "suites": {
+      "aime2025": {
+        "samples": 4,
+        "total_samples": 4,
+        "accuracy": 0.75,
+        "prompt_tokens": 828,
+        "output_tokens": 7804,
+        "temperature": 0,
+        "seed": 42,
+        "max_tokens": 4096,
+        "reasoning_effort": "high",
+        "limit": 4,
+        "wall_s": 84.958,
+        "cases": [
+          {
+            "id": "0",
+            "scores": {
+              "aime_scorer": "C"
+            },
+            "output_tokens": 574,
+            "stop_reason": "stop"
+          },
+          {
+            "id": "1",
+            "scores": {
+              "aime_scorer": "I"
+            },
+            "output_tokens": 4096,
+            "stop_reason": "max_tokens"
+          },
+          {
+            "id": "2",
+            "scores": {
+              "aime_scorer": "C"
+            },
+            "output_tokens": 1980,
+            "stop_reason": "stop"
+          },
+          {
+            "id": "3",
+            "scores": {
+              "aime_scorer": "C"
+            },
+            "output_tokens": 1154,
+            "stop_reason": "stop"
+          }
+        ]
+      },
+      "humaneval": {
+        "samples": 12,
+        "total_samples": 12,
+        "accuracy": 1.0,
+        "prompt_tokens": 1937,
+        "output_tokens": 2038,
+        "temperature": 0,
+        "seed": 42,
+        "max_tokens": 1024,
+        "reasoning_effort": "off",
+        "limit": 12,
+        "wall_s": 53.277,
+        "cases": [
+          {
+            "id": "HumanEval/0",
+            "scores": {
+              "verify": "C"
+            },
+            "output_tokens": 173,
+            "stop_reason": "stop"
+          },
+          {
+            "id": "HumanEval/1",
+            "scores": {
+              "verify": "C"
+            },
+            "output_tokens": 213,
+            "stop_reason": "stop"
+          },
+          {
+            "id": "HumanEval/10",
+            "scores": {
+              "verify": "C"
+            },
+            "output_tokens": 167,
+            "stop_reason": "stop"
+          },
+          {
+            "id": "HumanEval/11",
+            "scores": {
+              "verify": "C"
+            },
+            "output_tokens": 108,
+            "stop_reason": "stop"
+          },
+          {
+            "id": "HumanEval/2",
+            "scores": {
+              "verify": "C"
+            },
+            "output_tokens": 91,
+            "stop_reason": "stop"
+          },
+          {
+            "id": "HumanEval/3",
+            "scores": {
+              "verify": "C"
+            },
+            "output_tokens": 157,
+            "stop_reason": "stop"
+          },
+          {
+            "id": "HumanEval/4",
+            "scores": {
+              "verify": "C"
+            },
+            "output_tokens": 296,
+            "stop_reason": "stop"
+          },
+          {
+            "id": "HumanEval/5",
+            "scores": {
+              "verify": "C"
+            },
+            "output_tokens": 144,
+            "stop_reason": "stop"
+          },
+          {
+            "id": "HumanEval/6",
+            "scores": {
+              "verify": "C"
+            },
+            "output_tokens": 276,
+            "stop_reason": "stop"
+          },
+          {
+            "id": "HumanEval/7",
+            "scores": {
+              "verify": "C"
+            },
+            "output_tokens": 112,
+            "stop_reason": "stop"
+          },
+          {
+            "id": "HumanEval/8",
+            "scores": {
+              "verify": "C"
+            },
+            "output_tokens": 156,
+            "stop_reason": "stop"
+          },
+          {
+            "id": "HumanEval/9",
+            "scores": {
+              "verify": "C"
+            },
+            "output_tokens": 145,
+            "stop_reason": "stop"
+          }
+        ]
+      }
+    },
+    "runner": "scripts/evaluate_qwen4.py:run_quality",
+    "inspect_evals": "0.30.0"
+  },
+  "basalt_spec8_short0_long_attempt": {
+    "stage": "first calibration request",
+    "prompt_tokens": 770,
+    "outcome": "GPU engine ended with gdn_commit_lazy: invalid argument. Long request was not submitted."
   }
 }
