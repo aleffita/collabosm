@@ -9,14 +9,18 @@ from pathlib import Path
 import httpx
 
 
+def long_prompt(lines: int, marker: str = 'ORCA-L4-7319') -> str:
+    filler = 'The workshop log records routine maintenance of a blue machine. All items are ordinary observations.\n'
+    return (f'Remember this unique passphrase: {marker}.\n' + filler * lines +
+            '\nWhat was the unique passphrase? Answer only the passphrase.')
+
+
 def run(args):
     root = 'http://127.0.0.1:3020'
     status = httpx.get(root + '/control/status').json()
     if status['stage'] != 'ready':
         raise SystemExit('Existing runtime must be ready')
-    filler = 'The workshop log records routine maintenance of a blue machine. All items are ordinary observations.\n'
-    prompt = ('Remember this unique passphrase: ORCA-L4-7319.\n' + filler * args.lines +
-              '\nWhat was the unique passphrase? Answer only the passphrase.')
+    prompt = long_prompt(args.lines)
     body = {'model': status['live_model'], 'messages': [{'role': 'user', 'content': prompt}],
             'max_tokens': 16, 'temperature': 0, 'chat_template_kwargs': {'enable_thinking': False},
             'stream': True, 'stream_options': {'include_usage': True}}
