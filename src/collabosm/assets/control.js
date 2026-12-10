@@ -148,6 +148,7 @@ function useRecipe(r, runtime = {}) {
     gpu: r.gpu,
     recipe: r.id,
     context: contextOf(env) ?? r.native_ctx,
+    diskCacheMiB: Number(env.BASALT_DISK_CACHE_MIB || 0),
     cpuLayers: argNumber("--n-cpu-moe", 0),
     kv: env.LLAMA_KV || env.VLLM_KV_DTYPE || "auto",
     kvLocation: /(?:^|\s)-nkvo(?:\s|$)/.test(llama) ? "ram" : "vram",
@@ -186,9 +187,13 @@ function chooseModel(id) {
 function overrides() {
   const r = recipe();
   if (!profile() || isBasalt()) {
-    return Number(cfg.context) === (contextOf(r.env) ?? r.native_ctx)
+    const settings = Number(cfg.context) === (contextOf(r.env) ?? r.native_ctx)
       ? {}
       : { context: Number(cfg.context) };
+    const diskCacheMiB = Number(cfg.diskCacheMiB || 0);
+    if (isBasalt() && diskCacheMiB !== Number(r.env.BASALT_DISK_CACHE_MIB || 0))
+      settings.disk_cache_mib = diskCacheMiB;
+    return settings;
   }
   const common = {
     context: Number(cfg.context),
@@ -312,7 +317,7 @@ function wizard() {
       <details><summary>Configuração do catálogo</summary><pre class="log">${esc(JSON.stringify(r.env, null, 2))}</pre></details>`;
   }
   if (step === 2 && isBasalt())
-    body = `<h1>Configure o Basalt</h1><p class="intro">Orca Mix-33G · DFlash2 · visão multimodal</p><div class="settings">${setting("Janela de contexto", "Limite em tokens por conversa. O runtime aplica a janela na próxima inicialização.", input("context", "Tokens de contexto", 4096, r.native_ctx))}${setting("Conversas simultâneas", "O pool KV compartilhado admite pedidos conforme o espaço disponível.", badge("Até 4 conversas"))}${setting("Engram", "A tabela permanece residente durante a leitura do contexto.", badge("RAM"))}${setting("Admissão durante prefill", "O runtime pode pausar uma leitura longa para atender um pedido curto.", badge("K8V5"))}</div>`;
+    body = `<h1>Configure o Basalt</h1><p class="intro">Orca Mix-33G · DFlash2 · visão multimodal</p><div class="settings">${setting("Janela de contexto", "Limite em tokens por conversa. O runtime aplica a janela na próxima inicialização.", input("context", "Tokens de contexto", 4096, r.native_ctx))}${setting("Conversas simultâneas", "O pool KV compartilhado admite pedidos conforme o espaço disponível.", badge("Até 4 conversas"))}${setting("Engram", "A tabela permanece residente durante a leitura do contexto.", badge("RAM"))}${setting("Cache no disco da VM", "Guarda históricos para retomar conversas depois de liberar VRAM. Use zero para desativar.", input("diskCacheMiB", "Cache em disco (MiB)", 0, 1048576))}${setting("Admissão durante prefill", "O runtime pode pausar uma leitura longa para atender um pedido curto.", badge("K8V5"))}</div>`;
   if (step === 2 && profile() && !isBasalt())
     body = `<div class="eyebrow">CONTEXTO SEM ABRIR MÃO DO MODELO</div><h1>Configure o contexto</h1><div class="window"><b>${new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 }).format(cfg.context)}</b><span>${contextLabel(cfg.context)}<br>de contexto configurado</span></div><div class="memory-plan"><div><span>VRAM</span><p>Trabalho ativo e cache quente</p><strong>GPU</strong></div><div><span>RAM</span><p>${isVllm() ? "Pesos com offload e tabelas do modelo" : "Experts e KV fora da VRAM"}</p><strong>Host</strong></div><div><span>DISCO</span><p>Pesos persistidos e ${isVllm() ? "cache de artefatos" : "Engram sob demanda"}</p><strong>SSD / mmap</strong></div></div><div class="settings">${
       isVllm()
@@ -476,7 +481,7 @@ function wizard() {
         isVllm()
           ? `${cfg.cpuOffload} GB de pesos em RAM`
           : isBasalt()
-            ? "Engram em RAM · pool KV compartilhado K8V5"
+            ? `Engram em RAM · pool KV compartilhado K8V5${cfg.diskCacheMiB ? ` · disco ${num(cfg.diskCacheMiB, 0)} MiB` : ""}`
             : !profile()
             ? contextLabel(w?.context ?? cfg.context)
             : `${cfg.cpuLayers} camadas de experts na CPU · KV ${cfg.kvLocation === "ram" ? "RAM" : "VRAM"}`,

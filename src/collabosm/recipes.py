@@ -77,6 +77,7 @@ VM_EXTRA = (
     "LLAMA_MMPROJ_FILE",
     "LLAMA_ENGINE_ARGS",
     "LLAMA_ENGINE_SOURCE",
+    "BASALT_DISK_CACHE_MIB",
     "VLLM_CONTEXT",
     "VLLM_MAX_NUM_SEQS",
     "VLLM_MAX_BATCHED_TOKENS",
@@ -115,16 +116,22 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
     engine = env.get("ENGINE", "exl3")
     native_ctx = int(recipe_row.get("native_ctx") or 262144)
     if engine == "basalt-qwen4":
-        if set(overrides) != {"context"}:
-            raise ValueError("The Basalt profile only supports a context override")
-        ctx = overrides["context"]
-        if isinstance(ctx, str) and ctx.isascii() and ctx.isdecimal():
-            ctx = int(ctx)
-        if type(ctx) is not int or not 4096 <= ctx <= native_ctx:
-            raise ValueError(f"Basalt context must be an integer between 4096 and {native_ctx}")
-        if str(ctx) == env.get("BASALT_CONTEXT"):
-            return {}
-        return {"BASALT_CONTEXT": str(ctx)}
+        limits = {
+            "context": ("BASALT_CONTEXT", 4096, native_ctx),
+            "disk_cache_mib": ("BASALT_DISK_CACHE_MIB", 0, 1 << 20),
+        }
+        if overrides.keys() - limits.keys():
+            raise ValueError("The Basalt profile supports context and disk_cache_mib overrides")
+        basalt_env = {}
+        for key, value in overrides.items():
+            name, minimum, maximum = limits[key]
+            if isinstance(value, str) and value.isascii() and value.isdecimal():
+                value = int(value)
+            if type(value) is not int or not minimum <= value <= maximum:
+                raise ValueError(f"Basalt {key} must be an integer between {minimum} and {maximum}")
+            if str(value) != env.get(name, "0"):
+                basalt_env[name] = str(value)
+        return basalt_env
     out: dict[str, str] = {}
 
     if overrides.get("context") is not None:

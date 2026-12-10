@@ -8,6 +8,7 @@ BASALT_MODEL_FILE=${BASALT_MODEL_FILE:-Qwen4-35B-A3B-Orca-Mix33G-vision-DFlash2.
 BASALT_MODEL_BYTES=${BASALT_MODEL_BYTES:-35169052635}
 BASALT_MODEL_SHA256=${BASALT_MODEL_SHA256:-8f7999db6cc4e21f10c2a3f8dadfce90be759dff8082f2156ba99e6a8a9f1791}
 BASALT_CONTEXT=${BASALT_CONTEXT:-820000}
+BASALT_DISK_CACHE_MIB=${BASALT_DISK_CACHE_MIB:-0}
 BASALT_SOURCE_COMMIT=06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca
 
 basalt_qwen4_install() {
@@ -86,14 +87,25 @@ PY
 }
 
 basalt_qwen4_start() {
+  local -a cache_args=()
   [ -n "${KEY_FILE:-}" ] && [ -f "$KEY_FILE" ] || { say "!! API key file missing"; return 1; }
   [ -x "$BASALT_DIR/run-basalt.sh" ] || { say "!! Basalt runtime is not installed"; return 1; }
+  if [[ "$BASALT_DISK_CACHE_MIB" != 0 ]]; then
+    local cache_dir="$MODEL_DIR/.basalt-conversations"
+    install -d -m 0700 -- "$cache_dir" || return 1
+    # Match the queue ceiling to the store. Basalt admits captures against free RAM.
+    cache_args=(
+      --conversation-cache-dir "$cache_dir"
+      --conversation-cache-disk-mib "$BASALT_DISK_CACHE_MIB"
+      --conversation-cache-disk-queue-mib "$BASALT_DISK_CACHE_MIB"
+    )
+  fi
   say "starting Basalt Qwen4 on loopback :$PORT (context $BASALT_CONTEXT, KV k8v5, dynamic vision, DFlash2)"
   (
     cd "$BASALT_DIR" || exit 1
     exec nohup ./run-basalt.sh serve "$MODEL_DIR/$BASALT_MODEL_FILE" --host 127.0.0.1 --port "$PORT" \
       --health-loading 503 --max-context "$BASALT_CONTEXT" --max-running 4 --kv k8v5 --kv-pool \
       --vision dynamic --drafter dflash2 --spec 8 --short-read 0 --ple-io ram \
-      --expert-cache auto --vram-reserve-mib 1536 --alias Qwen4 --api-key-file "$KEY_FILE"
+      --expert-cache auto --vram-reserve-mib 1536 --alias Qwen4 --api-key-file "$KEY_FILE" "${cache_args[@]}"
   ) > "$LOG" 2>&1 &
 }
