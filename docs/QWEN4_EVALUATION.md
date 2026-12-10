@@ -164,6 +164,28 @@ uma tabela dinâmica própria. [Configuração no vLLM pinado](https://github.co
 [TableTune](https://github.com/asm582/tabletune/tree/38170878d901cb06f696a122a0b4140a3d365f02) ·
 [vLLM #49548](https://github.com/vllm-project/vllm/issues/49548).
 
+## Latência do Qwen4 com ferramentas no Harness
+
+Comparei o perfil de 960.000 tokens (lote 1.024, 9 GiB de experts em UVA) com
+o de 820.000 (lote 2.048, 7,5 GiB em UVA). Ambos na mesma L4, via Responses,
+com KV NVFP4, Engram em RAM, MTP de um token, visão ativa e 32 sequências máximas.
+Cada pedido teve 14.182 tokens de entrada, incluindo 16 definições de ferramentas,
+e 128 tokens de saída. Cada série começou com cache frio e repetiu o prefixo duas vezes.
+
+| Medida | 960.000 | 820.000 |
+| --- | ---: | ---: |
+| Tempo até o primeiro token, cache frio | 17,66 s | 12,16 s |
+| Tempo até o primeiro token, mediana com cache quente | 2,64 s | 2,05 s |
+| Decode de uma conversa, mediana das três chamadas | 31,00 tok/s | 34,56 tok/s |
+| Prefixo reaproveitado por chamada quente | 12.672 tokens (89,4%) | 12.672 tokens (89,4%) |
+
+O primeiro pedido começa sem cache, o que reduz a média de cache de dois turnos
+para cerca de 44,7%. A repetição do prefixo reaproveitou seis blocos completos de
+2.112 tokens. Os ajustes de memória e lote foram aplicados juntos, portanto o
+resultado mede o perfil como um todo. A janela de 820.000 foi anunciada pelo runtime
+e conferida pelo gateway. O ensaio de latência usou o prefixo de 14 mil tokens.
+[Recibo do perfil multimodal](evidence/qwen4-l4-multimodal-capabilities-2026-12-10.json).
+
 ## Reprodução
 
 ```bash

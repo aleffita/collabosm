@@ -46,6 +46,11 @@ conversa a várias, com fila e lote dinâmico. Os pedidos compartilham o pool de
 Durante o prefill, o gateway envia comentários SSE periódicos e usa uma janela de
 leitura padrão de 60 minutos para a resposta do runtime.
 
+Os perfis Qwen4/vLLM com visão habilitada começam com um limite de oito imagens
+por requisição. O wizard permite ajustar esse número e o catálogo em `/v1/models`
+expõe o valor do runtime em `max_images_per_prompt`. O limite inclui as imagens
+de turnos anteriores que o cliente reenvia.
+
 O acesso local usa SSH multiplexado. A chave local é validada e persiste entre sessões.
 O gateway injeta a credencial interna do runtime sem exibi-la ao harness. Cloudflare
 pode ser ativado/desativado sem recriar a VM; cada novo túnel rotaciona a geração pública.

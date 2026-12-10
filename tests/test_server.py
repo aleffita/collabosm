@@ -221,13 +221,16 @@ def test_qwen4_alias_serves_models_and_responses(make_control, monkeypatch) -> N
         endpoint={"base": "http://127.0.0.1:8080/v1", "key": "test"},
         runtime_configuration={
             "ENGINE": "vllm",
-            "VLLM_LIMIT_MM": '{"image":{"count":1},"video":{"count":0}}',
+            "VLLM_LIMIT_MM": '{"image":{"count":8},"video":{"count":0}}',
             "VLLM_CONTEXT": "1048576",
         },
     )
     request_body = {
         "model": "Qwen4",
-        "input": [{"role": "user", "content": [{"type": "input_image", "image_url": "data:image/png;base64,AA=="}]}],
+        "input": [{"role": "user", "content": [
+            {"type": "input_image", "image_url": "data:image/png;base64,AA=="},
+            {"type": "input_image", "image_url": "data:image/png;base64,AQ=="},
+        ]}],
         "reasoning": {"effort": "xhigh"},
     }
 
@@ -251,6 +254,7 @@ def test_qwen4_alias_serves_models_and_responses(make_control, monkeypatch) -> N
             assert alias["id"] == "Qwen4"
             assert alias["context_window"] == 1048576
             assert alias["input"] == ["text", "image"]
+            assert alias["max_images_per_prompt"] == canonical["max_images_per_prompt"] == 8
             assert "video" not in alias["capabilities"]
             assert alias["reasoningEfforts"] == {"off": "none", "low": "low", "high": "high", "xhigh": "xhigh"}
         assert client.post("/v1/responses", headers=headers, json=request_body).status_code == 200

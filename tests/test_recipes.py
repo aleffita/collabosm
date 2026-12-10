@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 
+import pytest
 from typer.testing import CliRunner
 
 from collabosm import recipes
@@ -69,6 +70,55 @@ def test_hisparse_preserves_fractional_memory_budgets() -> None:
     assert argv[argv.index("--cpu-offload-gb") + 1] == "2.5"
     transfer = json.loads(argv[argv.index("--kv-transfer-config") + 1])
     assert transfer["kv_connector_extra_config"]["host_pool_gib"] == 10.25
+
+
+def test_vllm_cudagraph_capture_override_preserves_slots_and_extra_argv() -> None:
+    reg = recipes.load()
+    row = next(row for row in recipes.flat(reg) if row["id"] == "l4/qwen4-35b-a3b-orca-w4a16-vllm")
+    flag = "--max-cudagraph-capture-size"
+
+    # Without this opt-in, the recipe and its existing launch args stay untouched.
+    assert recipes.normalize_overrides(row, None) == {}
+    base_argv = json.loads(row["env"].get("VLLM_EXTRA_ARGV", "[]"))
+    max_only = recipes.normalize_overrides(row, {"max_cudagraph_capture_size": 32})
+    max_only_argv = json.loads(max_only["VLLM_EXTRA_ARGV"])
+    assert max_only_argv[:-2] == base_argv
+    assert max_only_argv[-2:] == [flag, "32"]
+    for invalid in (0, -1, 1.5, True):
+        with pytest.raises(ValueError, match="max_cudagraph_capture_size must be a positive integer"):
+            recipes.normalize_overrides(row, {"max_cudagraph_capture_size": invalid})
+
+    # The generic capture override can also be reapplied over the HiSparse profile.
+    overrides = recipes.normalize_overrides(row, {
+        "memory_profile": "hisparse",
+        "max_num_seqs": 32,
+        "drafting": "mtp",
+        "spec_tokens": 1,
+        "vision": "gpu",
+        "max_cudagraph_capture_size": 32,
+    })
+    argv = json.loads(overrides["VLLM_EXTRA_ARGV"])
+    assert argv.count(flag) == 1
+    assert argv[argv.index(flag) + 1] == "32"
+    assert "--kv-transfer-config" in argv
+    assert overrides["VLLM_MAX_NUM_SEQS"] == "32"
+    assert overrides["VLLM_DRAFTING"] == "mtp"
+    assert json.loads(overrides["VLLM_SPEC_CONFIG"])["num_speculative_tokens"] == 1
+    assert json.loads(overrides["VLLM_LIMIT_MM"])["image"] == 8
+
+
+def test_vllm_vision_preserves_catalog_limits_and_accepts_an_override() -> None:
+    row = next(r for r in recipes.flat(recipes.load()) if r["id"] == "l4/qwen4-35b-a3b-orca-w4a16-vllm")
+    row["env"]["VLLM_LIMIT_MM"] = '{"image":{"count":8,"width":768},"video":0}'
+    default = recipes.normalize_overrides(row, {"vision": "gpu"})
+    assert json.loads(default["VLLM_LIMIT_MM"]) == {"image": {"count": 8, "width": 768}, "video": 0}
+    custom = recipes.normalize_overrides(row, {"vision": "gpu", "image_limit": 12})
+    assert json.loads(custom["VLLM_LIMIT_MM"]) == {"image": {"count": 12, "width": 768}, "video": 0}
+    disabled = recipes.normalize_overrides(row, {"vision": "none", "image_limit": 12})
+    assert json.loads(disabled["VLLM_LIMIT_MM"]) == {"image": 0, "video": 0}
+    for invalid in (0, -1, 2.5, True):
+        with pytest.raises(ValueError, match="image_limit must be a positive integer"):
+            recipes.normalize_overrides(row, {"vision": "gpu", "image_limit": invalid})
 
 
 def test_normalize_overrides_clamps_614k_to_1m_and_computes_yarn() -> None:
