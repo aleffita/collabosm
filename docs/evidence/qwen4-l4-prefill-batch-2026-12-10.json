@@ -251,5 +251,45 @@
         "isolation_passed": true
       }
     ]
+  },
+  "long_context": {
+    "batch_limit": 2048,
+    "context": 1048576,
+    "gpu_kv_capacity_tokens": 1134952,
+    "requests": {
+      "cold_long": {
+        "input_sha256": "727a0468abdd5d90d0242787478d9f3b80eb6aa9c4353fa290fb66b6f865aca3",
+        "status": "completed",
+        "ttft_s": 656.8088578649986,
+        "elapsed_s": 657.1385117649988,
+        "passphrase_found": true,
+        "prompt_tokens": 779990,
+        "completion_tokens": 10
+      },
+      "short_during_prefill": {
+        "input_sha256": "0de61a08d7fa594dbc9dadf810909ad3d5362a0dff58dae2f2d1904fde5077be",
+        "status": "completed",
+        "ttft_s": 2.8205398930003867,
+        "elapsed_s": 6.2518345860007685,
+        "passphrase_found": true,
+        "prompt_tokens": 50,
+        "completion_tokens": 10
+      },
+      "warm_long": {
+        "input_sha256": "727a0468abdd5d90d0242787478d9f3b80eb6aa9c4353fa290fb66b6f865aca3",
+        "status": "completed",
+        "ttft_s": 3.7151370020001195,
+        "elapsed_s": 4.04881530199782,
+        "passphrase_found": true,
+        "prompt_tokens": 779990,
+        "completion_tokens": 10
+      }
+    },
+    "warm_prefix_tokens_from_engine_counter": 779968,
+    "engine_prompt_tokens": 1560030,
+    "comparison": "qwen4-l4-vllm-prefix64-1m-2026-12-10.json#long_context_probe",
+    "comparison_cold_ttft_s": 808.311,
+    "concurrent_short_offset_s": 63,
+    "note": "The 50-token concurrent probe and exact warm replay have different payloads from the 1024 control's short request and changed warm suffix."
   }
 }

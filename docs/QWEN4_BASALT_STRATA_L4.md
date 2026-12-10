@@ -322,6 +322,26 @@ continua dependendo desse suporte do Qwen4.
 [Seleção de `turns`](https://github.com/KurrynDev13/Basalt-Ada/blob/b79df2a0ecbb5140dec2b426f148a41e443b9c69/src/models/qwen4exp/serve/verify.cpp#L182) ·
 [Yield genérico upstream #1860](https://github.com/jesdga95/basalt/pull/1860).
 
+A revisão Ada `06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca`, posterior ao
+binário usado nas medições, rebasa o fork sobre o upstream 0.7.2+ e aceita
+SM89 no CMake. O adapter reconhece `k8v5` no caminho batelado e oferece
+janelas de 8.192 linhas quando os slots usam lotes numa só GPU. O formato
+do pack continua na versão 2. A próxima execução pode verificar o mesmo
+pack Orca com uma build separada dessa revisão e `--kv k8v5 --kv-pool`.
+O log deve confirmar que o pool cabe e que o scheduler entrou no caminho
+batelado. O caminho genérico de `BYIELD` pode estacionar texto no fim
+de um chunk já confirmado e retomar o mesmo slot após admitir um pedido
+curto. Esse caminho exige cache de prompt e um grid elegível. Qwen4
+ainda herda `prefill_yieldable() = false`, que desativa a interrupção
+dentro do chunk e o anúncio de yield multimodal. Meça a maior pausa
+de um stream já em decode e o TTFT de um pedido novo de 33 tokens
+como controles distintos. O pin anterior registrou 364,55 s para o
+prefill e 301,68 s para o novo pedido.
+[Alvo SM89](https://github.com/KurrynDev13/Basalt-Ada/blob/06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca/cmake/target_arch.cmake) ·
+[Janelas do Qwen4](https://github.com/KurrynDev13/Basalt-Ada/blob/06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca/src/models/qwen4exp/serve/qfn_session.cpp#L550) ·
+[Yield após o chunk](https://github.com/KurrynDev13/Basalt-Ada/blob/06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca/src/program/serve/session_engine.cpp#L2204) ·
+[K8V5 em lotes](https://github.com/jesdga95/basalt/pull/1347).
+
 Um ensaio comunitário na RTX 4060 Ti SM89 comparou `int8` e `k8v4`
 no mesmo pack com 32.680 tokens. `int8` teve prefill de 3.154 tok/s e
 decode de 49,4 tok/s. `k8v4` teve prefill de 2.791 tok/s e decode de
