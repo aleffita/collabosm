@@ -1,0 +1,315 @@
+{
+  "date": "2026-12-10",
+  "gpu": "NVIDIA L4",
+  "same_allocation": true,
+  "model_revision": "a0139e2daef27addbc04bc67d589b35ed56be90c",
+  "runtime_revision": "8fd55d77fceec38d4d3367dbfca98f33733f88fc",
+  "common_profile": {
+    "max_context": 1048576,
+    "max_num_seqs": 32,
+    "max_batched_tokens": 1024,
+    "kv": "nvfp4",
+    "cpu_expert_offload_gib": 9,
+    "gpu_memory_utilization": 0.94,
+    "engram_storage": "ram",
+    "drafting": "mtp",
+    "draft_tokens": 1,
+    "image_limit": 999,
+    "indexer_workspace_mib": 64
+  },
+  "replay": {
+    "path": "/v1/responses",
+    "tool_count": 16,
+    "temperature": 0,
+    "max_output_tokens": 32,
+    "first_event": "response.output_text.delta",
+    "sse": true,
+    "tool_choice": "none",
+    "reasoning_effort": "none",
+    "note": "All payloads, model and profile settings were held constant across both launches except for the two candidate options. The final user message varied within each sequence."
+  },
+  "standard_prefix_cache": {
+    "cold_ttft_s": 17.677,
+    "warm_median_ttft_s": 2.567,
+    "warm_cached_tokens": [
+      12672
+    ],
+    "runs": [
+      {
+        "case": "cold",
+        "input": 14165,
+        "cached": 0,
+        "output": 2,
+        "ttft_s": 17.677
+      },
+      {
+        "case": "stable_turn",
+        "input": 14165,
+        "cached": 12672,
+        "output": 2,
+        "ttft_s": 2.567
+      },
+      {
+        "case": "schema_keys_reordered",
+        "input": 14005,
+        "cached": 0,
+        "output": 32,
+        "ttft_s": 17.585
+      },
+      {
+        "case": "stable_again",
+        "input": 14165,
+        "cached": 12672,
+        "output": 2,
+        "ttft_s": 2.573
+      },
+      {
+        "case": "tools_reordered",
+        "input": 14165,
+        "cached": 0,
+        "output": 32,
+        "ttft_s": 17.733
+      },
+      {
+        "case": "stable_last",
+        "input": 14165,
+        "cached": 12672,
+        "output": 2,
+        "ttft_s": 2.56
+      }
+    ]
+  },
+  "prefix64_shared_checkpoint": {
+    "prefix_match_unit": 64,
+    "enable_mamba_shared_prefix_checkpoint": true,
+    "gpu_kv_pool_tokens": 1159058,
+    "cold_ttft_s": 17.717,
+    "warm_median_ttft_s": 0.935,
+    "warm_cached_tokens": [
+      14144
+    ],
+    "runs": [
+      {
+        "case": "cold",
+        "input": 14165,
+        "cached": 0,
+        "output": 2,
+        "ttft_s": 17.717
+      },
+      {
+        "case": "stable_turn",
+        "input": 14165,
+        "cached": 14144,
+        "output": 2,
+        "ttft_s": 0.96
+      },
+      {
+        "case": "schema_keys_reordered",
+        "input": 14005,
+        "cached": 0,
+        "output": 2,
+        "ttft_s": 17.612
+      },
+      {
+        "case": "stable_again",
+        "input": 14165,
+        "cached": 14144,
+        "output": 32,
+        "ttft_s": 0.933
+      },
+      {
+        "case": "tools_reordered",
+        "input": 14165,
+        "cached": 0,
+        "output": 32,
+        "ttft_s": 17.693
+      },
+      {
+        "case": "stable_last",
+        "input": 14165,
+        "cached": 14144,
+        "output": 32,
+        "ttft_s": 0.935
+      }
+    ]
+  },
+  "draft_load_filter_preflight": {
+    "experiment_patch": "vllm-qwen4-mtp-shard-filter-2026-12-10.patch",
+    "patch_sha256": "08d4bf5885f87ec9a916c3cf080428157f797071fd793052a07b66fe7a4cd225",
+    "wheel_source_sha256": "c6251597653762a6ebd7d0c2b1972f0d3aa9e3f36c5acd5f26e4596f61f2c97e",
+    "checkpoint_names_verified": 96109,
+    "draft_names": 2333,
+    "required_shards": 1,
+    "all_shards": 16,
+    "total_shard_bytes": 42308206794,
+    "draft_shard_bytes": 559911320,
+    "base_model_load_s": 162.11,
+    "draft_load_s_before_filter": 83.69,
+    "patched_start_measured": false
+  },
+  "regression_checks": {
+    "aime2025": {
+      "samples": 4,
+      "total_samples": 4,
+      "accuracy": 0.5,
+      "prompt_tokens": 828,
+      "output_tokens": 6873,
+      "temperature": 0,
+      "seed": 42,
+      "max_tokens": 4096,
+      "reasoning_effort": "high",
+      "limit": 4,
+      "wall_s": 189.75016268200125
+    },
+    "humaneval": {
+      "samples": 12,
+      "total_samples": 12,
+      "accuracy": 1.0,
+      "prompt_tokens": 1949,
+      "output_tokens": 1868,
+      "temperature": 0,
+      "seed": 42,
+      "max_tokens": 1024,
+      "reasoning_effort": "off",
+      "limit": 12,
+      "wall_s": 76.35628385200107
+    },
+    "aime2025_repeat": {
+      "samples": 4,
+      "total_samples": 4,
+      "accuracy": 0.75,
+      "prompt_tokens": 828,
+      "output_tokens": 6631,
+      "temperature": 0,
+      "seed": 42,
+      "max_tokens": 4096,
+      "reasoning_effort": "high",
+      "limit": 4,
+      "wall_s": 175.52751835099843
+    }
+  },
+  "vision_replay": [
+    {
+      "case": "two_images",
+      "status": 200,
+      "elapsed_s": 2.906,
+      "usage": {
+        "input_tokens": 169,
+        "input_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 128,
+          "input_tokens_per_turn": [],
+          "cached_tokens_per_turn": []
+        },
+        "output_tokens": 4,
+        "output_tokens_details": {
+          "reasoning_tokens": 0,
+          "tool_output_tokens": 0,
+          "output_tokens_per_turn": [],
+          "tool_output_tokens_per_turn": []
+        },
+        "total_tokens": 173
+      },
+      "text": "red, blue",
+      "complete": true
+    },
+    {
+      "case": "eight_then_ninth",
+      "status": 200,
+      "elapsed_s": 1.976,
+      "usage": {
+        "input_tokens": 677,
+        "input_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 640,
+          "input_tokens_per_turn": [],
+          "cached_tokens_per_turn": []
+        },
+        "output_tokens": 6,
+        "output_tokens_details": {
+          "reasoning_tokens": 0,
+          "tool_output_tokens": 0,
+          "output_tokens_per_turn": [],
+          "tool_output_tokens_per_turn": []
+        },
+        "total_tokens": 683
+      },
+      "text": "blue, green, blue",
+      "complete": true
+    },
+    {
+      "case": "same_history_different_suffix",
+      "status": 200,
+      "elapsed_s": 2.483,
+      "usage": {
+        "input_tokens": 679,
+        "input_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 640,
+          "input_tokens_per_turn": [],
+          "cached_tokens_per_turn": []
+        },
+        "output_tokens": 23,
+        "output_tokens_details": {
+          "reasoning_tokens": 0,
+          "tool_output_tokens": 0,
+          "output_tokens_per_turn": [],
+          "tool_output_tokens_per_turn": []
+        },
+        "total_tokens": 702
+      },
+      "text": "The first and last history images are both blue. The newly attached color is also blue.\n\nblue blue blue",
+      "complete": true
+    },
+    {
+      "case": "eight_plus_one_distinct_aliases_responses",
+      "status": 200,
+      "elapsed_s": 4.822,
+      "usage": {},
+      "text": "To solve this problem, we need to identify the colors of the images labeled A, B, and C.\n\n1. **Identify Image A:**\n   - Image A is the first image in the sequence.\n   - From the provided information, Image A is a solid red color.\n\n2. **Identify Image B:**\n   - Image B is the eighth image in the sequence.\n   - From the provided information, Image B is a solid green",
+      "complete": false
+    },
+    {
+      "case": "eight_plus_one_distinct_aliases_low",
+      "status": 200,
+      "elapsed_s": 5.163,
+      "usage": {
+        "input_tokens": 698,
+        "input_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 640,
+          "input_tokens_per_turn": [],
+          "cached_tokens_per_turn": []
+        },
+        "output_tokens": 102,
+        "output_tokens_details": {
+          "reasoning_tokens": 89,
+          "tool_output_tokens": 0,
+          "output_tokens_per_turn": [],
+          "tool_output_tokens_per_turn": []
+        },
+        "total_tokens": 800
+      },
+      "text": "A: red; B: green; C: blue",
+      "complete": true
+    },
+    {
+      "case": "eight_plus_one_same_payload_chat",
+      "status": 200,
+      "usage": {
+        "prompt_tokens": 699,
+        "total_tokens": 795,
+        "completion_tokens": 96,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "text": "To solve this problem, let's go to the conclusions step by step.\n1. First, we analyze the reference images that are provided:\n    - The first image is labeled as A.\n    - The eighth image is labeled as B.\n2. Next, we analyze the new image that is provided:\n    - The new image is labeled as C.\n3. Now, we determine the colors of each image:\n    - Image A is red",
+      "complete": null
+    }
+  ],
+  "attribution": {
+    "latency_scope": "A fixed 16-tool text prefix. Request ordering changes and multimodal context need separate controls.",
+    "quality_scope": "Matched published sample settings. AIME scores of 2/4 and 3/4 on repeated runs show run-to-run variation; the prior 1M receipt was 3/4."
+  }
+}
