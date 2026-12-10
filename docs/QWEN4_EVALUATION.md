@@ -239,6 +239,34 @@ origem enquanto o contrato das ferramentas continuar igual. Ordenar
 transparentemente todas as requisições no gateway mudaria o prompt do
 modelo. [Recibo da estabilidade do prefixo](evidence/qwen4-l4-tool-prefix-2026-12-10.json).
 
+O controle de 1M reutilizou a mesma sequência de seis pedidos Responses.
+A variante alterou apenas a unidade de correspondência para 64 tokens e
+habilitou o checkpoint Mamba de prefixo compartilhado. Ambas mantiveram
+9 GiB de UVA, prefill de 1.024, KV NVFP4, MTP de um token, visão e
+32 sequências. [Suporte ao checkpoint híbrido no pin](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/docs/features/automatic_prefix_caching.md#hybrid-mamba-models).
+
+| Perfil 1M | TTFT frio | TTFT quente mediano | Prefixo estável reutilizado |
+| --- | ---: | ---: | ---: |
+| Unidade padrão | 17,68 s | 2,57 s | 12.672 / 14.165 tokens |
+| Unidade 64 e checkpoint compartilhado | 17,72 s | 0,94 s | 14.144 / 14.165 tokens |
+
+A mediana quente cobre três pedidos por configuração e mede o primeiro
+evento de texto no cliente. A variante reutilizou mais 1.472 tokens e
+reduziu a mediana quente em 63,6%. Reordenar chaves dos esquemas ou a lista
+das ferramentas continuou zerando o cache nos dois perfis. A janela de
+1.048.576 foi conferida em `/v1/models` e o pool da variante anunciou
+1.159.058 tokens de KV. O replay de latência tem 14 mil tokens de entrada.
+[Recibo do ensaio pareado de 1M](evidence/qwen4-l4-vllm-prefix64-1m-2026-12-10.json).
+
+A variante fez **2/4 e 3/4** no AIME e **12/12** no HumanEval. Uma
+questão atingiu o teto de 4.096 tokens nas duas repetições do AIME. A
+referência de 1M fez 3/4 e 12/12. O canário de duas imagens passou. Com
+oito imagens no histórico e uma nova, o pedido com rótulos explícitos e
+raciocínio baixo recuperou as três cores. O pedido posicional mais curto
+errou, e as repetições visuais abaixo de 700 tokens não registraram
+tokens de cache reaproveitados. Os resultados qualificam a redução de
+TTFT de prefixos de texto estáveis nesse perfil.
+
 ### Checagem curta de qualidade
 
 O runner Inspect Evals 0.30.0 avaliou as quatro primeiras questões do
@@ -303,7 +331,7 @@ A nova tentativa foi recusada porque a tarefa já estava em andamento.
 [Contrato do quadro Team](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/team/agent-team/README.md) ·
 [Composição Standard](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/bundle/web-app/presets/standard.patch.yml).
 
-## Hipóteses para a próxima janela ociosa da L4
+## Ensaios e próximos controles na L4
 
 1. **TTFT frio.** Repetir o prefixo de 14.182 tokens com lotes de prefill
    de 2.048 e 4.096, com o mesmo contexto, offload, visão e MTP. Medir
@@ -311,27 +339,24 @@ A nova tentativa foi recusada porque a tarefa já estava em andamento.
    conversa quente. Lotes maiores elevam a memória de ativações, então
    a capacidade efetiva do KV também precisa entrar no recibo.
    [Ajuste de chunked prefill](https://docs.vllm.ai/en/stable/configuration/optimization/#performance-tuning-with-chunked-prefill).
-2. **TTFT quente com prefixo compartilhado.** Testar
-   `--prefix-match-unit 64 --enable-mamba-shared-prefix-checkpoint` no
-   vLLM pinado. A unidade precisa dividir os tamanhos dos blocos de todos
-   os grupos. O teste inclui ramificações do mesmo prefixo e mede tokens
-   reaproveitados e pressão de cache. O checkpoint pode reaproveitar
-   parte dos 1.510 tokens que sobraram fora dos seis blocos de 2.112
-   no ensaio atual.
+2. **TTFT quente com prefixo compartilhado.** A medição pareada de 1M
+   acima confirmou o reaproveitamento adicional com a unidade de 64.
+   A unidade precisa dividir os tamanhos dos blocos de todos os grupos.
+   Meça em seguida a pressão de cache com vários prefixos e uma leitura
+   longa concorrente na variante.
    [Cache de prefixo híbrido no pin](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/docs/features/automatic_prefix_caching.md#hybrid-mamba-models).
-3. **Decode solo.** Isolar MTP 2 entre os controles MTP 1 e MTP 3.
-   Coletar taxa de aceitação, latência entre tokens e vazão por conversa
-   com uma conexão e com rajadas de agentes. Manter as 32 sequências
-   disponíveis ao escalonador. Se o teste precisar de folga de VRAM,
-   medir a captura CUDA em um ensaio próprio.
+3. **Decode solo.** O [ensaio com MTP 1 e MTP 2](evidence/qwen4-l4-mtp-depth-2026-12-10.json)
+   já mede aceitação, decode e vazão por conversa em C1 e C4 com 32
+   sequências disponíveis. MTP 2 teve ganho pequeno em C1 e perdeu vazão
+   por conversa em C4. Antes de aumentar a profundidade, meça a captura
+   CUDA separadamente, com os mesmos limites de KV e placement.
    [Qwen4 no vLLM](https://github.com/vllm-project/vllm-project.github.io/blob/main/_posts/2026-12-04-qwen4-35b-a3b.md) ·
    [Tamanhos de captura no pin](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/vllm/config/compilation.py).
-4. **Basalt-Ada.** Preparar na VM um pack derivado do Orca com a torre
-   multimodal e o DFlash2 pinados. Verificar a residência da PLE após
-   prefill longo e usar a mesma carga de conversas dos outros runtimes.
-   O Basalt documenta a geração de um perfil de frequência de experts
-   para escolher os pesos que ficam na VRAM. Medir esse perfil com
-   conversas e ferramentas representativas.
+4. **Basalt-Ada.** O [pack preparado na VM](QWEN4_BASALT_STRATA_L4.md#engram-residente-e-commit-imediato-do-gdn)
+   já tem visão, DFlash2, residência da PLE e medição pareada. Use o mesmo
+   pack para a comparação do scheduler e preserve a prova de latência curta
+   durante prefill longo. O perfil de frequência de experts pode ser testado
+   em outro controle, com conversas e ferramentas representativas.
    [Conversão de packs no Basalt-Ada pinado](https://github.com/KurrynDev13/Basalt-Ada/blob/b79df2a0ecbb5140dec2b426f148a41e443b9c69/README.md#1-converting-gguf-to-a-basalt-pack).
 
 Para pesquisa adicional de cache híbrido, FlashStates preserva estados
@@ -342,13 +367,32 @@ o primeiro controle é o checkpoint híbrido que já existe no vLLM pinado.
 [FlashStates](https://flashstates.ai/) · [PrefixChain](https://arxiv.org/abs/2611.40264).
 
 Para reduzir o recarregamento de perfis, o índice do W4A16 na VM mostrou
-2.333 tensores MTP em um único shard entre 16. O loader do vLLM aceita
-um predicado para pular o payload de shards sem pesos usados pelo modelo.
-O Qwen4Exp MTP atual descarta esses tensores depois que o loader já
-iniciou sua leitura. Uma mudança nesse predicado é candidata a reduzir
-tempo de troca de runtime. Seu efeito esperado se limita à inicialização.
+2.333 tensores MTP num shard de 559.911.320 bytes, entre 16 shards com
+42.308.206.794 bytes ao todo. O Qwen4Exp MTP atual descarta os tensores do
+modelo-alvo depois que a iteração por shards já começou. O patch reaproveita
+a mesma classificação no filtro do loader. Ele se aplica ao arquivo do
+wheel pinado e concordou com a classificação atual nos **96.109 nomes**
+do índice. A verificação usou os metadados do checkpoint e uma cópia
+temporária do código na VM. A medição de tempo de boot exige ainda carregar
+o draft com o patch aplicado em um runtime de ensaio. O log da variante
+de cache registrou 162,11 s na primeira iteração de pesos e 83,69 s na
+segunda, dedicada ao MTP.
+[Patch do filtro de shards](evidence/vllm-qwen4-mtp-shard-filter-2026-12-10.patch) ·
 [Loader no pin](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/vllm/model_executor/model_loader/default_loader.py) ·
 [Classe MTP no pin](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/vllm/models/qwen4_exp/nvidia/mtp.py).
+
+O checkpoint Orca W4A16 pinado é de 6 de dezembro e a Qwen publicou o
+MTP 1207 no dia seguinte. A revisão oficial contém 31 tensores MTP BF16
+em três shards, com 1.717.249.536 bytes de dados MTP. O pin do vLLM
+aceita um `model` separado na configuração de MTP e resolve a quantização
+do drafter a partir de sua própria configuração. O verificador continua
+usando o alvo Orca. O tamanho adicional do drafter pode reduzir o espaço
+do KV. Meça a aceitação por posição e confira a capacidade do pool
+antes de comparar vazão. Um enxerto W4A16 publicado em outro checkpoint
+mostrou melhora na aceitação, que precisa ser repetida no Orca.
+[MTP 1207 oficial](https://huggingface.co/Qwen/Qwen4-35B-A3B/commit/e45bb9529f2e6c3f4c2c91984926a3e1619f296d) ·
+[Configuração especulativa no pin](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/vllm/config/speculative.py) ·
+[Enxerto comunitário em W4A16](https://huggingface.co/jeonghyeon00/Qwen4-35B-A3B-W4A16-FP8PLE-MTP-Updated).
 
 ## Reprodução
 

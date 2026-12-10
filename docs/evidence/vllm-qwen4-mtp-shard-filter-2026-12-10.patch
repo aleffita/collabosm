@@ -1,0 +1,29 @@
+diff --git a/vllm/models/qwen4_exp/nvidia/mtp.py b/vllm/models/qwen4_exp/nvidia/mtp.py
+--- a/vllm/models/qwen4_exp/nvidia/mtp.py
++++ b/vllm/models/qwen4_exp/nvidia/mtp.py
+@@ -504,13 +504,21 @@
+         )
+         return self.logits_processor(self.lm_head, hidden_states)
+ 
++    @staticmethod
++    def _draft_weight_name(name: str) -> str | None:
++        name = _remap_mtp_weight_name(name)
++        if name is None or name.startswith(("lm_head.", "model.embed_tokens.")):
++            return None
++        return name
++
++    def is_unused_checkpoint_weight(self, name: str) -> bool:
++        return self._draft_weight_name(name) is None
++
+     def load_weights(self, weights: Iterable[tuple[str, torch.Tensor]]) -> set[str]:
+         def remap_weight_names():
+             for name, weight in weights:
+-                remapped_name = _remap_mtp_weight_name(name)
+-                if remapped_name is not None and not remapped_name.startswith(
+-                    ("lm_head.", "model.embed_tokens.")
+-                ):
++                remapped_name = self._draft_weight_name(name)
++                if remapped_name is not None:
+                     yield remapped_name, weight
+ 
+         mapper = WeightsMapper(

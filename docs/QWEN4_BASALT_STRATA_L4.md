@@ -309,6 +309,29 @@ já ativo e o TTFT de um novo pedido curto que chega durante o prefill.
 [Correção upstream #1962](https://github.com/jesdga95/basalt/pull/1962) ·
 [Sondagem de concorrência e residência](evidence/qwen4-l4-basalt-eager-ple-2026-12-10.json).
 
+O backport direto de #1962 retornou nove conflitos de arquivos em
+`git apply --check` no pin. Mesmo com os conflitos resolvidos, a geometria
+testada entra no caminho `turns` porque o pin declara que `k8v4` carece de
+kernels de atenção batelada. O guard do upstream pede slots batelados,
+uma GPU, sem divisão por camadas ou peer. Dimensione primeiro um formato
+aceito, como `int8`, para verificar se o pool ainda pode acomodar mais de
+720 mil tokens. O yield de admissão usa `BYIELD` e exige que o adapter
+preserve o estado no limite de chunk. A correção genérica de `BYIELD 0`
+continua dependendo desse suporte do Qwen4.
+[Compatibilidade KV no pin](https://github.com/KurrynDev13/Basalt-Ada/blob/b79df2a0ecbb5140dec2b426f148a41e443b9c69/src/models/qwen4exp/cli/kv_batch.hpp#L7-L18) ·
+[Seleção de `turns`](https://github.com/KurrynDev13/Basalt-Ada/blob/b79df2a0ecbb5140dec2b426f148a41e443b9c69/src/models/qwen4exp/serve/verify.cpp#L182) ·
+[Yield genérico upstream #1860](https://github.com/jesdga95/basalt/pull/1860).
+
+Um ensaio comunitário na RTX 4060 Ti SM89 comparou `int8` e `k8v4`
+no mesmo pack com 32.680 tokens. `int8` teve prefill de 3.154 tok/s e
+decode de 49,4 tok/s. `k8v4` teve prefill de 2.791 tok/s e decode de
+58,6 tok/s. O laboratório também demonstrou recuperação de estado de 512K
+via SSD, com 17,54 s totais na repetição e 233,89 s a frio. Os dados usam
+outro checkpoint quantizado, especulação desligada, Windows e outro
+processador. Motivam medir `int8` e retomada no Orca com o mesmo harness
+e deixam em aberto o custo da movimentação de KV na L4.
+[Benchmark de referência SM89](https://github.com/zefstones/gpu-inference-lab/blob/ef1984433b56b0893a63ecbfa6f827c9ea97ecc8/BENCHMARKS.md).
+
 | Perfil na mesma L4 | Decode C1 mediano | TTFT C1 mediano | Vazão C4 | TTFT C4 p95 | CU por milhão C4 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | vLLM W4A16 | 38,10 tok/s | 5,62 s | 19,65 tok/s | 22,22 s | 38,59 |
