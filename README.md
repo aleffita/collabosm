@@ -46,10 +46,11 @@ conversa a várias, com fila e lote dinâmico. Os pedidos compartilham o pool de
 Durante o prefill, o gateway envia comentários SSE periódicos e usa uma janela de
 leitura padrão de 60 minutos para a resposta do runtime.
 
-Os perfis Qwen4/vLLM com visão habilitada começam com um limite de oito imagens
-por requisição. O wizard permite ajustar esse número e o catálogo em `/v1/models`
-expõe o valor do runtime em `max_images_per_prompt`. O limite inclui as imagens
-de turnos anteriores que o cliente reenvia.
+Os perfis Qwen4/vLLM usam o limite nativo de imagens do runtime. O catálogo em
+`/v1/models` informa o limite efetivo em `max_images_per_prompt`, que inclui as
+imagens reenviadas do histórico. O limite por turno e a compactação do histórico
+são geridos pelo cliente. No DeepSeek Harness, o histórico completo fica
+armazenado na sessão e a compactação reduz o que é reenviado ao modelo.
 
 O acesso local usa SSH multiplexado. A chave local é validada e persiste entre sessões.
 O gateway injeta a credencial interna do runtime sem exibi-la ao harness. Cloudflare

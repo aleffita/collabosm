@@ -372,7 +372,7 @@ function wizard() {
       ),
     )}${isVllm() && cfg.vision === "gpu" ? setting(
       "Imagens por requisição",
-      "Inclui as imagens de turnos anteriores. O perfil do catálogo fornece o valor padrão.",
+      "Opcional. Deixe em branco para usar o limite nativo do vLLM, incluindo todo o histórico reenviado.",
       input("imageLimit", "Limite de imagens por requisição", 1),
     ) : ""}${setting(
       "Drafter",

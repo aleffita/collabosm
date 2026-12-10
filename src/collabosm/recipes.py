@@ -325,15 +325,15 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
         elif engine == "vllm" and vis in ("on", "off", "1", "0", "gpu", "none"):
             if vis in ("on", "1", "gpu"):
                 limits = json.loads(env.get("VLLM_LIMIT_MM") or "{}")
-                image = limits.get("image", 1)
+                image = limits.get("image")
                 count = image.get("count") if isinstance(image, dict) else image
-                if not count:
-                    image = 1
+                if count == 0:
+                    image = None
                 if (image_limit := overrides.get("image_limit")) is not None:
                     if type(image_limit) is not int or image_limit < 1:
                         raise ValueError("image_limit must be a positive integer")
                     image = {**image, "count": image_limit} if isinstance(image, dict) else image_limit
-                out["VLLM_LIMIT_MM"] = json.dumps({"image": image, "video": 0})
+                out["VLLM_LIMIT_MM"] = json.dumps({"video": 0} if image is None else {"image": image, "video": 0})
                 out["VLLM_MM_PROCESSOR_KWARGS"] = env.get("VLLM_MM_PROCESSOR_KWARGS") or json.dumps(
                     {"size": {"longest_edge": 1048576, "shortest_edge": 65536}}
                 )

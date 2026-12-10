@@ -1603,7 +1603,7 @@
     "VLLM_SPARSE_INDEXER_MAX_LOGITS_MB": "64",
     "PYTORCH_ALLOC_CONF": "expandable_segments:True",
     "VLLM_ENGRAM_CONFIG": "{\"cpu_offload\": true, \"disk_offload\": false, \"dp_shared_memory\": false}",
-    "VLLM_LIMIT_MM": "{\"image\": 8, \"video\": 0}",
+    "VLLM_LIMIT_MM": "{\"video\": 0}",
     "VLLM_MM_PROCESSOR_KWARGS": "{\"size\": {\"longest_edge\": 1048576, \"shortest_edge\": 65536}}",
     "VLLM_EXTRA_ARGV": "[\"--offload-backend\", \"uva\", \"--cpu-offload-gb\", \"10\", \"--cpu-offload-params\", \"experts\", \"--attention-config\", \"{\\\"indexer_kv_dtype\\\": \\\"fp8\\\", \\\"hisparse_config\\\": {\\\"device_buffer_size\\\": 4224, \\\"eager_host_mirror\\\": true}}\", \"--kv-transfer-config\", \"{\\\"kv_connector\\\": \\\"HiSparseConnector\\\", \\\"kv_role\\\": \\\"kv_both\\\", \\\"kv_connector_extra_config\\\": {\\\"host_pool_gib\\\": 12}}\"]"
    },
@@ -1646,7 +1646,7 @@
     "VLLM_SPARSE_INDEXER_MAX_LOGITS_MB": "64",
     "PYTORCH_ALLOC_CONF": "expandable_segments:True",
     "VLLM_ENGRAM_CONFIG": "{\"cpu_offload\": true, \"disk_offload\": false, \"dp_shared_memory\": false}",
-    "VLLM_LIMIT_MM": "{\"image\": 8, \"video\": 0}",
+    "VLLM_LIMIT_MM": "{\"video\": 0}",
     "VLLM_MM_PROCESSOR_KWARGS": "{\"size\": {\"longest_edge\": 1048576, \"shortest_edge\": 65536}}",
     "VLLM_EXTRA_ARGV": "[\"--attention-config\", \"{\\\"indexer_kv_dtype\\\": \\\"fp8\\\"}\"]"
    },
@@ -1690,7 +1690,7 @@
     "VLLM_SPARSE_INDEXER_MAX_LOGITS_MB": "64",
     "PYTORCH_ALLOC_CONF": "expandable_segments:True",
     "VLLM_ENGRAM_CONFIG": "{\"cpu_offload\": true, \"disk_offload\": false, \"dp_shared_memory\": false}",
-    "VLLM_LIMIT_MM": "{\"image\": 8, \"video\": 0}",
+    "VLLM_LIMIT_MM": "{\"video\": 0}",
     "VLLM_MM_PROCESSOR_KWARGS": "{\"size\": {\"longest_edge\": 1048576, \"shortest_edge\": 65536}}",
     "VLLM_MIN_VRAM_GIB": 20,
     "VLLM_EXTRA_ARGV": "[\"--offload-backend\", \"uva\", \"--cpu-offload-gb\", \"10\", \"--cpu-offload-params\", \"experts\", \"--attention-config\", \"{\\\"indexer_kv_dtype\\\": \\\"fp8\\\"}\"]"
@@ -1788,7 +1788,7 @@
     "VLLM_SPARSE_INDEXER_MAX_LOGITS_MB": "64",
     "PYTORCH_ALLOC_CONF": "expandable_segments:True",
     "VLLM_ENGRAM_CONFIG": "{\"cpu_offload\": true, \"disk_offload\": false, \"dp_shared_memory\": false}",
-    "VLLM_LIMIT_MM": "{\"image\": 8, \"video\": 0}",
+    "VLLM_LIMIT_MM": "{\"video\": 0}",
     "VLLM_MM_PROCESSOR_KWARGS": "{\"size\": {\"longest_edge\": 1048576, \"shortest_edge\": 65536}}",
     "VLLM_EXTRA_ARGV": "[\"--attention-config\", \"{\\\"indexer_kv_dtype\\\": \\\"fp8\\\"}\"]"
    },
@@ -1838,7 +1838,7 @@
     "VLLM_SPARSE_INDEXER_MAX_LOGITS_MB": "64",
     "PYTORCH_ALLOC_CONF": "expandable_segments:True",
     "VLLM_ENGRAM_CONFIG": "{\"cpu_offload\": true, \"disk_offload\": false, \"dp_shared_memory\": false}",
-    "VLLM_LIMIT_MM": "{\"image\": 8, \"video\": 0}",
+    "VLLM_LIMIT_MM": "{\"video\": 0}",
     "VLLM_MM_PROCESSOR_KWARGS": "{\"size\": {\"longest_edge\": 1048576, \"shortest_edge\": 65536}}",
     "VLLM_EXTRA_ARGV": "[\"--attention-config\", \"{\\\"indexer_kv_dtype\\\": \\\"fp8\\\"}\"]"
    },

@@ -104,7 +104,7 @@ def test_vllm_cudagraph_capture_override_preserves_slots_and_extra_argv() -> Non
     assert overrides["VLLM_MAX_NUM_SEQS"] == "32"
     assert overrides["VLLM_DRAFTING"] == "mtp"
     assert json.loads(overrides["VLLM_SPEC_CONFIG"])["num_speculative_tokens"] == 1
-    assert json.loads(overrides["VLLM_LIMIT_MM"])["image"] == 8
+    assert json.loads(overrides["VLLM_LIMIT_MM"]) == {"video": 0}
 
 
 def test_vllm_vision_preserves_catalog_limits_and_accepts_an_override() -> None:

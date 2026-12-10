@@ -25,6 +25,8 @@ from collabosm.control import ControlPlane
 LOOPBACK_NAMES = ("127.0.0.1", "localhost", "::1", "testserver")
 SSE_PREFILL_KEEPALIVE_S = 15
 QWEN4_ALIAS = "Qwen4"
+# MultiModalConfig.get_limit_per_prompt in the pinned vLLM build.
+VLLM_DEFAULT_MM_LIMIT = 999
 QWEN4_VLLM_REASONING_EFFORTS = {"off": "none", "low": "low", "high": "high", "xhigh": "xhigh"}
 NO_LIVE_SESSION_MSG = (
     "No GPU instance is running: select a recipe in the Control Plane tab and wait for Ready before sending."
@@ -238,13 +240,15 @@ def _enrich_models_payload(raw: bytes, control: ControlPlane) -> bytes:
             with contextlib.suppress(TypeError, ValueError):
                 limits = json.loads(env.get("VLLM_LIMIT_MM") or "{}")
 
-            def count(modality: str) -> int:
+            def count(modality: str, fallback: int = 0) -> int:
                 limit = limits.get(modality) if isinstance(limits, dict) else None
                 if isinstance(limit, dict):
                     limit = limit.get("count")
+                if limit is None:
+                    return fallback
                 return limit if type(limit) is int and limit > 0 else 0
 
-            item["max_images_per_prompt"] = count("image")
+            item["max_images_per_prompt"] = count("image", VLLM_DEFAULT_MM_LIMIT if has_vision else 0)
             has_vision = item["max_images_per_prompt"] > 0
             has_video = count("video") > 0
             if _is_qwen4(mid) or (is_active and _is_qwen4(active_model)):

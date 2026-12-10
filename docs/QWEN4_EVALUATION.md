@@ -186,6 +186,21 @@ resultado mede o perfil como um todo. A janela de 820.000 foi anunciada pelo run
 e conferida pelo gateway. O ensaio de latência usou o prefixo de 14 mil tokens.
 [Recibo do perfil multimodal](evidence/qwen4-l4-multimodal-capabilities-2026-12-10.json).
 
+## Imagens em conversas longas
+
+O Harness admite imagens por mensagem e mantém os anexos como referências
+duráveis. A edição Desktop 0.2.2-rc.5 instalada traz o padrão de 20 imagens
+por mensagem. Na compactação, o cliente preserva o log original da sessão
+e troca parte do histórico enviado ao modelo por um resumo.
+[Armazenamento de anexos](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/docs/subsystems/attachment.md) ·
+[Compactação do Harness](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/compaction/README.md).
+
+A contagem do vLLM se aplica à requisição completa, somando os turnos
+reenviados. As receitas Qwen4 deixam a contagem de imagens no valor nativo
+do vLLM pinado, 999. O contexto e o orçamento de memória continuam
+valendo para as imagens que chegam ao encoder.
+[Configuração multimodal no vLLM pinado](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/vllm/config/multimodal.py).
+
 ## Reprodução
 
 ```bash
