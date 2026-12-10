@@ -11,7 +11,7 @@ HiSparse, MTP desligado e visão desligada ([recibo](evidence/qwen4-l4-1m-hispar
 | --- | --- | --- |
 | Strata upstream v0.2.29 | **Elegível para ensaio primeiro.** Há artefato oficial Linux x86-64/CUDA 13 já fixado e hashado no histórico, Qwen4, API OpenAI, pool de slots, PLE, visão, MTP e DFlash2. O pacote declara SM89; não precisa compilar para testar. A integração local existente configura um slot e precisa de uma configuração de slots maior para avaliar multiplexação. | Preparar somente o pack derivado do Mix-33G já autorizado e executar na janela L4 coordenada pelo responsável do runtime. Fazer 1M individual e carga curta concorrente como gates separados. |
 | Basalt upstream v0.7.2 | **Não elegível como binário SM89.** Há release Linux x86-64, mas o upstream é voltado a Blackwell e a configuração de arquitetura dessa revisão limita o build a SM120/SM121. | Não usar os resultados ou binário do G4 como prova L4. |
-| Basalt-Ada | **Build SM89 confirmada na L4.** Fork MIT para Linux x86-64/CUDA SM89 e Qwen4 que documenta PLE em RAM, visão dinâmica, MTP e DFlash2. | Validar carregamento e decode com o Mix-33G exato. |
+| Basalt-Ada | **Mix-33G derivado com 1M real na L4.** A build SM89 recuperou um marcador em 1.048.423 tokens com um slot. A triagem de 32K registrou 57,0 tok/s de decode. | Manter a tabela Engram integralmente residente, ajustar o orçamento de VRAM para concorrência e validar qualidade. |
 
 ## O que a referência Basalt demonstra
 
@@ -122,6 +122,54 @@ install_dir=$(mktemp -d /content/basalt-install.XXXXXXXX)
 tar -xzf "$archive" -C "$install_dir"
 "$install_dir/basalt-ada-sm89/run-basalt.sh" --help
 ```
+
+## Inferência do Mix-33G na L4
+
+O GGUF original, com 33.102.024.960 bytes, foi verificado antes da conversão. O
+conversor do mesmo commit rodou com `--compat-bf16 --no-vision`. A adaptação
+converte os tensores hC em Q8_0 para BF16. A normalização Qwen4Exp exclui o bloco
+MTP final deste derivado textual. A verificação reportou 1.022 tensores checados,
+zero divergências e 12 seções com checksum válido. O
+[recibo do ensaio](evidence/qwen4-l4-basalt-ada-2026-12-09.json) identifica os
+hashes do GGUF e do pacote derivado.
+
+Com janela de 32.768, `--ple-io ram`, uma requisição ativa e drafting desligado,
+três streams de 256 tokens concluíram. A entrada contava 433 tokens antes da
+formatação de chat e 455 tokens em `usage`. A mediana interna foi de **57,0 tok/s
+de decode** e **0,40 s de TTFT**. O cliente mediu **4,896 s** de tempo total
+mediano. O início do texto visível ocorreu após o primeiro token medido pelo
+engine. A taxa de decode usa `/metrics` do runtime e a latência de ponta a
+ponta usa o cliente. Esse ensaio usa janela e formato de pesos
+diferentes do recibo vLLM de 1M.
+
+O tensor Engram `per_layer_token_embd.weight` tem 10,73 GiB em IQ4_NL. O
+`smaps` mostrou 11.250.304 KiB residentes no mapeamento do pacote após o load,
+correspondentes ao tamanho da tabela. O runtime tocou suas páginas quando
+`mlock` excedeu o limite do processo. As páginas ficaram residentes na amostra
+e sujeitas a eviction. A L4 registrou 20.274 MiB usados de 23.034 MiB.
+
+### Janela de 1M
+
+Com `--max-context 1048576 --kv int8 --kv-resident 20480 --ple-io ram` e
+um slot, o loader reportou 10,31 GiB de KV em RAM pinada além do Engram. O
+primeiro ensaio processou 1.048.550 tokens inéditos e esgotou o limite de 10
+tokens durante o raciocínio, antes de emitir texto. O ensaio seguinte usou
+`reasoning_effort=none`, orçamento de raciocínio 0 e até 128 tokens de saída.
+A API aceitou **1.048.423 tokens de entrada** e recuperou o marcador literal
+colocado antes do preenchimento, com nove tokens de saída, **482,03 s** até o
+primeiro texto e **482,24 s** de ponta a ponta. O runtime reportou zero prefixo
+reutilizado e 37,2 tok/s de decode. Uma solicitação curta subsequente, na mesma
+instância com janela de 1M, gerou 256 tokens a **50,8 tok/s**.
+
+O carregamento tocou toda a tabela Engram em RAM. Após o ensaio longo, a leitura
+de `smaps` encontrou **2.852.140 KiB** residentes no mapeamento do pacote, abaixo
+dos 10,73 GiB da tabela, com `Locked=0`. Assim, a retenção integral do Engram em
+RAM continua pendente para o perfil Basalt-Ada de 1M.
+
+No primeiro ensaio de oito slots, o cache padrão de 10.240 experts ocupou o
+orçamento de VRAM. O engine reduziu o plano a um slot e depois interrompeu o
+carregamento do head com um erro CUDA. A configuração de um slot acima passou
+após reaplicar o runtime na mesma alocação do Colab.
 
 Elegibilidade de cada candidato exige: (1) carregar o hash exato do Mix-33G ou
 receita derivada aprovada, sem trocar pesos silenciosamente; (2) recuperar um
