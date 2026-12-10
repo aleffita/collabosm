@@ -788,3 +788,76 @@ vem depois do patch de controle. A confirmação na L4 precisa repetir o
 mesmo snapshot de 1.048.513 tokens, medir o TTFT dos pedidos sobrepostos
 e confirmar o cancelamento durante a leitura e a integridade do cache.
 [Recibo das verificações em CPU](evidence/qwen4-basalt-async-restore-ram-reservation-2026-12-10.json).
+
+### Reproduzir a sobreposição após recarregar o runtime
+
+O [probe de retomada](../scripts/probe_basalt_restore.py) usa o mesmo
+fixture de 58.248 linhas e os mesmos dois pedidos de 36 tokens do
+[controle](evidence/qwen4-l4-basalt-restore-io-2026-12-10.json).
+Execute pelo WSL com o Qwen4 Orca Mix-33G Basalt já carregado em uma
+L4, contexto de 1.048.576 e cota de disco de 20.480 MiB. A receita usa
+essa cota também para a fila de gravação. Deixe a carga do Harness
+terminar antes de iniciar e reserve o gateway para o ensaio. O contador
+de chamadas ativas é agregado, então tráfego externo pode mudar o
+TTFT e a origem do KV mesmo quando o script parte de um gateway ocioso.
+
+```bash
+uv run --frozen python -m scripts.probe_basalt_restore \
+  --output /tmp/basalt-restore-seed.json
+```
+
+Confira no log nativo que o snapshot foi gravado e que o store privado
+da VM retém os blocos. Completar a geração do marcador confirma o
+fixture, e a gravação ocorre em outra etapa. O engine pode gravar o KV
+durante o período sem requisições ou ao deslocar o histórico. Reaproveite
+a carga `colab-qwen` documentada nesta página se precisar deslocá-lo.
+Confira as gravações antes de parar o runtime. Com o [MCP da VM](MCP.md),
+os seguintes comandos leem apenas a métrica do diretório, as linhas
+relevantes do log e o digest da instalação gerenciada. O stdout do
+Basalt anuncia o caminho do log nativo.
+
+```bash
+du -sB1 /content/models/qwen4-orca-33g-basalt/.basalt-conversations
+engine_log=$(sed -n 's/^\[server\] engine log: //p' /content/serve.log | tail -n 1)
+test -n "$engine_log" && grep -E 'conversation cache: ([0-9]+ tokens to disk|read [0-9]+ tokens from disk)' "$engine_log"
+sha256sum /content/runtime-basalt-qwen4/bin/basalt
+```
+
+Reaplique o runtime na mesma alocação. Para medir com cache de páginas
+Linux frio, use a operação **Parar runtime** e confirme a parada no
+Control Plane. Na VM de teste, `sync` seguido de escrever `1` em
+`/proc/sys/vm/drop_caches` remove páginas limpas do cache do kernel.
+Registre a condição do SO e aplique o perfil de novo na mesma VM.
+Use o digest do binário efetivo em `BASALT_BIN_SHA256`. O replay exige
+o mesmo modelo, sessão e
+endpoint, outro ID de operação e registros de parada e reaplicação.
+[Documentação do kernel Linux](https://www.kernel.org/doc/html/v6.12/admin-guide/sysctl/vm.html#drop-caches).
+
+```bash
+uv run --frozen python -m scripts.probe_basalt_restore \
+  --seed /tmp/basalt-restore-seed.json \
+  --engine-sha256 "$BASALT_BIN_SHA256" \
+  --output /tmp/basalt-restore-replay.json
+```
+
+O replay agenda os dois pedidos curtos aos **+7 s e +14 s** a partir
+da admissão observada pelo gateway e os repete isolados após o restore.
+O resultado inclui atrasos efetivos, TTFT de texto, ordem de término,
+tokens de entrada, saída e cache e validação dos marcadores. Se o longo
+terminar antes de um dos instantes, o recibo registra a janela de
+sobreposição perdida. Em ambas as etapas, `--second-history` inclui um
+histórico independente de cerca de 262K tokens. O replay o lança aos
+**+10 s**, entre os dois pedidos do controle. Confirme espaço e a
+gravação dos dois snapshots antes da recarga. A contagem do segundo
+histórico observada no seed é o controle do replay.
+
+O recibo do cliente deixa a origem do cache como `unverified`. Para
+atribuir a leitura ao SSD, anexe o evento nativo de restore que informe
+o comprimento do prefixo e o tempo de I/O. O hash do binário informado
+pelo operador é comparado ao da release de referência. O ensaio de
+dois históricos ou uma build candidata deve manter a diferença de
+carga ou build junto com os resultados. Para a prova de cancelamento,
+observe a leitura em andamento no engine, interrompa o cliente e
+confirme que a próxima retomada recupera o marcador e o mesmo prefixo.
+O probe só consulta o Control Plane e envia inferência. O cancelamento
+do worker e a validação no Colab continuam sendo etapas do ensaio ao vivo.
