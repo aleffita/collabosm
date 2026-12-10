@@ -413,6 +413,28 @@ de 1,591 CU). Contra o saldo ancorado em 724 CU e o limite de 40 CU, o ledger ma
 11,881 CU usados e 28,119 CU restantes. A sessão e a VM permaneceram ativas.
 [Recibo e detalhes estruturados](evidence/qwen4-l4-1m-hisparse-2026-12-09.json).
 
+### BasinKV para o Orca Mix-33G
+
+BasinKV usa o indexador QSA treinado do Qwen4 e move o KV frio para RAM
+pinada. Um conjunto CLOCK em VRAM concentra os tokens ativos. O índice
+na GPU continua crescendo com o contexto. O relatório do projeto mediu
+**43,6 tok/s de decode e 1.433 tok/s de prefill a 256K na L4** com outro
+GGUF Qwen4, KV host INT8 e uma camada de experts na CPU. O pico observado
+foi de 22.326 MiB de 22.611 MiB utilizáveis. O próprio projeto documenta
+visão e MTP nativo para Qwen4. Os resultados publicados de MTP vêm da A100
+e da MI300X. A janela acima de 720 mil ainda precisa ser medida na L4.
+[Resultados do BasinKV no Qwen4](https://zellige.ai/research/basinkv-qwen4) ·
+[Integração llama.cpp](https://github.com/zellige-ai/basinkv/blob/f5262a7d978e392f50db947af8769dd1ac7e10c1/integrations/llamacpp/README.md).
+
+O patch do BasinKV `f5262a7d978e392f50db947af8769dd1ac7e10c1` passou
+em `--check-only` sobre llama.cpp `15dd330d5529f7fbb158f2b0a9e93cec5fbcf548`
+na VM. O inventário do Orca Mix-33G confirmou QSA, uma camada MTP `blk.40`
+e 11.520.258.048 bytes de Engram IQ4_NL. Esse tensor pertence ao GGUF
+Orca. A tabela FP8 pertence ao W4A16 do vLLM. A triagem testa o Mix-33G
+e o projetor existentes, com KV host INT8, MTP e um slot inicialmente.
+Mede VRAM e residência na RAM, faz o canário visual e verifica o contexto
+em seguida. O número publicado de 256K serve de referência comunitária.
+
 ## Outros aceleradores
 
 O catálogo da CLI instalada anunciou T4, L4, G4, H100 e A100. O wizard exibe as

@@ -267,6 +267,19 @@ errou, e as repetições visuais abaixo de 700 tokens não registraram
 tokens de cache reaproveitados. Os resultados qualificam a redução de
 TTFT de prefixos de texto estáveis nesse perfil.
 
+O perfil de 64 tokens também recuperou o marcador em **779.990 tokens reais**,
+com **808,31 s** até o primeiro token a frio. O turno seguinte alterou a
+pergunta final, reaproveitou **779.968 tokens** segundo os contadores do
+engine e entregou o primeiro token em **3,27 s**. A janela configurada foi
+1.048.576 em ambos. A aceitação da rodada longa depende do prompt e da
+capacidade do KV, que o teste mediu para esse caso. O log registrou o
+Engram FP8 pinado na RAM. Durante o prefill frio, outro pedido de 30
+tokens concluiu com **2,49 s** de TTFT. O Basalt processou o mesmo prompt
+longo em **364,55 s**, com **301,68 s** de TTFT para seu pedido curto
+concorrente de 33 tokens.
+[Recibo vLLM, incluindo os deltas de cache](evidence/qwen4-l4-vllm-prefix64-1m-2026-12-10.json) ·
+[Recibo Basalt com concorrência](evidence/qwen4-l4-basalt-eager-ple-2026-12-10.json).
+
 ### Checagem curta de qualidade
 
 O runner Inspect Evals 0.30.0 avaliou as quatro primeiras questões do
@@ -393,6 +406,37 @@ mostrou melhora na aceitação, que precisa ser repetida no Orca.
 [MTP 1207 oficial](https://huggingface.co/Qwen/Qwen4-35B-A3B/commit/e45bb9529f2e6c3f4c2c91984926a3e1619f296d) ·
 [Configuração especulativa no pin](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/vllm/config/speculative.py) ·
 [Enxerto comunitário em W4A16](https://huggingface.co/jeonghyeon00/Qwen4-35B-A3B-W4A16-FP8PLE-MTP-Updated).
+
+O ensaio do MTP oficial extraiu apenas os 31 tensores em um safetensors
+separado na VM. A validação conferiu SHA-256 dos três arquivos de origem.
+O Control Plane aplicou a configuração mantendo o alvo privado. O vLLM
+resolveu o drafter em BF16 e carregou seu arquivo em **5,28 s**. Depois
+da captura CUDA, restaram **6,49 GiB** de KV contra **6,87 GiB** pedidos
+pela janela de 1.048.576. O engine estimou um máximo de **988.416 tokens**
+nesse perfil. O ensaio de vazão usa 960.000 tokens para dar margem ao pool.
+[Recibo dos pesos e da tentativa de 1M](evidence/qwen4-l4-mtp-1207-2026-12-10.json).
+
+No controle pareado de 960.000 tokens, ambos os drafters completaram
+10/10 pedidos e passaram os cinco testes de isolamento da carga `burst`
+do `colab-qwen`. O aceite por proposta foi praticamente igual. A carga
+preserva o mesmo alvo, GPU, cache NVFP4, prefixo de 64, profundidade de
+draft e limite de sequências.
+
+| Medida na mesma L4 | MTP Orca embutido | MTP 1207 BF16 separado |
+| --- | ---: | ---: |
+| Carregamento do draft | 86,89 s | 5,16 s |
+| Capacidade do pool KV | 1.160.000 tokens | 994.000 tokens |
+| C1 decode mediano | 32,01 tok/s | 29,69 tok/s |
+| C1 TTFT mediano | 8,36 s | 7,96 s |
+| C4 TTFT p95 | 34,37 s | 35,21 s |
+| C4 vazão agregada com prefill | 12,14 tok/s | 14,22 tok/s |
+| Aceitação do MTP | 710/849 | 641/769 |
+
+Essa rodada tem dois turnos por cliente. O MTP 1207 BF16 fica como
+experimento, pois o pool perdeu 166 mil tokens e a taxa de aceitação se
+manteve. O ganho de boot justifica medir o **próprio MTP Orca num
+diretório separado**, reaproveitando o shard W4A16 da mesma revisão.
+[Recibo da carga pareada](evidence/qwen4-l4-mtp-1207-2026-12-10.json).
 
 ## Reprodução
 
