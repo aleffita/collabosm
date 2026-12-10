@@ -1,0 +1,59 @@
+{
+  "date": "2026-12-10",
+  "gpu": "NVIDIA L4",
+  "runtime_commit": "8fd55d77fceec38d4d3367dbfca98f33733f88fc",
+  "checkpoint_revision": "a0139e2daef27addbc04bc67d589b35ed56be90c",
+  "profile": "mtp1_uva_7_25",
+  "context_configured": 820000,
+  "endpoint": "/v1/responses",
+  "tool_count": 16,
+  "tool_choice": "none",
+  "reasoning_effort": "none",
+  "temperature": 0,
+  "max_output_tokens": 32,
+  "notes": "Each request varied its final user message. Warm requests with the original order followed the cold request and the two ordering perturbations.",
+  "runs": [
+    {
+      "case": "cold",
+      "input": 14169,
+      "cached": 0,
+      "output": 2,
+      "ttft_s": 11.584
+    },
+    {
+      "case": "stable_turn",
+      "input": 14169,
+      "cached": 12672,
+      "output": 2,
+      "ttft_s": 1.798
+    },
+    {
+      "case": "schema_keys_reordered",
+      "input": 14009,
+      "cached": 0,
+      "output": 2,
+      "ttft_s": 11.591
+    },
+    {
+      "case": "stable_again",
+      "input": 14169,
+      "cached": 12672,
+      "output": 32,
+      "ttft_s": 1.792
+    },
+    {
+      "case": "tools_reordered",
+      "input": 14169,
+      "cached": 0,
+      "output": 32,
+      "ttft_s": 11.638
+    },
+    {
+      "case": "stable_last",
+      "input": 14169,
+      "cached": 12672,
+      "output": 32,
+      "ttft_s": 1.802
+    }
+  ]
+}

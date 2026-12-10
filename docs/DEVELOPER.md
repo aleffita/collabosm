@@ -4,6 +4,16 @@ Execute servidor/Colab no WSL Linux com `uv sync --frozen`. D: aparece como
 `/mnt/d/repos/collabosm`. Git/GitHub CLI do Windows pode operar o mesmo checkout.
 Não compartilhar uma venv entre Python Windows e Linux.
 
+Quando o checkout também for usado pelo Python do Windows, coloque a venv
+do servidor no filesystem Linux para que o `uv` do Windows não a recrie.
+O estado do Colab e a alocação continuam no diretório de estado do servidor.
+
+```bash
+export UV_PROJECT_ENVIRONMENT="$HOME/.local/share/collabosm-venv"
+uv sync --frozen
+uv run --frozen collabosm serve
+```
+
 ## Recursos e transições
 
 | Recurso | Identidade/estado | Fonte |
