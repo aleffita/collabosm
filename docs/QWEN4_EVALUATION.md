@@ -143,6 +143,11 @@ prefill no denominador quando reportam CU por milhão de tokens.
 [llama.cpp b13099](RUNTIME_MEMORY.md#medições-locais-o-que-foi-observado) ·
 [llama.cpp com BasinKV](evidence/qwen4-l4-basinkv-2026-12-10.json).
 
+O ensaio de [retomada em disco no Basalt](QWEN4_BASALT_STRATA_L4.md#retomada-de-conversas-com-o-cache-em-disco)
+registra a latência de reutilizar o KV em VRAM, remontá-lo da RAM e
+lê-lo após recarregar o runtime. A comparação usa o mesmo corpo de
+1.048.514 tokens nas quatro medições.
+
 Use o mesmo Orca W4A16 ou um derivado rastreável do Mix-33G em cada candidato.
 O alvo operacional é acima de 720 mil tokens, com visão e speculative
 decoding no mesmo perfil. O Basalt-Ada gerenciado permite selecionar a janela

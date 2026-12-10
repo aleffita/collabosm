@@ -61,15 +61,25 @@ def test_qwen4_vllm_cache_layout_is_explicit_and_reversible() -> None:
 
 
 def test_basalt_context_override_preserves_the_qualified_launch_profile() -> None:
-    row = next(row for row in recipes.flat(recipes.load()) if row["id"] == "l4/qwen4-35b-a3b-orca-33g-basalt")
+    reg = recipes.load()
+    row = next(row for row in recipes.flat(reg) if row["id"] == "l4/qwen4-35b-a3b-orca-33g-basalt")
     assert recipes.normalize_overrides(row, {"context": 820000}) == {}
     assert recipes.normalize_overrides(row, {"context": "820000"}) == {}
     assert recipes.normalize_overrides(row, {"context": 1048576}) == {"BASALT_CONTEXT": "1048576"}
     for invalid in (4095, 1048577, 820000.5, True):
         with pytest.raises(ValueError, match="Basalt context must be an integer"):
             recipes.normalize_overrides(row, {"context": invalid})
-    with pytest.raises(ValueError, match="only supports a context override"):
+    with pytest.raises(ValueError, match="supports context and disk_cache_mib"):
         recipes.normalize_overrides(row, {"context": 1048576, "kv": "fp16"})
+    assert recipes.normalize_overrides(row, {"disk_cache_mib": 0}) == {}
+    overrides = recipes.normalize_overrides(row, {"context": 1048576, "disk_cache_mib": 20480})
+    assert overrides == {
+        "BASALT_CONTEXT": "1048576", "BASALT_DISK_CACHE_MIB": "20480",
+    }
+    vm_env = recipes.render_vmenv(reg, row["id"], overrides)
+    assert "export BASALT_DISK_CACHE_MIB=20480\n" in vm_env
+    with pytest.raises(ValueError, match="Basalt disk_cache_mib must be an integer"):
+        recipes.normalize_overrides(row, {"disk_cache_mib": -1})
 
 
 def test_hisparse_preserves_fractional_memory_budgets() -> None:
