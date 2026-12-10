@@ -1,10 +1,9 @@
 # Basalt, Basalt-Ada e Strata para Qwen4 Orca na L4
 
-Pesquisa estática em 2026-12-09. O recibo vLLM da mesma L4 continua sendo a
-referência operacional: 1.048.550 tokens de entrada, marcador recuperado, 8
+Pesquisa e build de prova em 2026-12-09. O recibo vLLM da mesma L4 continua sendo a
+referência operacional, com 1.048.550 tokens de entrada, marcador recuperado, oito
 pedidos curtos sobrepostos, depois ondas 1 → 32 → 1 e 43,992 tok/s solo com
 HiSparse, MTP desligado e visão desligada ([recibo](evidence/qwen4-l4-1m-hisparse-2026-12-09.json)).
-Não medi Basalt ou Strata na L4 nesta frente.
 
 ## Veredictos
 
@@ -12,7 +11,7 @@ Não medi Basalt ou Strata na L4 nesta frente.
 | --- | --- | --- |
 | Strata upstream v0.2.29 | **Elegível para ensaio primeiro.** Há artefato oficial Linux x86-64/CUDA 13 já fixado e hashado no histórico, Qwen4, API OpenAI, pool de slots, PLE, visão, MTP e DFlash2. O pacote declara SM89; não precisa compilar para testar. A integração local existente configura um slot e precisa de uma configuração de slots maior para avaliar multiplexação. | Preparar somente o pack derivado do Mix-33G já autorizado e executar na janela L4 coordenada pelo responsável do runtime. Fazer 1M individual e carga curta concorrente como gates separados. |
 | Basalt upstream v0.7.2 | **Não elegível como binário SM89.** Há release Linux x86-64, mas o upstream é voltado a Blackwell e a configuração de arquitetura dessa revisão limita o build a SM120/SM121. | Não usar os resultados ou binário do G4 como prova L4. |
-| Basalt-Ada | **Build de prova elegível, sem binário oficial.** Fork MIT explícito para Linux x86-64/CUDA SM89 e Qwen4; também documenta PLE em RAM, visão dinâmica, MTP e DFlash2. A conversão exata do Mix-33G ainda precisa passar no loader. | Após a janela de streams, compilar o pin abaixo na própria VM b27b19, sem reiniciar a VM. |
+| Basalt-Ada | **Build SM89 confirmada na L4.** Fork MIT para Linux x86-64/CUDA SM89 e Qwen4 que documenta PLE em RAM, visão dinâmica, MTP e DFlash2. | Validar carregamento e decode com o Mix-33G exato. |
 
 ## O que a referência Basalt demonstra
 
@@ -82,26 +81,47 @@ engines; só usar uma derivação autorizada do Orca e identificar seu hash.
 
 ## Build Basalt-Ada e gates de elegibilidade
 
-O preflight somente leitura em b27b19 confirmou L4 23.034 MiB, driver 580.82.07,
-CUDA 13.0.88, GCC 13.3, CMake 3.31.10, GLIBC 2.39 e 178 GiB livres em `/`.
-Ninja falta, mas Linux pode usar o gerador Makefiles. Com vLLM carregado havia
-1,9 GiB de RAM disponível, sem swap: não iniciar build nessa condição. Após os
-streams e unload coordenado do processo vLLM (sem reiniciar nem liberar a VM),
-o candidato pinado é:
+O preflight em b27b19 confirmou L4 de 23.034 MiB, driver 580.82.07, CUDA 13.0.88,
+GCC 13.3, CMake 3.31.10, GLIBC 2.39 e 178 GiB livres em `/`. Com vLLM carregado,
+havia 1,9 GiB de RAM disponível e zero swap. A compilação começou após a conclusão
+dos streams e a parada do processo vLLM. A alocação e os caches foram preservados.
 
 ```bash
 git clone --filter=blob:none https://github.com/KurrynDev13/Basalt-Ada.git /content/basalt-ada
 git -C /content/basalt-ada checkout b79df2a0ecbb5140dec2b426f148a41e443b9c69
-cmake -S /content/basalt-ada -B /content/basalt-ada/build-sm89 \
+cmake -S /content/basalt-ada -B /content/basalt-ada/build-sm89 -G "Unix Makefiles" \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=89 \
   -DBASALT_MODELS=qwen4exp
 cmake --build /content/basalt-ada/build-sm89 --target basalt -j2
 ```
 
-Clone, build, conversões e packs ficam em `/content` da VM, nunca no checkout
-Windows/WSL. Antes de compilar, confirmar `make`, Python e o espaço livre; depois
-registrar logs, versão, SHA do binário e `cuobjdump` com código SM89. Ainda não
-foi compilado nem executado nesta investigação.
+Clone, compilação e empacotamento ocorreram em `/content` da VM. O binário tem
+186.760.696 bytes e SHA-256
+`c338b52e3ab2a2f43d5879d6478575e444be316e0cf16ae0d43fd4dabee4fb74`.
+`cuobjdump` listou 103 cubins SM89 e `basalt --gpu-plan --gpu 0` identificou a L4.
+Um kernel CUDA independente, compilado para SM89, retornou o marcador esperado
+`0x89bada7a` na GPU. A versão embutida do executável é 0.5.7. O identificador
+reprodutível é o commit acima, pois a CLI rejeita `--version`.
+
+O [recibo do pacote](evidence/basalt-ada-sm89-build-2026-12-09.json) fixa o tarball
+v3 de 508.170.060 bytes, com executável, launcher, licença, recibo e bibliotecas
+CUDA de usuário. Os links SONAME relativos resolvem as três bibliotecas a partir
+do diretório extraído. No Colab, o launcher usa também o driver compatível do
+host em `/usr/local/cuda-13.0/compat` quando disponível. Sem esse caminho, o teste
+isolado retornou `cudaErrorInsufficientDriver`. A réplica no Drive aguarda o
+consentimento de montagem do Colab. Para reutilizar a build numa VM L4 compatível,
+verifique o arquivo antes da extração:
+
+```bash
+set -euo pipefail
+sha=0c78ec44e46ba26f206dda4a00e109da93e6b3459c677e3ca484d63ac73a2eaa
+archive="/content/drive/MyDrive/collabosm/runtimes/sha256/$sha/basalt-ada-sm89-b79df2a-sm89-v3.tar.gz"
+test "$(stat -c %s "$archive")" = 508170060
+printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
+install_dir=$(mktemp -d /content/basalt-install.XXXXXXXX)
+tar -xzf "$archive" -C "$install_dir"
+"$install_dir/basalt-ada-sm89/run-basalt.sh" --help
+```
 
 Elegibilidade de cada candidato exige: (1) carregar o hash exato do Mix-33G ou
 receita derivada aprovada, sem trocar pesos silenciosamente; (2) recuperar um
