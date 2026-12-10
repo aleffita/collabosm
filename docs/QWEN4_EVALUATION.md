@@ -35,6 +35,18 @@ Em ensaios de janela maior, registre a nova cardinalidade e confirme o marcador
 com a entrada preenchida e um pedido curto sobreposto. A tabela de
 [Basalt na L4](QWEN4_BASALT_STRATA_L4.md) vincula os controles aos recibos.
 
+Para checar regressão entre candidatos do Basalt, execute as mesmas amostras
+do controle de 1M no runtime já carregado. O avaliador fixa a revisão do Orca
+Mix-33G para `--profile basalt` e confere a alocação e a configuração ao início
+e ao fim de cada suíte. Cada amostra registra acerto, motivo de parada e tokens
+gerados. A configuração padrão do avaliador continua sendo o vLLM com W4A16.
+[Recibo de controle do Basalt](evidence/qwen4-l4-basalt-conversation-cache-2026-12-10.json).
+
+```bash
+uv run --script scripts/evaluate_qwen4.py --profile basalt --suite aime2025 --limit 4 --out /tmp/qwen4-aime
+uv run --script scripts/evaluate_qwen4.py --profile basalt --suite humaneval --limit 12 --out /tmp/qwen4-humaneval
+```
+
 Os ensaios usam uma GPU por vez. A próxima alocação começa após o Colab confirmar
 a liberação da anterior. As comparações de custo usam taxas observadas na conta
 e escalas iguais de concorrência. O cálculo inclui prefill e decode no tempo da rajada.

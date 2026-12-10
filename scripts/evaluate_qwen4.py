@@ -20,20 +20,24 @@ import httpx
 ROOT = "http://127.0.0.1:3020"
 REFERENCE = "2bc882644237e667585dae8e8912499b60d0dfeb"
 REFERENCE_SHA256 = "1d3cd21a4a5c1218136e91b584ac15a03ab47fe6ea54e8ffdc937ce44b9d9341"
-MODEL_REVISION = "a0139e2daef27addbc04bc67d589b35ed56be90c"
+PROFILES = {
+    "vllm": ("vllm", "a0139e2daef27addbc04bc67d589b35ed56be90c", "VLLM_CONTEXT"),
+    "basalt": ("basalt-qwen4", "159226e3013b97f8d253ed12e81953cfa95db83a", "BASALT_CONTEXT"),
+}
 
 
-def status(context: int) -> dict:
+def status(context: int, profile: str) -> dict:
     response = httpx.get(f"{ROOT}/control/status", timeout=20, trust_env=False)
     response.raise_for_status()
     response_data = response.json()
     if response_data["stage"] != "ready" or not response_data.get("allocation"):
         raise SystemExit("Open the requested test profile before running this evaluation")
     runtime = response_data.get("runtime_configuration") or {}
-    if runtime.get("MODEL_REVISION") != MODEL_REVISION:
-        raise SystemExit("This comparison uses the pinned private W4A16 checkpoint")
-    if str(runtime.get("VLLM_CONTEXT")) != str(context):
-        raise SystemExit(f"This comparison requires the {context:,}-token vLLM configuration")
+    engine, revision, context_key = PROFILES[profile]
+    if runtime.get("ENGINE") != engine or runtime.get("MODEL_REVISION") != revision:
+        raise SystemExit(f"This comparison requires the pinned {profile} model and runtime")
+    if str(runtime.get(context_key)) != str(context):
+        raise SystemExit(f"This comparison requires the {context:,}-token {profile} configuration")
     return response_data
 
 
@@ -112,18 +116,19 @@ def main() -> None:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--reference", type=Path)
     parser.add_argument("--suite", choices=("all", "workload", "aime2025", "humaneval"), default="all")
+    parser.add_argument("--profile", choices=PROFILES, default="vllm", help="Pinned runtime/model pair to evaluate")
     parser.add_argument("--limit", type=int, help="Optional development subset for each Inspect task")
     parser.add_argument("--context", type=int, default=1048576, help="Expected configured context window")
     args = parser.parse_args()
     if args.suite in ("all", "workload") and not args.reference:
         parser.error("--reference is required for the colab-qwen workload")
     args.out.mkdir(parents=True, exist_ok=True)
-    initial = status(args.context)
+    initial = status(args.context, args.profile)
     endpoint = initial["allocation"]["endpoint"]
     os.environ["COLLABOSM_API_KEY"] = initial["local_key"]
     os.environ["COLLABOSM_BASE_URL"] = f"{ROOT}/v1"
     report = {
-        "recipe": initial["selected"], "model": initial["live_model"],
+        "profile": args.profile, "recipe": initial["selected"], "model": initial["live_model"],
         "runtime": initial["runtime_configuration"],
         "gpu_shape": (initial.get("machine") or {}).get("gpu"),
         "host_ram": (initial.get("machine") or {}).get("ram"),
@@ -132,7 +137,7 @@ def main() -> None:
     summary_path = args.out / "summary.json"
     suites = ("workload", "aime2025", "humaneval") if args.suite == "all" else (args.suite,)
     for suite in suites:
-        before = status(args.context)
+        before = status(args.context, args.profile)
         if before["allocation"]["endpoint"] != endpoint or before["runtime_configuration"] != report["runtime"]:
             raise SystemExit("The measured runtime changed between suites")
         billing_start = observation(before)
@@ -142,7 +147,7 @@ def main() -> None:
         else:
             result = run_quality(suite, report["model"], args.out, args.limit)
         elapsed = time.monotonic() - started
-        after = status(args.context)
+        after = status(args.context, args.profile)
         if after["allocation"]["endpoint"] != endpoint or after["runtime_configuration"] != report["runtime"]:
             raise SystemExit("The measured runtime changed during the suite")
         report["suites"][suite] = {
