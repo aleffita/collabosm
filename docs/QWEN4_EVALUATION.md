@@ -138,10 +138,11 @@ longo, a rajada 1 → 8 → 1 e os testes publicados de qualidade. Registre
 o método de medição, a taxa de aceitação do drafter, o pico de RAM e VRAM e
 a residência do Engram depois do prefill.
 
-Para o Basalt-Ada, o próximo pack deriva do mesmo Mix-33G e incorpora o
-projetor BF16 da família Qwen4 e o DFlash2 pinado. O ensaio começa com KV
-`q4_0`, visão e oito slots solicitados. O planner precisa comprovar os slots
-antes da rajada. O teste separado do MTP do Orca depende de preparar a cauda
+O novo pack do Basalt-Ada preserva o Mix-33G e acrescenta o projetor BF16
+e o DFlash2 pinado. O primeiro ensaio com KV `k8v4` confirmou quatro slots
+elásticos e mediu a mesma rajada usada no vLLM. A visão com histórico
+passou com especulação desativada. Com DFlash2, o histórico visual causou
+um erro CUDA. O teste separado do MTP do Orca depende de preparar a cauda
 `blk.40` como drafter. O llama.cpp reutiliza o GGUF e o release b13099, com
 smoke curto antes de gastar tempo no contexto longo.
 [Rota de conversão do Basalt-Ada](https://github.com/KurrynDev13/Basalt-Ada/tree/b79df2a0ecbb5140dec2b426f148a41e443b9c69) ·
