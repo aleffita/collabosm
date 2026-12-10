@@ -1696,7 +1696,7 @@
    "id": "l4/qwen4-35b-a3b-orca-33g-basalt",
    "gpu": "l4",
    "model": "qwen4-35b-a3b-orca-33g-basalt",
-   "status": "unmeasured",
+   "status": "verified",
    "eta_min": 12,
    "env": {
     "BASALT_CONTEXT": 820000

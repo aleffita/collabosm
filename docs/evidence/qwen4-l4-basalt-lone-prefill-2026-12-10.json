@@ -109,6 +109,35 @@
       "ttft_s": 1.558
     }
   },
+  "managed_gateway": {
+    "recipe": "l4/qwen4-35b-a3b-orca-33g-basalt",
+    "switched_from": "l4/qwen4-35b-a3b-orca-w4a16-vllm",
+    "allocation_preserved": true,
+    "pack_reused_by_digest_receipt": true,
+    "models_routes": ["/models", "/v1/models"],
+    "alias": "Qwen4",
+    "context_window": 820000,
+    "modalities": ["text", "image"],
+    "reasoning_efforts": ["off", "low", "high", "xhigh"],
+    "vision_history": {
+      "history_images": 8,
+      "new_images": 1,
+      "observed_colors": ["red", "green", "blue"],
+      "ttft_s": 2.217
+    },
+    "deepseek_harness": {
+      "transport": "ACP via the local Responses API",
+      "provider_capabilities_from": "/v1/models",
+      "selected_effort": "low",
+      "stop_reason": "end_turn",
+      "expected_marker_received": true
+    },
+    "colab_qwen_burst": [
+      { "concurrency": 1, "completed": 2, "isolation_passed": true, "decode_tps_p50": 92.965, "ttft_ms_p50": 2687.195, "ttft_ms_p95": 3395.131, "aggregate_output_tps": 36.5, "output_tokens": 323, "prefix_cache_hit_rate": 0.4325 },
+      { "concurrency": 4, "completed": 8, "isolation_passed": true, "decode_tps_p50": 37.05, "ttft_ms_p50": 7771.8, "ttft_ms_p95": 10309.012, "aggregate_output_tps": 46.87, "output_tokens": 1055, "prefix_cache_hit_rate": 0.4196 },
+      { "concurrency": 1, "completed": 2, "isolation_passed": true, "decode_tps_p50": 93.635, "ttft_ms_p50": 2656.465, "ttft_ms_p95": 3078.399, "aggregate_output_tps": 33.55, "output_tokens": 279, "prefix_cache_hit_rate": 0.408 }
+    ]
+  },
   "colab_qwen_burst": {
     "same_run_salt_as_loaded_model_control": "l4-orca-overnight-v2",
     "levels": [
