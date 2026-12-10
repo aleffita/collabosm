@@ -113,6 +113,40 @@ com raciocínio alto e limite de 4.096 tokens de saída. Uma geração atingiu
 esse limite. São testes de regressão do perfil servido. As suítes completas
 contêm 164 e 30 tarefas, respectivamente.
 
+## Comparação de runtimes na L4
+
+| Runtime e pesos | Decode curto na L4 | Contexto com marcador recuperado | Concorrência e Engram |
+| --- | --- | --- | --- |
+| vLLM HiSparse, Orca W4A16 | 43,992 tok/s, mediana de três streams de 256 tokens medida no cliente | 1.048.550 tokens de entrada | Rajadas 1 → 32 → 1 e oito pedidos concluídos durante o prefill longo. Engram FP8 pinado na RAM. |
+| Basalt-Ada SM89, derivado do Orca Mix-33G | 50,8 tok/s no engine em um pedido curto pós-1M. A triagem 32K teve mediana de 57,0 tok/s. | 1.048.423 tokens de entrada | Um slot. O mapeamento residente diminuiu após o prefill longo e não houve comprovação de retenção integral do Engram. |
+| llama.cpp b13099, Orca Mix-33G | 12,285 tok/s num ensaio de 52 tokens de entrada e 96 de saída. Outro ensaio, com cache de experts, mediu 11,904 tok/s. | Janela de 1.048.576 reportada por `/props`. O ensaio de preenchimento segue pendente. | Um slot na configuração observada. A residência integral do Engram e a sequência 1 → 8 → 1 seguem pendentes. |
+
+As primeiras duas linhas têm janela configurada de 1M e usam métricas de
+decode diferentes. O Basalt-Ada também tem outra representação dos pesos. O
+smoke do llama.cpp usa uma carga menor. Compare a vazão de ponta a ponta e o
+custo apenas após repetir a mesma carga. Os dados NVFP4 acima mantêm o
+prefill no denominador quando reportam CU por milhão de tokens.
+[vLLM](evidence/qwen4-l4-1m-hisparse-2026-12-09.json) ·
+[Basalt-Ada](evidence/qwen4-l4-basalt-ada-2026-12-09.json) ·
+[llama.cpp](RUNTIME_MEMORY.md#medições-locais-o-que-foi-observado).
+
+Use o mesmo Orca W4A16 ou um derivado rastreável do Mix-33G em cada candidato.
+O alvo operacional atualizado é acima de 720 mil tokens, com visão e
+speculative decoding no mesmo perfil. A janela de 1M permanece como ensaio
+de pesquisa. Para comparar, faça a triagem curta antes de executar o marcador
+longo, a rajada 1 → 8 → 1 e os testes publicados de qualidade. Registre
+o método de medição, a taxa de aceitação do drafter, o pico de RAM e VRAM e
+a residência do Engram depois do prefill.
+
+Para o Basalt-Ada, o próximo pack deriva do mesmo Mix-33G e incorpora o
+projetor BF16 da família Qwen4 e o DFlash2 pinado. O ensaio começa com KV
+`q4_0`, visão e oito slots solicitados. O planner precisa comprovar os slots
+antes da rajada. O teste separado do MTP do Orca depende de preparar a cauda
+`blk.40` como drafter. O llama.cpp reutiliza o GGUF e o release b13099, com
+smoke curto antes de gastar tempo no contexto longo.
+[Rota de conversão do Basalt-Ada](https://github.com/KurrynDev13/Basalt-Ada/tree/b79df2a0ecbb5140dec2b426f148a41e443b9c69) ·
+[Receitas do Colab](../src/collabosm/data/recipes.json).
+
 ## Referências de desempenho da comunidade
 
 O Basalt publica **500 t/s de decode em conversa** numa RTX 5090 a 400 W com
