@@ -219,6 +219,48 @@ imagem e recuperou o marcador original. O teste usou uma janela menor no
 cliente e um limiar de compactação próprio para exercitar o fluxo em três turnos.
 O runtime continuou com a janela de 820.000 tokens.
 
+## Delegação no DeepSeek Harness
+
+No Desktop 0.2.2-rc.5, o preset Minimal pode expor o quadro Team quando o
+modo de equipe está ligado. O preset Standard também expõe `subagent`,
+`subagent_fork` e as ferramentas de controle dos agentes. A trajetória
+do teste com Qwen4/Responses mostrou apenas as ferramentas do quadro.
+O primeiro `claim` reservou a tarefa para o lead e avançou sua revisão.
+A nova tentativa foi recusada porque a tarefa já estava em andamento.
+[Contrato do quadro Team](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/team/agent-team/README.md) ·
+[Composição Standard](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/bundle/web-app/presets/standard.patch.yml).
+
+## Hipóteses para a próxima janela ociosa da L4
+
+1. **TTFT frio.** Repetir o prefixo de 14.182 tokens com lotes de prefill
+   de 2.048 e 4.096, com o mesmo contexto, offload, visão e MTP. Medir
+   TTFT isolado e a latência de decode quando um prefill concorre com uma
+   conversa quente. Lotes maiores elevam a memória de ativações, então
+   a capacidade efetiva do KV também precisa entrar no recibo.
+   [Ajuste de chunked prefill](https://docs.vllm.ai/en/stable/configuration/optimization/#performance-tuning-with-chunked-prefill).
+2. **TTFT quente com prefixo compartilhado.** Testar
+   `--prefix-match-unit 64 --enable-mamba-shared-prefix-checkpoint` no
+   vLLM pinado. A unidade precisa dividir os tamanhos dos blocos de todos
+   os grupos. O teste inclui ramificações do mesmo prefixo e mede tokens
+   reaproveitados e pressão de cache. O checkpoint pode reaproveitar
+   parte dos 1.510 tokens que sobraram fora dos seis blocos de 2.112
+   no ensaio atual.
+   [Cache de prefixo híbrido no pin](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/docs/features/automatic_prefix_caching.md#hybrid-mamba-models).
+3. **Decode solo.** Isolar MTP 2 entre os controles MTP 1 e MTP 3.
+   Coletar taxa de aceitação, latência entre tokens e vazão por conversa
+   com uma conexão e com rajadas de agentes. Manter as 32 sequências
+   disponíveis ao escalonador. Se o teste precisar de folga de VRAM,
+   medir a captura CUDA em um ensaio próprio.
+   [Qwen4 no vLLM](https://github.com/vllm-project/vllm-project.github.io/blob/main/_posts/2026-12-04-qwen4-35b-a3b.md) ·
+   [Tamanhos de captura no pin](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/vllm/config/compilation.py).
+4. **Basalt-Ada.** Preparar na VM um pack derivado do Orca com a torre
+   multimodal e o DFlash2 pinados. Verificar a residência da PLE após
+   prefill longo e usar a mesma carga de conversas dos outros runtimes.
+   O Basalt documenta a geração de um perfil de frequência de experts
+   para escolher os pesos que ficam na VRAM. Medir esse perfil com
+   conversas e ferramentas representativas.
+   [Conversão de packs no Basalt-Ada pinado](https://github.com/KurrynDev13/Basalt-Ada/blob/b79df2a0ecbb5140dec2b426f148a41e443b9c69/README.md#1-converting-gguf-to-a-basalt-pack).
+
 ## Reprodução
 
 ```bash
