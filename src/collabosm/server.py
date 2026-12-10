@@ -664,6 +664,13 @@ def create_app(
                             if model:
                                 payload["model"] = model
                             control.note_outgoing_model(payload.get("model"))
+                            runtime = status.get("runtime_configuration") or {}
+                            tools = payload.get("tools")
+                            if runtime.get("ENGINE") == "basalt-qwen4" and isinstance(tools, list):
+                                # The Qwen4 encoder writes these objects into the prompt in insertion order.
+                                for index, tool in enumerate(tools):
+                                    if isinstance(tool, dict) and tool.get("type") == "function":
+                                        tools[index] = json.loads(json.dumps(tool, sort_keys=True))
                             body = json.dumps(payload).encode("utf-8")
             control.touch()
         return await _proxy(request, body=body)
