@@ -461,6 +461,14 @@ tokens e o TTFT mediano ficou em 0,94 s, próximo do controle embutido.
 Mudar a ordem das ferramentas ou das chaves eliminou o hit nos dois
 perfis. [Recibo do MTP original separado](evidence/qwen4-l4-mtp-sidecar-2026-12-10.json).
 
+Os controles mantiveram **12/12 no HumanEval** e recuperaram as três
+cores esperadas em Responses com oito imagens no histórico e uma nova.
+No AIME, o diretório separado acertou **2/4** (questões 0 e 2), igual à
+primeira rodada do controle. O controle embutido acertou 3/4 na repetição,
+com acerto adicional na questão 3. A questão 1 atingiu o limite de 4.096
+tokens nas três rodadas. O diretório separado fica disponível como opção
+de recarga rápida. A receita de referência continua com o MTP embutido.
+
 O [script de preparação](../scripts/prepare_qwen4_mtp_sidecar.py) roda na
 VM com o snapshot já baixado. Ele confere a revisão e os dois hashes,
 cria o diretório por staging e reaproveita um hardlink existente. Informe

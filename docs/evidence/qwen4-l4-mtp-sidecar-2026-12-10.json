@@ -167,6 +167,75 @@
       "temperature": 0,
       "max_tokens": 1024,
       "reasoning_effort": "off"
+    },
+    "aime": {
+      "samples": 4,
+      "accuracy": 0.5,
+      "limit": 4,
+      "seed": 42,
+      "temperature": 0,
+      "max_tokens": 4096,
+      "reasoning_effort": "high"
     }
+  },
+  "aime_cases": {
+    "sidecar_1m": [
+      {
+        "id": "0",
+        "correct": true,
+        "generated_tokens": 555
+      },
+      {
+        "id": "1",
+        "correct": false,
+        "generated_tokens": 4096
+      },
+      {
+        "id": "2",
+        "correct": true,
+        "generated_tokens": 2966
+      },
+      {
+        "id": "3",
+        "correct": false,
+        "generated_tokens": 1495
+      }
+    ],
+    "embedded_1m_trials_correct_ids": [
+      [
+        "0",
+        "2"
+      ],
+      [
+        "0",
+        "2",
+        "3"
+      ]
+    ]
+  },
+  "vision": {
+    "stored_images": 8,
+    "new_images": 1,
+    "status": "completed",
+    "passed": true,
+    "ttft_visible_s": 3.933,
+    "usage": {
+      "input_tokens": 666,
+      "input_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 640,
+        "input_tokens_per_turn": [],
+        "cached_tokens_per_turn": []
+      },
+      "output_tokens": 74,
+      "output_tokens_details": {
+        "reasoning_tokens": 61,
+        "tool_output_tokens": 0,
+        "output_tokens_per_turn": [],
+        "tool_output_tokens_per_turn": []
+      },
+      "total_tokens": 740
+    },
+    "answer": "a: red, b: green, c: blue"
   }
 }
