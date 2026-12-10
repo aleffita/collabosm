@@ -24,6 +24,8 @@ from collabosm.control import ControlPlane
 
 LOOPBACK_NAMES = ("127.0.0.1", "localhost", "::1", "testserver")
 SSE_PREFILL_KEEPALIVE_S = 15
+QWEN4_ALIAS = "Qwen4"
+QWEN4_VLLM_REASONING_EFFORTS = {"off": "none", "low": "low", "high": "high", "xhigh": "xhigh"}
 NO_LIVE_SESSION_MSG = (
     "No GPU instance is running: select a recipe in the Control Plane tab and wait for Ready before sending."
 )
@@ -184,6 +186,10 @@ def app_answers(url: str) -> bool:
         return False
 
 
+def _is_qwen4(model: Any) -> bool:
+    return isinstance(model, str) and model.casefold().startswith(QWEN4_ALIAS.casefold())
+
+
 def _enrich_models_payload(raw: bytes, control: ControlPlane) -> bytes:
     """Enrich upstream /v1/models JSON with reasoning, tools, context_length, and modalities."""
     try:
@@ -197,12 +203,15 @@ def _enrich_models_payload(raw: bytes, control: ControlPlane) -> bytes:
     by_rid = {r["id"]: r for r in control.recipes}
     by_served = {r.get("served_id"): r for r in control.recipes if r.get("served_id")}
     active_r = control.job_recipe or (by_rid.get(active_rid) if active_rid else None)
+    active_model = control.state.get("live_model") or (active_r or {}).get("served_id")
 
     def _enrich_item(item: dict[str, Any]) -> None:
         mid = str(item.get("id") or item.get("model") or item.get("name") or "")
-        rec = active_r if (active_r and (not mid or active_r.get("served_id") == mid)) else by_served.get(mid)
+        is_active = not mid or mid == active_model or (mid == QWEN4_ALIAS and _is_qwen4(active_model))
+        rec = (active_r if is_active else None) or by_served.get(mid)
         meta = item.get("meta") if isinstance(item.get("meta"), dict) else {}
-        env = control.state.get("runtime_configuration") or (rec or {}).get("env") or {}
+        effective_env = control.state.get("runtime_configuration") if is_active else None
+        env = effective_env or (rec or {}).get("env") or {}
         ctx = int(
             item.get("max_model_len")
             or meta.get("n_ctx")
@@ -214,14 +223,35 @@ def _enrich_models_payload(raw: bytes, control: ControlPlane) -> bytes:
             or (rec or {}).get("native_ctx")
             or 0
         )
-        has_vision = bool((rec or {}).get("vision"))
-        has_video = False
+        arch = item.get("architecture")
+        if not isinstance(arch, dict):
+            arch = {}
+            item["architecture"] = arch
+        upstream_modalities = arch.get("input_modalities") or item.get("input") or []
+        upstream_caps = item.get("capabilities") or []
+        upstream_modalities = upstream_modalities if isinstance(upstream_modalities, list) else []
+        upstream_caps = upstream_caps if isinstance(upstream_caps, list) else []
+        has_vision = bool((rec or {}).get("vision")) or "image" in upstream_modalities or "vision" in upstream_caps
+        has_video = "video" in upstream_modalities or "video" in upstream_caps
         if env.get("ENGINE") == "vllm":
-            limits = json.loads(env.get("VLLM_LIMIT_MM") or '{"image":0,"video":0}')
-            has_vision = bool(limits.get("image"))
-            has_video = bool(limits.get("video"))
+            limits = {}
+            with contextlib.suppress(TypeError, ValueError):
+                limits = json.loads(env.get("VLLM_LIMIT_MM") or "{}")
+
+            def enabled(modality: str) -> bool:
+                limit = limits.get(modality) if isinstance(limits, dict) else None
+                return bool(limit.get("count") if isinstance(limit, dict) else limit)
+
+            has_vision = enabled("image")
+            has_video = enabled("video")
+            if _is_qwen4(mid) or (is_active and _is_qwen4(active_model)):
+                item["reasoningEfforts"] = QWEN4_VLLM_REASONING_EFFORTS
         elif env.get("ENGINE") in ("llamacpp", "ik-llama"):
             has_vision = has_vision and env.get("LLAMA_VISION", "none") != "none"
+        elif env.get("ENGINE") in ("strata", "strata-orca"):
+            has_vision = has_vision and env.get("STRATA_VISION", "none") in ("cpu", "gpu")
+        elif env.get("ENGINE") == "exl3" and "VISION" in env:
+            has_vision = has_vision and str(env["VISION"]) == "1"
 
         item["reasoning"] = True
         if ctx > 0:
@@ -235,29 +265,43 @@ def _enrich_models_payload(raw: bytes, control: ControlPlane) -> bytes:
             "top_p",
             "max_tokens",
         ]
-        caps = [c for c in (item.get("capabilities") or ["completion"]) if isinstance(c, str)]
-        for cap in ("completion", "tools", "reasoning", *(["vision"] if has_vision else [])):
+        caps = [
+            cap for cap in upstream_caps
+            if isinstance(cap, str) and cap not in ("vision", "video")
+        ]
+        additions = ["completion", "tools", "reasoning"]
+        if has_vision:
+            additions.append("vision")
+        if has_video:
+            additions.append("video")
+        for cap in additions:
             if cap not in caps:
                 caps.append(cap)
         item["capabilities"] = caps
-        arch = item.get("architecture")
-        if not isinstance(arch, dict):
-            arch = {}
-            item["architecture"] = arch
         mods = ["text"]
         if has_vision:
             mods.append("image")
         if has_video:
             mods.append("video")
+        item["input"] = [m for m in mods if m != "video"]
         arch["input_modalities"] = mods
         arch.setdefault("output_modalities", ["text"])
 
     for key in ("data", "models"):
         seq = payload.get(key)
-        if isinstance(seq, list):
-            for entry in seq:
-                if isinstance(entry, dict):
-                    _enrich_item(entry)
+        if not isinstance(seq, list):
+            continue
+        entries = [entry for entry in seq if isinstance(entry, dict)]
+        for entry in entries:
+            _enrich_item(entry)
+        if any(entry.get("id") == QWEN4_ALIAS for entry in entries):
+            continue
+        qwen4 = [entry for entry in entries if _is_qwen4(entry.get("id"))]
+        primary = next((entry for entry in qwen4 if entry.get("id") == active_model), None)
+        if primary is None and active_model is None and len(qwen4) == 1:
+            primary = qwen4[0]
+        if primary is not None:
+            seq.append({**primary, "id": QWEN4_ALIAS, "name": QWEN4_ALIAS})
     return json.dumps(payload).encode("utf-8")
 
 
@@ -498,7 +542,7 @@ def create_app(
                                 status_code=401, headers={"Cache-Control": "no-store"})
         live = control.backend_base()
         request_epoch = control.epoch
-        path = request.url.path
+        path = "/v1/models" if request.url.path == "/models" else request.url.path
         if live is None:
             if request.method == "GET" and path == "/v1/models" and "embed=1" in (
                 request.headers.get("referer") or ""
@@ -598,20 +642,24 @@ def create_app(
         body: bytes | None = None
         if request.method == "POST":
             body = await request.body()
-            if request.url.path.endswith("/chat/completions") and body:
-                try:
+            path = request.url.path
+            if body and path.endswith(("/chat/completions", "/responses")):
+                with contextlib.suppress(ValueError, TypeError):
                     payload = json.loads(body)
-                    st = control.status()
-                    if st["stage"] == "ready" and st["live_model"]:
-                        payload["model"] = st["live_model"]
-                    control.note_outgoing_model(payload.get("model"))
-                    control.touch()
-                    body = json.dumps(payload).encode("utf-8")
-                except Exception:
-                    pass
-            else:
-                control.touch()
+                    if isinstance(payload, dict):
+                        status = control.status()
+                        model = status["live_model"] if status["stage"] == "ready" else None
+                        if path.endswith("/chat/completions") or (payload.get("model") == QWEN4_ALIAS and _is_qwen4(model)):
+                            if model:
+                                payload["model"] = model
+                            control.note_outgoing_model(payload.get("model"))
+                            body = json.dumps(payload).encode("utf-8")
+            control.touch()
         return await _proxy(request, body=body)
+
+    @app.get("/models")
+    async def list_models_compat(request: Request) -> Response:
+        return await _proxy(request)
 
     # ---- Shell & Vendored llama.cpp WebUI static serving ----------------- #
 

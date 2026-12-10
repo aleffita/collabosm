@@ -57,6 +57,32 @@ cookie HttpOnly/same-site para a WebUI existente. Rotação pública não altera
 Os comandos VM exigem bearer mesmo com cookie. MCP HTTP tem bearer e binding loopback;
 Cloudflare publica apenas `/v1`. Nunca anexar estado bruto/segredos a issues ou receipts.
 
+### Qwen4 no DeepSeek Harness
+
+O gateway local lista `Qwen4` junto com o ID efetivo do Qwen4 em `/v1/models`
+e `/models`. O alias é aceito em Chat Completions e Responses. O campo `input`
+e a arquitetura refletem a torre visual do runtime ativo. Para o vLLM do
+Qwen4, `reasoningEfforts` descreve os níveis aceitos pela API.
+
+O Desktop 0.2.2-rc.5 lê ID, nome e limites na descoberta HTTP. A imagem e o
+seletor **Effort** vêm do catálogo do provedor. Em uma rota
+`openai-responses` apontada para o gateway local com a torre visual ativa,
+o registro em `models` no `cordis.patch.yml` pode usar:
+
+```yaml
+- id: Qwen4
+  name: Qwen4
+  contextWindow: 1048576
+  input: [text, image]
+  reasoningEfforts:
+    off: "none"
+    low: low
+    high: high
+    xhigh: xhigh
+```
+
+[Configuração de provedores do DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/providers.md)
+
 ## Verificação
 
 ```bash
