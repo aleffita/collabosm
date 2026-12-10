@@ -1,0 +1,107 @@
+{
+  "date": "2026-12-10",
+  "gpu": "NVIDIA L4 SM89",
+  "same_allocation": true,
+  "control": "qwen4-l4-basalt-k8v5-2026-12-10.json",
+  "source": {
+    "basalt_ada": "06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca",
+    "patch": "basalt-ada-lone-prefill-2026-12-10.patch",
+    "patch_sha256": "2bdddbcd6937760d6194d5ba22346591d8a294ce2a102352a9a4b689b06cdd57",
+    "binary_bytes": 148792912,
+    "binary_sha256": "e8c8e73e09183076078c1ca8f7bed94a3c169f7231a075b9417cc9a4daff85df"
+  },
+  "runtime_archive": {
+    "filename": "basalt-ada-06fd7ec-linux-x86_64-sm89-qwen4-grid.tar.gz",
+    "bytes": 62230669,
+    "sha256": "f69bb5302caa3380d67d5854fd88994fb76773fac36a54c2ae028fb66efcd864",
+    "sm89_cubins": 124,
+    "ldd_missing": [],
+    "packaged_engine_and_server_help_passed": true,
+    "extracted_server_smoke": {
+      "health_during_loading": 503,
+      "health_when_loaded": 200,
+      "models_without_token": 401,
+      "model_alias": "Qwen4",
+      "chat_marker_passed": true,
+      "responses_sse_marker_passed": true,
+      "responses_sse_completed": true
+    }
+  },
+  "profile": {
+    "context": 820000,
+    "max_running": 4,
+    "kv": "k8v5",
+    "kv_pool": true,
+    "lone_admission_grid_rows": 8192,
+    "drafter": "dflash2",
+    "spec": 8,
+    "vision": "dynamic",
+    "ple_io": "ram"
+  },
+  "long_context": {
+    "prompt_sha256": "727a0468abdd5d90d0242787478d9f3b80eb6aa9c4353fa290fb66b6f865aca3",
+    "input_tokens": 779990,
+    "cold_ttft_s": 315.792,
+    "cold_wall_s": 315.960,
+    "cold_cached_tokens": 0,
+    "warm_ttft_s": 3.026,
+    "warm_cached_tokens": 779985,
+    "markers_recovered": true,
+    "short_prompt_sha256": "e41a28ae4d2e811559cbfe6bd4c6416e2caa6aa6aa854ec077a3809907b53b8c",
+    "short_prompt_tokens": 36,
+    "short_request_delay_s": 63,
+    "short_ttft_s": 6.106,
+    "short_wall_s": 6.223,
+    "short_marker_recovered": true,
+    "short_finished_before_long": true,
+    "engine_yield_slot": 0,
+    "engine_yield_position": 188416,
+    "already_decoding_stream": {
+      "prompt_tokens": 55,
+      "output_tokens": 768,
+      "ttft_s": 1.228,
+      "max_content_gap_s": 2.866,
+      "concurrent_prompt_tokens": 100040,
+      "concurrent_prompt_ttft_s": 45.194,
+      "both_markers_recovered": true
+    }
+  },
+  "quality": {
+    "inspect_evals": "0.30.0",
+    "seed": 42,
+    "temperature": 0,
+    "aime2025": {
+      "passed": 4,
+      "samples": 4,
+      "reasoning_effort": "high",
+      "max_tokens": 4096,
+      "per_sample_output_tokens": { "0": 665, "1": 4088, "2": 1632, "3": 1152 },
+      "all_stopped_normally": true,
+      "wall_s": 55.614
+    },
+    "humaneval": {
+      "passed": 12,
+      "samples": 12,
+      "reasoning_effort": "off",
+      "max_tokens": 1024,
+      "same_sample_ids_as_control": true,
+      "wall_s": 45.953
+    },
+    "vision_history": {
+      "history_images": 8,
+      "new_images": 1,
+      "observed_colors": ["red", "green", "blue"],
+      "prompt_tokens": 665,
+      "output_tokens": 26,
+      "ttft_s": 1.558
+    }
+  },
+  "colab_qwen_burst": {
+    "same_run_salt_as_loaded_model_control": "l4-orca-overnight-v2",
+    "levels": [
+      { "concurrency": 1, "completed": 2, "isolation_passed": true, "decode_tps_p50": 93.135, "ttft_ms_p50": 2778.52, "ttft_ms_p95": 3286.003, "aggregate_output_tps": 32.28, "cu_per_million_output_tokens": 23.49, "output_tokens": 279, "dflash_acceptance": 0.6021, "prefix_cache_hit_rate": 0.4115 },
+      { "concurrency": 4, "completed": 8, "isolation_passed": true, "decode_tps_p50": 28.145, "ttft_ms_p50": 6821.785, "ttft_ms_p95": 11036.77, "aggregate_output_tps": 47.39, "cu_per_million_output_tokens": 16.0, "output_tokens": 1170, "dflash_acceptance": 0.639, "prefix_cache_hit_rate": 0.4169 },
+      { "concurrency": 1, "completed": 2, "isolation_passed": true, "decode_tps_p50": 92.445, "ttft_ms_p50": 2577.585, "ttft_ms_p95": 3169.511, "aggregate_output_tps": 33.57, "cu_per_million_output_tokens": 22.59, "output_tokens": 277, "dflash_acceptance": 0.6107, "prefix_cache_hit_rate": 0.4286 }
+    ]
+  }
+}

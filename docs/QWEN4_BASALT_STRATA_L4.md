@@ -418,3 +418,46 @@ comparação antes de trocar o runtime do gateway.
 [Recibo K8V5](evidence/qwen4-l4-basalt-k8v5-2026-12-10.json) ·
 [Recibo K8V4](evidence/qwen4-l4-basalt-eager-ple-2026-12-10.json) ·
 [Loader RamTable](https://github.com/KurrynDev13/Basalt-Ada/blob/06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca/src/core/ram_table.cpp).
+
+### Admissão de pedidos durante um prefill iniciado sozinho
+
+No pin K8V5, o Qwen4 já usava janelas de 8.192 posições quando outro
+slot estava em decode. Na admissão isolada, a grade do adapter tinha
+zero linhas. Assim, `BYIELD` ficava sem um limite de chunk para
+estacionar a leitura. O patch reaproveita a grade existente para
+admissões elegíveis do Qwen4. A condição de batching e o checkpoint
+parcial continuam no scheduler upstream.
+
+Na mesma L4, com as mesmas entradas, o servidor cedeu o slot no token
+**188.416**. O pedido curto de 36 tokens começou a emitir em **6,11 s**,
+frente a **263,16 s** sem o patch, e terminou enquanto a leitura longa
+continuava. O prompt de **779.990 tokens** retomou o prefill e recuperou
+o marcador em **315,79 s**, frente a 325,71 s no controle. A repetição
+chegou a **3,03 s** com 779.985 tokens reutilizados. No ensaio de um
+stream já em decode, a maior pausa ficou em **2,87 s**, frente a 2,90 s.
+
+Com o mesmo salt da linha K8V5 de controle, os dois trechos solo
+mantiveram **93,14 e 92,45 tok/s** e os **12/12 pedidos** passaram
+pelos canários de isolamento. Em C4 o decode mediano por conversa
+passou de 36,25 para **28,15 tok/s**, a vazão agregada de 46,19 para
+**47,39 tok/s** e o TTFT p95 de 10,10 para **11,04 s**. O custo da
+rajada ficou em **16,00 CU por milhão de tokens gerados** à mesma taxa
+da L4. Cada trecho C4 tem oito pedidos. As contagens de saída por
+pedido variam mesmo com temperatura zero.
+
+Os mesmos IDs passaram **4/4 no AIME** e **12/12 no HumanEval**. A
+questão AIME de índice 1 usou 4.088 dos 4.096 tokens disponíveis.
+A conversa com oito imagens anteriores e uma imagem nova retornou
+as três cores esperadas. A execução em API direta mede o runtime.
+O teste via gateway e Harness continua como critério de promoção.
+
+O arquivo de **62.230.669 bytes** foi criado na VM, com o binário SM89,
+código do servidor, ferramentas, licenças e recibo da build. O
+executável tem 124 cubins SM89. Uma extração independente serviu o pack
+existente com alias `Qwen4`. A saúde retornou 503 durante o carregamento
+e 200 ao terminar. A consulta sem chave recebeu 401. Chat Completions
+autenticado devolveu o marcador e Responses em SSE emitiu
+`response.completed` com o texto esperado.
+[Recibo do patch](evidence/qwen4-l4-basalt-lone-prefill-2026-12-10.json) ·
+[Patch reproduzível](evidence/basalt-ada-lone-prefill-2026-12-10.patch) ·
+[Admissão por limite de chunk upstream](https://github.com/jesdga95/basalt/pull/1860).
