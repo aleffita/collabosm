@@ -168,6 +168,32 @@
     "forced_tool_canary_valid_with_both_serializations": true,
     "forced_tool_verified_gateway_routes": ["/v1/responses", "/v1/chat/completions"]
   },
+  "mixed_history_canary": {
+    "source": "Qwen4 deployed through the DeepSeek Harness suggested priming the shared tool catalog before a four-way mixed burst",
+    "fixture": "16 tool schemas and the same eight historical images and one new image used in the vision canary",
+    "tool_choice": "auto",
+    "free_form": {
+      "cold_input_tokens": 14640,
+      "cold_ttft_s": 5.8,
+      "warm_cached_tokens": 14608,
+      "warm_ttft_s": [1.071, 1.867, 1.867, 1.584],
+      "ordered_color_check": "3 of 5",
+      "diagnostic_replays_at_original_suffix_capped_at_96_tokens": 2,
+      "diagnostic_fresh_prefix_passed_with_catalog": true
+    },
+    "structured": {
+      "format": "strict JSON schema with one color name for each image label A, B and C",
+      "cold_input_tokens": 14640,
+      "cold_cached_tokens": 0,
+      "cold_ttft_s": 5.77,
+      "warm_cached_tokens": 14612,
+      "warm_input_tokens": [14637, 14638, 14632, 14637],
+      "warm_ttft_s": [0.983, 1.767, 1.766, 1.762],
+      "exact_label_color_matches": 5,
+      "requests": 5,
+      "all_stopped_normally": true
+    }
+  },
   "colab_qwen_burst": {
     "same_run_salt_as_loaded_model_control": "l4-orca-overnight-v2",
     "levels": [
