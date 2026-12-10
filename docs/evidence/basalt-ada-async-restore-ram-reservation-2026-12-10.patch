@@ -1,0 +1,722 @@
+diff --git a/include/basalt/core/conversation_memory.hpp b/include/basalt/core/conversation_memory.hpp
+index 84c7ee4..e47bf67 100644
+--- a/include/basalt/core/conversation_memory.hpp
++++ b/include/basalt/core/conversation_memory.hpp
+@@ -1,10 +1,13 @@
+ #pragma once
+
++#include <atomic>
+ #include <cstdint>
+ #include <istream>
++#include <limits>
+ #include <mutex>
+ #include <optional>
+ #include <string>
++#include <utility>
+
+ namespace basalt::core {
+
+@@ -13,6 +16,54 @@ namespace basalt::core {
+ std::optional<uint64_t> conversation_available_memory();
+ std::optional<uint64_t> conversation_mem_available(std::istream& meminfo);
+
++// One disk restore at a time. Occupancy and remaining unbacked bytes share one atomic
++// so zero bytes left still exclude a second reader until the first read has exited.
++class ConversationReadReservation {
++    static constexpr uint64_t unused = std::numeric_limits<uint64_t>::max();
++    std::atomic<uint64_t> remaining_{unused};
++
++public:
++    class Lease {
++        friend class ConversationReadReservation;
++        explicit Lease(ConversationReadReservation* owner) : owner_(owner) {}
++        ConversationReadReservation* owner_;
++
++    public:
++        Lease(const Lease&) = delete;
++        Lease& operator=(const Lease&) = delete;
++        Lease(Lease&& other) noexcept : owner_(std::exchange(other.owner_, nullptr)) {}
++        ~Lease() {
++            if (owner_) owner_->remaining_.store(unused);
++        }
++        explicit operator bool() const { return owner_ != nullptr; }
++        uint64_t unbacked() const { return owner_->remaining_.load(); }
++
++        // Called by readers after a verified payload has been copied to its destination.
++        void backed(uint64_t bytes) const {
++            auto& remaining = owner_->remaining_;
++            auto before = remaining.load();
++            while (!remaining.compare_exchange_weak(before, bytes >= before ? 0 : before - bytes)) {}
++        }
++    };
++
++    Lease try_reserve(uint64_t bytes) {
++        uint64_t expected = unused;
++        if (bytes != unused && remaining_.compare_exchange_strong(expected, bytes)) return Lease(this);
++        return Lease(nullptr);
++    }
++    bool busy() const { return remaining_.load() != unused; }
++    uint64_t unbacked() const {
++        const uint64_t bytes = remaining_.load();
++        return bytes == unused ? 0 : bytes;
++    }
++};
++
++inline std::optional<uint64_t> conversation_unreserved_memory(std::optional<uint64_t> available,
++                                                              uint64_t outstanding) {
++    if (!available) return {};
++    return *available > outstanding ? *available - outstanding : 0;
++}
++
+ inline bool conversation_memory_admit(std::optional<uint64_t> available,
+                                       uint64_t allocation, uint64_t floor) {
+     return available && *available >= floor && allocation <= *available - floor;
+diff --git a/include/basalt/core/conversation_store.hpp b/include/basalt/core/conversation_store.hpp
+index 5de8f23..39ae4f9 100644
+--- a/include/basalt/core/conversation_store.hpp
++++ b/include/basalt/core/conversation_store.hpp
+@@ -20,6 +20,7 @@
+ #pragma once
+
+ #include "basalt/core/conversation_cache.hpp"
++#include "basalt/core/conversation_memory.hpp"
+ #include "basalt/core/conversation_stream.hpp"
+ #include "basalt/platform/direct_file.hpp"
+
+@@ -93,6 +94,7 @@ public:
+     /// Bytes `load` allocates for `m` (the RAM admission's figure); with `kv` false, those of a load that leaves the
+     /// K/V in its files.
+     uint64_t load_bytes(const Match& m, bool kv = true) const;
++    static uint64_t load_scratch_bytes();
+     /// Makes the entry of `m` the most recently used, so the budget evicts it last: what a caller does before the
+     /// writes that make room to load it.
+     void touch(const Match& m);
+@@ -105,7 +107,8 @@ public:
+     /// With `kv`, the K/V is not copied: `out.kv` holds the layers' shapes with empty buffers and `*kv` reads their
+     /// bytes later (the store outlives it; one load or K/V read runs at a time).
+     bool load(const Match& m, SavedConversation& out, std::string& error,
+-              std::unique_ptr<ConversationKvRead>* kv = nullptr, const std::atomic<bool>* cancel = nullptr);
++              std::unique_ptr<ConversationKvRead>* kv = nullptr, const std::atomic<bool>* cancel = nullptr,
++              const ConversationReadReservation::Lease* reservation = nullptr);
+
+     /// Queues `image` for writing; the writer thread owns it from here.  Files it supersedes (the same conversation
+     /// a turn back) are dropped.  False, with nothing queued and a line that says why, when the image is larger than
+diff --git a/serve/engine/process.py b/serve/engine/process.py
+index c0b3c12..c3f169c 100644
+--- a/serve/engine/process.py
++++ b/serve/engine/process.py
+@@ -204,7 +204,7 @@ def relay_auto_flags(line: str) -> bool:
+ # First words of the stdout lines the server reads (or knowingly ignores); any other line is the engine talking to
+ # its log, such as a device-side trap message.
+ PROTOCOL_LINES = (AUTO_FLAGS, "INFO ", "CONV ", "READY", "T ", "P ", "PP ", "PL ", "PT ", "RESUME ", "REUSED ", "DONE", "ERR",
+-                  "PROMPT ", "PMATCH ", "PLOAD ", "BADM ", "BWAIT ", "BT ", "BP ", "BDONE ", "YIELDED ", "VRAM ", "TRIM ", "TRACE ", "ENC ", "VIDEO ") + CONSOLE_LINES
++                  "PROMPT ", "PMATCH ", "PLOAD ", "DWAIT ", "BADM ", "BWAIT ", "BT ", "BP ", "BDONE ", "YIELDED ", "VRAM ", "TRIM ", "TRACE ", "ENC ", "VIDEO ") + CONSOLE_LINES
+
+
+ def log_unparsed(line: str, log) -> None:
+@@ -1262,6 +1262,9 @@ class ProcessEngine:
+                 elif line.startswith("BWAIT "):             # no KV room for the admission now: nothing ran
+                     self._ctl_result = ("wait",)
+                     return
++                elif line.startswith("DWAIT "):             # a disk preload owns the reader; no slot was bound
++                    self._ctl_result = ("disk_wait",)
++                    return
+                 elif line.startswith("BADM "):
+                     f = line.split()
+                     # BADM <slot> 1: continues, the admission's token already sent; 2: continues, no token yet (the slot's
+@@ -1612,6 +1615,13 @@ class ProcessEngine:
+         carry = [0, 0, 0]         # draft counts (accepted, offered) and windows of the runs before the current one
+         first, last0 = [], self.last   # reused prefix of the first run; `last` before this request's first DONE
+         self.read_ms = 0.0             # the prompt-read time of every run this request makes
++
++        def wait_for_disk():
++            nonlocal holding
++            self._release_control()
++            holding = False
++            return cancel.wait(0.5)
++
+         try:
+             attach()
+             preload_on = os.environ.get("BASALT_EXPERIMENT_DISK_PRELOAD") == "1"
+@@ -1630,9 +1640,7 @@ class ProcessEngine:
+                     if reply[2] != "pending":
+                         print(f"[server] disk preload result: {reply[2]}", file=sys.stderr, flush=True)
+                         break
+-                    self._release_control()
+-                    holding = False
+-                    if cancel.wait(0.5):
++                    if wait_for_disk():
+                         return
+                     if time.monotonic() - beat >= 5:
+                         beat = time.monotonic()
+@@ -1706,6 +1714,16 @@ class ProcessEngine:
+                                     yield_sent = True
+                             yield None
+                     phase = "none"                          # DONE was read
++                    if self._ctl_result == ("disk_wait",):
++                        with self.slot_cv:
++                            if reserved is not None and reserved_gen == self.gen:
++                                self.slot_busy[reserved] = False
++                            self.slot_cv.notify_all()
++                        reserved, reserved_gen = None, None
++                        if wait_for_disk():
++                            return
++                        yield None
++                        continue
+                     self._note_first_reused(first, last0)
+                     while pending:
+                         t = pending.pop(0)
+@@ -1845,6 +1863,17 @@ class ProcessEngine:
+                             if x is None:
+                                 ask_yield()
+                                 yield None
++                        if self._ctl_result == ("disk_wait",):
++                            phase = "none"
++                            with self.slot_cv:
++                                if slot_gen == self.gen:
++                                    self.slot_busy[slot] = False
++                                self.slot_cv.notify_all()
++                            slot, slot_gen = None, None
++                            if wait_for_disk():
++                                return
++                            yield None
++                            continue
+                         if self._ctl_result and self._ctl_result[0] == "wait":
+                             # no KV room for it now: the slot goes back and the request asks again once a slot ends
+                             phase = "none"
+diff --git a/serve/tests/test_parallel.py b/serve/tests/test_parallel.py
+index 93ba7cc..46e42b1 100644
+--- a/serve/tests/test_parallel.py
++++ b/serve/tests/test_parallel.py
+@@ -157,6 +157,8 @@ def window():        # one batch window: every active slot one token
+         else:
+             active[b][:3] = [left, max_new, produced]
+ log = open(args[args.index("--log") + 1], "a") if "--log" in args else None
++preload_owner = None
++dwait = os.environ.get("BASALT_TEST_NATIVE_DWAIT") == "1"
+ while True:
+     try:
+         line = lines.get(timeout=STEP if active else None)
+@@ -186,10 +188,15 @@ while True:
+         continue
+     if line.startswith("PLOAD "):
+         prefix = args[args.index("--log") + 1]
++        handle = line.split()[1]
++        if preload_owner is None:
++            preload_owner = handle
+         with open(prefix + ".preload", "a") as observed:
+             observed.write(line + "\n")
+         result = "ready" if os.path.exists(prefix + ".ready") else "pending"
+-        print(f"PLOAD {line.split()[1]} {result}", flush=True)
++        if dwait and handle != preload_owner:
++            result = "skip"
++        print(f"PLOAD {handle} {result}", flush=True)
+         continue
+     if line.startswith(("GEN ", "BGEN ", "SGEN ")):
+         f = line.split()
+@@ -200,6 +207,11 @@ while True:
+         if f[-1].startswith("#"):                 # a held prompt, then the ids this run adds after it
+             hh, _, more = f[-1][1:].partition("+")
+             ids = [str(x) for x in prompts[int(hh)]] + [x for x in more.split(",") if x]
++        if dwait and len(ids) >= 131072 and not os.path.exists(prefix + ".ready"):
++            with open(prefix + ".dwait", "a") as observed:
++                observed.write(f[0] + "\n")
++            print(f"DWAIT {-1 if slot is None else slot}", flush=True)
++            continue
+         if slot is not None:
+             held_slot.pop(slot, None)             # the run overwrites what the slot held
+         lp = next((int(x[9:]) for x in f if x.startswith("logprobs=")), None)
+@@ -438,8 +450,8 @@ class ParallelService(unittest.TestCase):
+         with urllib.request.urlopen(self.base + path, timeout=10) as r:
+             return json.loads(r.read().decode())
+
+-    def wait_for_preload(self):
+-        observed = Path(str(self.log) + ".preload")
++    def wait_for_preload(self, event=".preload"):
++        observed = Path(str(self.log) + event)
+         limit = time.monotonic() + 5
+         while not observed.exists() and time.monotonic() < limit:
+             time.sleep(0.01)
+@@ -480,6 +492,32 @@ class ParallelService(unittest.TestCase):
+                              for line in self.log.read_text().splitlines()))
+         self.assertIn("PFREE", Path(str(self.log) + ".free").read_text())
+
++    def check_disk_wait_retry(self, continuous, command):
++        env = {"BASALT_EXPERIMENT_DISK_PRELOAD": "1", "BASALT_TEST_NATIVE_DWAIT": "1"}
++        with mock.patch.dict("os.environ", env):
++            self.start(3, ready=160000, slot0_solo=True, solo_any=True, continuous=continuous)
++            with ThreadPoolExecutor(max_workers=2) as pool:
++                first = pool.submit(self.chat, "x" * 132000, 16)
++                try:
++                    self.wait_for_preload()
++                    second = pool.submit(self.chat, "y" * 132000, 16)
++                    self.wait_for_preload(".dwait")
++                    self.assertIn(command, Path(str(self.log) + ".dwait").read_text().splitlines())
++                    self.assertEqual(self.chat("short")["choices"][0]["message"]["content"], "ok, done.")
++                    self.assertFalse(first.done())
++                    self.assertFalse(second.done())
++                    self.assertFalse(any(self.engine.slot_busy))
++                finally:
++                    Path(str(self.log) + ".ready").touch()
++                for result in (first, second):
++                    self.assertEqual(result.result(timeout=15)["choices"][0]["message"]["content"], "ok, done.")
++
++    def test_native_disk_wait_retries_batch_admission(self):
++        self.check_disk_wait_retry(continuous=True, command="BGEN")
++
++    def test_native_disk_wait_retries_solo_admission(self):
++        self.check_disk_wait_retry(continuous=False, command="SGEN")
++
+     def test_the_engine_tokenizes_the_text_once_and_the_prompt_is_freed(self):
+         self.start(2)
+         self.assertEqual(self.chat("hello")["choices"][0]["message"]["content"], "ok, done.")
+diff --git a/src/core/conversation_store.cpp b/src/core/conversation_store.cpp
+index 2efd2c8..d29ed2c 100644
+--- a/src/core/conversation_store.cpp
++++ b/src/core/conversation_store.cpp
+@@ -532,7 +532,8 @@ enum class Read { kDone, kFault, kStopped };
+ // names the file it was in.
+ Read read_parts(const std::vector<Source>& files, const std::vector<Part>& parts, uint64_t& bytes_read,
+                 std::string& error, size_t& bad_file, std::vector<std::unique_ptr<Aligned>>& bufs,
+-                const std::atomic<bool>* cancel = nullptr) {
++                const std::atomic<bool>* cancel = nullptr,
++                const ConversationReadReservation::Lease* reservation = nullptr) {
+     struct Piece { const Part* part; uint64_t from, to; };   // [from, to): whole blocks of one section
+     std::vector<Piece> pieces;
+     for (const Part& p : parts) {
+@@ -579,9 +580,13 @@ Read read_parts(const std::vector<Source>& files, const std::vector<Part>& parts
+                 }
+             }
+             const uint64_t want = std::min(pc.to, pc.part->need);
+-            if (want > pc.from && !pc.part->dst(pc.from, buf.data(), want - pc.from)) {
+-                fail("copy failed", SIZE_MAX);
+-                return;
++            if (want > pc.from) {
++                const uint64_t copied = want - pc.from;
++                if (!pc.part->dst(pc.from, buf.data(), copied)) {
++                    fail("copy failed", SIZE_MAX);
++                    return;
++                }
++                if (reservation && s.kind >= kK && s.kind <= kPooled) reservation->backed(copied);
+             }
+             got += len;
+         }
+@@ -885,7 +890,11 @@ uint64_t ConversationStore::load_bytes(const Match& m, bool kv) const {
+         }
+     // the state at the match, once more as its checkpoint, and the root; K/V left in its files passes through the
+     // read buffers
+-    return n + state * 3 + (kv ? 0 : (uint64_t) kReaders * kPiece);
++    return n + state * 3 + (kv ? 0 : load_scratch_bytes());
++}
++
++uint64_t ConversationStore::load_scratch_bytes() {
++    return (uint64_t) kReaders * kPiece;
+ }
+
+ namespace {
+@@ -1029,7 +1038,14 @@ void ConversationStore::drop_read(const std::string& name, uint64_t entry_id, co
+ }
+
+ bool ConversationStore::load(const Match& m, SavedConversation& out, std::string& error,
+-                             std::unique_ptr<ConversationKvRead>* kv_read, const std::atomic<bool>* cancel) {
++                             std::unique_ptr<ConversationKvRead>* kv_read, const std::atomic<bool>* cancel,
++                             const ConversationReadReservation::Lease* reservation) {
++    const auto cancelled = [&] {
++        if (!cancel || !cancel->load()) return false;
++        error = "conversation store: read cancelled";
++        return true;
++    };
++    if (cancelled()) return false;
+     std::shared_lock<std::shared_mutex> publication(publish_mu_);   // the files are the indexed ones while they open
+     std::shared_ptr<Job> job;
+     std::string name;
+@@ -1099,7 +1115,7 @@ bool ConversationStore::load(const Match& m, SavedConversation& out, std::string
+         }
+         const int64_t ib = std::max<int64_t>(1, row_cells_);
+         for (const ConversationKv& kv : src.kv) {
+-            if (cancel && cancel->load()) { error = "conversation store: read cancelled"; return false; }
++            if (cancelled()) return false;
+             ConversationKv k;
+             k.format = kv.format; k.heads = kv.heads; k.head_dim = kv.head_dim; k.page_size = kv.page_size;
+             k.idx_dim = kv.idx_dim;
+@@ -1119,8 +1135,13 @@ bool ConversationStore::load(const Match& m, SavedConversation& out, std::string
+                 if (n > from[b]->size()) { error = "conversation store: K/V shorter than the match"; return false; }
+                 sizes.back()[(size_t) b] = n;
+                 if (kv_read) continue;
++                if (cancelled()) return false;
+                 to[b]->resize_for_overwrite(n);
+-                to[b]->visit(0, n, [&](uint8_t* p, size_t c, size_t at) { return from[b]->read(p, at, c); });
++                if (!to[b]->visit(0, n, [&](uint8_t* p, size_t c, size_t at) { return from[b]->read(p, at, c); })) {
++                    error = "conversation store: copying the queued K/V failed";
++                    return false;
++                }
++                if (reservation) reservation->backed(n);
+             }
+             img.kv.push_back(std::move(k));
+         }
+@@ -1361,18 +1382,32 @@ bool ConversationStore::load(const Match& m, SavedConversation& out, std::string
+         for (int kind = 0; kind < 5; ++kind)
+             if (covered_bytes[(size_t) i][(size_t) kind] != want_bytes[(size_t) i][(size_t) kind])
+                 return fail("K/V sections do not cover the match", SIZE_MAX);
+-    if (!kv_read)
++    if (reservation && !kv_read) {
++        uint64_t needed = load_scratch_bytes();
++        for (int64_t i = 0; i < h.n_kv; ++i)
++            for (int kind = 0; kind < 5; ++kind) {
++                const uint64_t bytes = dsts[(size_t) i][(size_t) kind]->allocation_peak(want_bytes[(size_t) i][(size_t) kind]);
++                if (!add_u64(needed, bytes, needed) || needed > reservation->unbacked()) {
++                    error = "conversation store: K/V exceeds the preload reservation";
++                    return false;
++                }
++            }
++    }
++    if (!kv_read) {
+         for (int64_t i = 0; i < h.n_kv; ++i)
+-            for (int kind = 0; kind < 5; ++kind)
++            for (int kind = 0; kind < 5; ++kind) {
++                if (cancelled()) return false;
+                 dsts[(size_t) i][(size_t) kind]->resize_for_overwrite(want_bytes[(size_t) i][(size_t) kind]);
++            }
++    }
+     uint64_t read = 0;
+     size_t bad = SIZE_MAX;
+     std::vector<Source> sources;
+     for (const auto& f : opened) sources.push_back({f.rf->fd, &f.hashes});
+     // A prefetched snapshot owns its read buffers. Ordinary loads and file-backed GPU restores keep theirs.
+     std::vector<std::unique_ptr<Aligned>> preload_buffers;
+-    const Read end = read_parts(sources, parts, read, error, bad, cancel ? preload_buffers : read_bufs_, cancel);
+-    if (end == Read::kStopped) {   // no read buffer: the files are as good as they were and stay
++    const Read end = read_parts(sources, parts, read, error, bad, cancel ? preload_buffers : read_bufs_, cancel, reservation);
++    if (end == Read::kStopped) {   // cancellation or no read buffer does not invalidate the files
+         for (auto& f : opened) f.rf->close();
+         error = "conversation store: " + name + ": " + error;
+         return false;
+diff --git a/src/program/serve/commands.cpp b/src/program/serve/commands.cpp
+index 05451cf..8c29760 100644
+--- a/src/program/serve/commands.cpp
++++ b/src/program/serve/commands.cpp
+@@ -154,12 +154,7 @@ void Runtime::stats_tick(bool force) {
+ }
+
+ Flow Runtime::dispatch() {
+-    const auto discard_preload = [&] {
+-        if (!disk_preload_handle && disk_preload_job.valid() &&
+-            disk_preload_job.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready)
+-            (void) disk_preload_job.get();
+-    };
+-    discard_preload();
++    poll_disk_preload();
+     if (batch_on()) {
+         // another admission is on its way: its lines come before the next round (bounded, should the request go away)
+         int hold_r = 0;
+@@ -217,7 +212,7 @@ Flow Runtime::dispatch() {
+             const int r = next_idle_line(1000);
+             if (r < 0) { basalt::log::info("basalt serve", "input pipe closed"); return Flow::quit; }
+             got = r == 1;
+-            discard_preload();
++            poll_disk_preload();
+             while (!got && !(got = try_next_line(line)) && disk.enabled()) {
+                 const BusyScope busy_scope("spill to disk");
+                 if (spill_to_disk(false, 1) == 0) break;
+diff --git a/src/program/serve/prompt_handles.cpp b/src/program/serve/prompt_handles.cpp
+index 5cf4132..bfe17b9 100644
+--- a/src/program/serve/prompt_handles.cpp
++++ b/src/program/serve/prompt_handles.cpp
+@@ -69,20 +69,25 @@ void Runtime::take_prompt_ids(const std::string& cmd) {
+     std::fflush(stdout);
+ }
+
++void Runtime::poll_disk_preload() {
++    if (!disk_preload_job.valid() ||
++        disk_preload_job.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready)
++        return;
++    auto image = disk_preload_job.get();
++    if (disk_preload_handle) disk_preload_image = std::move(image);
++    else image.reset();   // a cancelled owner may have left just as its last block was read
++    disk_preload_lease.reset();   // the worker is done and cached image pages are now visible in host telemetry
++}
++
+ const char* Runtime::preload_prompt(uint64_t handle, const std::vector<int32_t>& ids, bool media) {
+-    using namespace std::chrono_literals;
+-    if (disk_preload_job.valid()) {
+-        if (disk_preload_job.wait_for(0ms) != std::future_status::ready)
+-            return "pending";
+-        auto image = disk_preload_job.get();
+-        if (disk_preload_handle) disk_preload_image = std::move(image);
+-    }
++    poll_disk_preload();
++    if (disk_preload_job.valid()) return "pending";
+     if (disk_preload_handle == handle) return disk_preload_image ? "ready" : "skip";
+-    if (media || ids.size() < 131072 || !disk.enabled()) return "skip";
++    if (media || ids.size() < (size_t) kDiskPreloadMinTokens || !disk.enabled()) return "skip";
+     if (disk_preload_handle) return "pending";
+     // PLOAD only probes default cvec requests. The normal restore still revalidates the exact match.
+     const auto match = disk.best(ids.data(), ids.size(), {}, true);
+-    if (match.tokens < 131072) {
++    if (match.tokens < kDiskPreloadMinTokens) {
+         basalt::log::info("basalt serve", "disk preload: match only %lld tokens", (long long) match.tokens);
+         return "skip";
+     }
+@@ -90,13 +95,18 @@ const char* Runtime::preload_prompt(uint64_t handle, const std::vector<int32_t>&
+         if (m.match >= match.tokens) return "skip";
+     if (conversations->best(ids, {}, true).tokens >= match.tokens) return "skip";
+     const uint64_t need = disk.load_bytes(match);
++    const uint64_t scratch = basalt::core::ConversationStore::load_scratch_bytes();
++    if (!need || need > UINT64_MAX - scratch) return "skip";
++    auto lease = disk_read.try_reserve(need + scratch);
++    if (!lease) return "pending";
+     const uint64_t floor = std::max<uint64_t>(guard_floor, basalt::platform::ram_reserve());
+     basalt::core::Admission why;
+-    if (!need || !capture_admit(need + (uint64_t{1} << 30), floor, &why)) {
++    if (!capture_admit(uint64_t{1} << 30, floor, &why)) {
+         basalt::log::info("basalt serve", "disk preload: RAM declined %llu MiB (%s)", (unsigned long long) (need >> 20),
+                           basalt::core::conversation_refusal(why).c_str());
+         return "skip";
+     }
++    disk_preload_lease.emplace(std::move(lease));
+     disk_preload_cancel.store(false);
+     try {
+         disk_preload_job = std::async(std::launch::async, [this, match]() -> std::optional<basalt::core::SavedConversation> {
+@@ -104,18 +114,22 @@ const char* Runtime::preload_prompt(uint64_t handle, const std::vector<int32_t>&
+                 const auto start = Clock::now();
+                 basalt::core::SavedConversation image;
+                 std::string why;
+-                if (disk.load(match, image, why, nullptr, &disk_preload_cancel) && !disk_preload_cancel.load()) {
++                if (disk.load(match, image, why, nullptr, &disk_preload_cancel, &*disk_preload_lease) &&
++                    !disk_preload_cancel.load()) {
+                     const double ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+                     basalt::log::info("basalt serve", "disk preload: verified %lld tokens in %.1f ms",
+                                       (long long) match.tokens, ms);
+                     return image;
+                 }
++                if (!disk_preload_cancel.load() && !why.empty())
++                    basalt::log::warn("basalt serve", "disk preload: %s", why.c_str());
+             } catch (const std::exception& e) {
+                 basalt::log::warn("basalt serve", "disk preload: %s", e.what());
+             }
+             return std::nullopt;
+         });
+-    } catch (const std::system_error&) {
++    } catch (const std::exception&) {
++        disk_preload_lease.reset();
+         return "skip";
+     }
+     disk_preload_handle = handle;
+@@ -134,14 +148,15 @@ std::optional<basalt::core::SavedConversation> Runtime::take_preloaded(const bas
+ void Runtime::prompt_command(const std::string& cmd) {
+     const uint64_t handle = std::strtoull(cmd.c_str() + 6, nullptr, 10);
+     if (cmd.rfind("PFREE ", 0) == 0) {
+-        std::lock_guard<std::mutex> lk(gent_mu);
+-        prompts.erase(handle);
++        {
++            std::lock_guard<std::mutex> lk(gent_mu);
++            prompts.erase(handle);
++        }
+         if (disk_preload_handle == handle) {
+             disk_preload_cancel.store(true);
+             disk_preload_handle = 0;
+             disk_preload_image.reset();
+-            if (disk_preload_job.valid() && disk_preload_job.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready)
+-                (void) disk_preload_job.get();
++            poll_disk_preload();
+         }
+         return;
+     }
+diff --git a/src/program/serve/protocol.cpp b/src/program/serve/protocol.cpp
+index 8442c18..a0cb144 100644
+--- a/src/program/serve/protocol.cpp
++++ b/src/program/serve/protocol.cpp
+@@ -110,10 +110,14 @@ void Runtime::report_conversations(long long restored, double restored_ms) {
+ }
+
+ bool Runtime::capture_admit(uint64_t need, uint64_t floor, basalt::core::Admission* verdict) {
++    // Sample the promise before the OS reading. A worker faulting pages between samples
++    // may make this decision conservative, but cannot make it count that RAM as free.
++    const uint64_t outstanding = disk_read.unbacked();
+     uint64_t guard_floor = 0;
+     const bool guard_ok = basalt::platform::ram_guard_level(nullptr, &guard_floor) == basalt::platform::RamLevel::Ok;
+     const basalt::core::Admission a = basalt::core::conversation_admission(
+-        guard_ok, guard_floor, basalt::core::conversation_available_memory(), need, floor);
++        guard_ok, guard_floor,
++        basalt::core::conversation_unreserved_memory(basalt::core::conversation_available_memory(), outstanding), need, floor);
+     if (verdict) *verdict = a;
+     return (bool) a;
+ }
+diff --git a/src/program/serve/request.cpp b/src/program/serve/request.cpp
+index 3e7bb4b..2236c0f 100644
+--- a/src/program/serve/request.cpp
++++ b/src/program/serve/request.cpp
+@@ -24,6 +24,12 @@ Flow Request::execute() {
+         return flow;
+     };
+     if (const Flow flow = parse(); flow != Flow::proceed) return finish_request(flow);
++    runtime_.poll_disk_preload();
++    if (n >= Runtime::kDiskPreloadMinTokens && runtime_.disk_read.busy()) {
++        // Defer before binding a session, allocating KV, or encoding media for this attempt.
++        std::printf("DWAIT %d\n", runtime_.admit_slot);
++        return finish_request(Flow::next);
++    }
+     if (const Flow flow = prepare_prompt(); flow != Flow::proceed) return finish_request(flow);
+     if (const Flow flow = restore(); flow != Flow::proceed) return finish_request(flow);
+     if (const Flow flow = read_prompt(); flow != Flow::proceed) return finish_request(flow);
+diff --git a/src/program/serve/request_restore.cpp b/src/program/serve/request_restore.cpp
+index 9ade5bf..97902f6 100644
+--- a/src/program/serve/request_restore.cpp
++++ b/src/program/serve/request_restore.cpp
+@@ -186,7 +186,8 @@ Flow Request::restore() {
+     // RAM guard's wait below (the read takes RAM)
+     on_disk = runtime_.disk.enabled() ? runtime_.disk.best(ids32.data(), ids32.size(), runtime_.req_imgs, want_cvec)
+                        : basalt::core::ConversationStore::Match{};
+-    from_disk = on_disk.tokens > std::max({resume, slot_tokens, parked.tokens});
++    // Short requests keep their RAM/GPU matches while a long disk read holds the store's slot.
++    from_disk = !runtime_.disk_read.busy() && on_disk.tokens > std::max({resume, slot_tokens, parked.tokens});
+     incoming_lent = false;
+     if (!from_disk && parked.tokens > std::max(resume, slot_tokens)) {
+         incoming_lent = runtime_.conversations->shares_start_only(parked);
+@@ -264,6 +265,11 @@ Flow Request::restore() {
+         }
+     }
+     if (from_disk) {
++        auto reservation = runtime_.disk_read.try_reserve(0);
++        if (!reservation) {
++            std::printf("DWAIT %d\n", runtime_.admit_slot);
++            return Flow::next;
++        }
+         uint64_t need = runtime_.disk.load_bytes(on_disk);
+         // the image is held only until its cells are on the card: the RAM guard's floor, as for a park to disk. The same
+         // floor admits the read that leaves the K/V in its files, which holds less still.
+diff --git a/src/program/serve/state.hpp b/src/program/serve/state.hpp
+index fc98f2b..af5ff22 100644
+--- a/src/program/serve/state.hpp
++++ b/src/program/serve/state.hpp
+@@ -333,12 +333,16 @@ public:
+     // and a prompt that starts with a stored conversation reads it back, after a restart too
+     basalt::core::ConversationStore disk{};
+     // This future is destroyed before its store and cancellation flag. The worker holds CPU state only.
++    basalt::core::ConversationReadReservation disk_read;
++    std::optional<basalt::core::ConversationReadReservation::Lease> disk_preload_lease;
+     std::atomic<bool> disk_preload_cancel{false};
+     std::future<std::optional<basalt::core::SavedConversation>> disk_preload_job;
+     std::optional<basalt::core::SavedConversation> disk_preload_image;
+     basalt::core::ConversationStore::Match disk_preload_match;
+     uint64_t disk_preload_handle = 0;
++    static constexpr int64_t kDiskPreloadMinTokens = 131072;
+     const char* preload_prompt(uint64_t handle, const std::vector<int32_t>& ids, bool media);
++    void poll_disk_preload();
+     std::optional<basalt::core::SavedConversation> take_preloaded(const basalt::core::ConversationStore::Match& match);
+     virtual int64_t disk_min_tokens() const = 0;
+     // the disk tier's floor: --conversation-cache-disk-min-tokens when set, else the model's own
+diff --git a/tests/core/conversation_memory_test.cpp b/tests/core/conversation_memory_test.cpp
+index 6bf1445..327ac23 100644
+--- a/tests/core/conversation_memory_test.cpp
++++ b/tests/core/conversation_memory_test.cpp
+@@ -2,8 +2,10 @@
+
+ #include <cstdio>
+ #include <cstdlib>
++#include <future>
+ #include <limits>
+ #include <sstream>
++#include <thread>
+
+
+ using namespace basalt::core;
+@@ -60,6 +62,40 @@ int main() {
+     constexpr uint64_t avail = 10ull << 30, park = 8ull << 30, floor = 2ull << 30;
+     check(conversation_memory_admit(avail, park, floor), "fixed numbers admit park plus floor");
+     check(!conversation_memory_admit(avail - 1, park, floor), "the same numbers reject one byte lower");
++    {
++        constexpr uint64_t GiB = 1ull << 30;
++        ConversationReadReservation gate;
++        auto preload = gate.try_reserve(11 * GiB);
++        check((bool) preload && gate.busy() && gate.unbacked() == 11 * GiB, "preload reserves all bytes before launch");
++        check(!gate.try_reserve(0), "ordinary disk restore cannot begin while preload owns the gate");
++        check(conversation_unreserved_memory({}, gate.unbacked()) == std::nullopt, "unknown memory stays unknown");
++        check(conversation_unreserved_memory(7 * GiB, gate.unbacked()) == 0, "reserved memory cannot underflow");
++        auto headroom = conversation_unreserved_memory(19 * GiB, gate.unbacked());
++        check(conversation_memory_admit(headroom, 1 * GiB, 4 * GiB), "a small capture still fits");
++        check(!conversation_memory_admit(headroom, 11 * GiB, 4 * GiB), "another 1M image does not fit");
++
++        std::promise<void> copied, resume, all_copied, exit;
++        std::thread reader([lease = std::move(preload), &copied, &resume, &all_copied, &exit] {
++            lease.backed(4 * GiB);
++            copied.set_value();
++            resume.get_future().wait();
++            lease.backed(7 * GiB);
++            all_copied.set_value();
++            exit.get_future().wait();
++        });
++        copied.get_future().wait();
++        check(gate.unbacked() == 7 * GiB, "payload copy makes only the unwritten bytes prospective");
++        check(conversation_unreserved_memory(15 * GiB, gate.unbacked()) == headroom,
++              "four GiB are charged to memory telemetry rather than counted twice");
++        resume.set_value();
++        all_copied.get_future().wait();
++        check(gate.unbacked() == 0 && !gate.try_reserve(0),
++              "the reader still excludes a second read during cleanup");
++        exit.set_value();
++        reader.join();
++        check(!gate.busy() && (bool) gate.try_reserve(0), "worker exit returns the reservation to the sync reader");
++        check(!gate.busy(), "the sync lease also releases on scope exit");
++    }
+     {   // the verdict names the check that failed, with the numbers that decided
+         constexpr uint64_t MiB = 1ull << 20;
+         const Admission none = conversation_admission(true, 4096 * MiB, {}, 100 * MiB, 4096 * MiB);
+diff --git a/tests/core/conversation_store_test.cpp b/tests/core/conversation_store_test.cpp
+index b7e9a17..7820297 100644
+--- a/tests/core/conversation_store_test.cpp
++++ b/tests/core/conversation_store_test.cpp
+@@ -1095,6 +1095,45 @@ void read_without_buffers(const std::string& dir, uint64_t id) {
+     remove_dir(dir);
+ }
+
++void read_with_reservation(const std::string& dir, uint64_t id) {
++    std::string err;
++    std::vector<int32_t> ids;
++    const SavedConversation x = shaped(kShapes[0], ids);
++    const std::vector<int32_t> p = prompt_at(ids, ids.size());
++    Store st;
++    CHECK(st.open(dir, id, 1ull << 30, err));
++    CHECK(st.put(SavedConversation(x), 1ull << 30));
++    st.flush();
++    const auto m = st.best(p.data(), p.size(), {}, true);
++    CHECK(m.tokens == (int64_t) ids.size());
++    ConversationReadReservation reservation;
++    std::atomic<bool> cancelled{true};
++    SavedConversation got;
++    {
++        auto slot = reservation.try_reserve(st.load_bytes(m) + Store::load_scratch_bytes());
++        CHECK((bool) slot && !st.load(m, got, err, nullptr, &cancelled, &slot));
++        CHECK(err.find("cancelled") != std::string::npos);
++    }
++    CHECK(!reservation.busy() && st.stats().dropped == 0);
++    CHECK(st.best(p.data(), p.size(), {}, true).entry_id == m.entry_id);
++    cancelled.store(false);
++    {
++        auto slot = reservation.try_reserve(1);
++        CHECK((bool) slot && !st.load(m, got, err, nullptr, &cancelled, &slot));
++        CHECK(err.find("exceeds the preload reservation") != std::string::npos);
++    }
++    CHECK(st.stats().files == 1 && st.stats().dropped == 0);
++    {
++        const uint64_t bytes = st.load_bytes(m) + Store::load_scratch_bytes();
++        auto slot = reservation.try_reserve(bytes);
++        CHECK((bool) slot && st.load(m, got, err, nullptr, &cancelled, &slot));
++        CHECK(reservation.busy() && reservation.unbacked() < bytes);
++        CHECK(same_state(got.live, x.live) && same_kv(got.kv, x.kv));
++    }
++    CHECK(!reservation.busy());
++    remove_dir(dir);
++}
++
+ // A read with the K/V left in its files that finds a bad block after its conversation left the index (its next turn
+ // superseded it): the block goes, and so does another conversation that shares it.
+ void bad_block_after_its_reader_left(const std::string& dir, uint64_t id) {
+@@ -1595,6 +1634,7 @@ int main() {
+     write_within_a_write(dir + "-within", id);
+     ram_tier_to_store(dir + "-tiers", id);
+     read_without_buffers(dir + "-buffers", id);
++    read_with_reservation(dir + "-read-reservation", id);
+     bad_block_after_its_reader_left(dir + "-reader-left", id);
+     {
+         const std::string dir2 = dir + "-rows";
