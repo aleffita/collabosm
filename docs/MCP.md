@@ -79,6 +79,14 @@ Exemplo de alteração na mesma L4:
 }
 ```
 
+Para ensaios no vLLM, `overrides.prefix_match_unit` recebe um inteiro
+positivo em tokens e habilita também o checkpoint de prefixo compartilhado
+das camadas recorrentes. Omita o campo para usar a configuração do catálogo.
+O vLLM valida se a unidade divide os blocos dos grupos de cache do modelo.
+Para comparar dois ensaios, envie os mesmos overrides de contexto, memória,
+visão e drafting em ambos os pedidos e confira o preview antes de aplicar.
+[Regras de alinhamento no vLLM pinado](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/docs/features/automatic_prefix_caching.md#hybrid-mamba-models).
+
 ## Contrato de execução
 
 Bash tem acesso **root à VM**, conforme a finalidade desta integração. O ambiente não

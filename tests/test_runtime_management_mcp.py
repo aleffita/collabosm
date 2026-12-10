@@ -127,6 +127,27 @@ def test_runtime_reapply_below_new_allocation_reserve(make_control):
     assert cp.select(recipe, confirm=True)['code'] == 'budget'
 
 
+def test_runtime_preview_exposes_prefix_checkpoint_on_the_existing_gpu(make_control, monkeypatch):
+    cp = make_control()
+    model = 'qwen4-35b-a3b-orca-w4a16-vllm'
+    cp.allocation = {'session': 'cli-auto', 'endpoint': 'ep-owned', 'recipe': f'l4/{model}'}
+    monkeypatch.setattr(cp, '_hf_present', lambda: True)
+    with TestClient(create_app(cp)) as client:
+        response = client.post('/control/runtime/apply', json={
+            'model': model,
+            'confirm': False,
+            'overrides': {'context': 820000, 'memory_profile': 'nvfp4', 'prefix_match_unit': 64},
+        })
+    result = response.json()
+    assert result['code'] == 'confirm_required'
+    assert result['warning']['reuse_allocation'] is True
+    assert result['warning']['context'] == 820000
+    args = json.loads(result['warning']['env_overrides']['VLLM_EXTRA_ARGV'])
+    assert args[args.index('--prefix-match-unit') + 1] == '64'
+    assert '--enable-mamba-shared-prefix-checkpoint' in args
+    assert not cp._client.stopped
+
+
 def test_campaign_budget_uses_fresh_colab_balance(make_control):
     cp = make_control()
     recipe = 'l4/qwen4-35b-a3b-orca-33g'
