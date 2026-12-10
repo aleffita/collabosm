@@ -371,3 +371,50 @@ Um reconheceu duas imagens e o outro emitiu os eventos de argumentos da
 ferramenta e retornou o argumento esperado. A promoção ao gateway também
 requer alias, capabilities, autenticação e execução pelo Harness. O vLLM
 gerenciado é o perfil servido enquanto o candidato avança nesses gates.
+
+### Basalt-Ada `06fd7ec` com K8V5
+
+A build SM89 carregou o mesmo pack Orca da revisão anterior, com
+`--max-context 820000 --max-running 4 --kv k8v5 --kv-pool`, DFlash2
+com janela oito, visão dinâmica e Engram em RAM. O log confirmou a
+captura dos grafos de decode batelado e estimou capacidade inicial de
+1.560.352 células KV compartilhadas. As quatro vagas podem dividir
+esse pool. Quatro contextos cheios exigiriam 3.280.000 células.
+
+Com o modelo carregado, a rajada 1 → 4 → 1 passou com **12/12 pedidos
+isolados**. O decode solo foi **95,75 e 90,21 tok/s** com TTFT de
+**2,53 e 2,52 s**. Em C4, a vazão foi **46,19 tok/s agregados**, o
+TTFT p95 **10,10 s** e o custo **16,42 CU por milhão de tokens de
+saída**, à taxa observada de 2,73 CU/h. A revisão K8V4 com GDN imediato
+registrou 70,72 tok/s solo, 33,84 tok/s agregados em C4, p95 de 13,49 s
+e 22,41 CU por milhão. A repetição usou outro salt no gerador de
+prefixos. A primeira passagem usou o mesmo salt da referência e fez
+49,0 tok/s em C4, depois de um pedido inicial que incluiu o carregamento
+e levou 102,92 s até o primeiro texto.
+
+O loader registrou 10,73 GiB de Engram em RAM anônima, com páginas
+grandes transparentes presas pelo driver CUDA. Durante o prefill longo,
+a região principal da tabela ocupava 11.249.664 KiB de RSS e o
+processo tinha zero swap. Essa revisão usa `RamTable`, então o antigo
+teste de residência por offset do arquivo deu lugar à leitura do RSS da
+região anônima do processo.
+
+O mesmo prompt frio de **779.990 tokens** recuperou o marcador em
+**325,71 s**. O K8V4 levou 364,55 s com o mesmo corpo. A repetição
+exata reutilizou **779.985 tokens** e entregou texto em **3,21 s**.
+Um pedido de 36 tokens submetido após 63 s de prefill aguardou
+**263,16 s** pelo primeiro texto, até o fim da leitura longa. Em outro
+ensaio, um pedido que já gerava tokens teve uma pausa máxima de
+**2,90 s** entre eventos de conteúdo durante a leitura concorrente de
+100.040 tokens. Ambos recuperaram seus marcadores.
+O resultado preserva o ganho do scheduler para streams já ativos e
+expõe a fila de admissão quando o prefill começa sozinho.
+
+A build nova repetiu **4/4 no AIME 2025**, **12/12 no HumanEval** e
+recuperou as três cores em uma conversa com oito imagens no histórico
+e uma no novo turno. A questão AIME de índice 1 terminou em 3.929
+tokens, dentro do teto de 4.096. O recibo registra os IDs para
+comparação antes de trocar o runtime do gateway.
+[Recibo K8V5](evidence/qwen4-l4-basalt-k8v5-2026-12-10.json) ·
+[Recibo K8V4](evidence/qwen4-l4-basalt-eager-ple-2026-12-10.json) ·
+[Loader RamTable](https://github.com/KurrynDev13/Basalt-Ada/blob/06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca/src/core/ram_table.cpp).

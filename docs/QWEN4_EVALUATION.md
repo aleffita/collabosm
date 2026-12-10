@@ -1,9 +1,10 @@
 # Avaliação do Qwen4 e custo por GPU
 
-O estudo compara o mesmo checkpoint privado W4A16 na revisão
-`a0139e2daef27addbc04bc67d589b35ed56be90c`. A janela configurada dos perfis é
-1.048.576 tokens. Os ensaios de qualidade usam as tarefas publicadas AIME 2025 e
-HumanEval do Inspect Evals.
+As comparações entre GPUs usam o checkpoint privado Orca W4A16 na revisão
+`a0139e2daef27addbc04bc67d589b35ed56be90c` com 1.048.576 tokens configurados.
+Os ensaios de runtimes na L4 incluem também o Orca Mix-33G, com revisão,
+formato de pesos e janela registrados em cada recibo. Os ensaios de qualidade
+usam as tarefas publicadas AIME 2025 e HumanEval do Inspect Evals.
 [AIME 2025](https://ukgovernmentbeis.github.io/inspect_evals/evals/aime2025/index.html) ·
 [HumanEval](https://ukgovernmentbeis.github.io/inspect_evals/evals/humaneval/index.html).
 
@@ -319,6 +320,10 @@ O runner Inspect Evals 0.30.0 avaliou as quatro primeiras questões do
 AIME 2025 com raciocínio alto e as 12 primeiras tarefas de HumanEval
 com raciocínio desligado e contêiner sem rede. Foram usados temperatura
 zero, semente 42 e os mesmos tetos de 4.096 e 1.024 tokens, respectivamente.
+O avaliador grava ID, pontuação, motivo de término e tokens gerados por
+questão. Compare os mesmos IDs com o recibo anterior para identificar
+regressões mesmo quando o placar agregado permanece igual. Um término
+`max_tokens` registra que a amostra atingiu o teto do protocolo.
 
 | Perfil L4 | AIME 2025 | HumanEval |
 | --- | ---: | ---: |
