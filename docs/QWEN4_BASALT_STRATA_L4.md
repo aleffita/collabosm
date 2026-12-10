@@ -590,3 +590,59 @@ uma leitura longa em cada perfil. Registre o backing KV, o número de
 experts em VRAM e os tokens aceitos pelo drafter a cada rodada.
 [Recibo de 1M](evidence/qwen4-l4-basalt-managed-1m-2026-12-10.json) ·
 [Controle de 820K](evidence/qwen4-l4-basalt-lone-prefill-2026-12-10.json).
+
+### Retomada de conversas com o cache em disco
+
+Em uma nova rajada no perfil de 1M, o decode solo chegou a **86,49 e
+86,53 tok/s** depois que o KV longo cedeu espaço aos experts. Os
+12 pedidos passaram com isolamento. O primeiro texto solo chegou em
+2,56 e 2,65 s e a vazão agregada com quatro clientes ficou em
+43,74 tok/s. A configuração era a mesma da rajada anterior. O estado
+inicial do cache, o volume de saída e a aceitação do DFlash2 variaram.
+
+O wizard expõe a cota do cache em disco em MiB. Zero é o padrão.
+O runtime guarda snapshots do KV no diretório privado do modelo na
+própria VM e pode lê-los após reutilizar os slots. Ao voltar a zero,
+os snapshots existentes ficam na VM e a nova execução usa o cache
+em memória. O engine aplica seus limites de RAM e espaço ao escolher
+quando gravar. [Implementação fixada da gravação](https://github.com/KurrynDev13/Basalt-Ada/blob/06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca/src/program/serve/session_engine.cpp#L669) ·
+[Investigação upstream de snapshots grandes](https://github.com/jesdga95/basalt/issues/1377).
+
+Na mesma L4, o ensaio de **20.480 MiB** repetiu o corpo de 1.048.514
+tokens, o pedido curto sobreposto e a carga `colab-qwen` do controle.
+Depois da primeira leitura, a fila de gravação padrão de 4.096 MiB
+recusou o snapshot de 10.622 MiB. Sob demanda dos outros slots, o
+engine moveu a conversa para RAM em 7,82 s. A retomada devolveu o
+marcador com 1.048.513 tokens em cache. Depois dela, o engine gravou
+a conversa em disco por streaming em 30,91 s e conservou o arquivo
+quando o runtime foi recarregado. O adaptador aplica a mesma cota
+configurada ao armazenamento e à fila, com a admissão de RAM feita
+pelo Basalt.
+
+| Mesmo pedido de 1.048.514 tokens de entrada | Tokens reaproveitados | TTFT |
+| --- | ---: | ---: |
+| Leitura fria | 0 | 464,67 s |
+| Repetição com KV em VRAM | 1.048.509 | 3,94 s |
+| Retomada da RAM depois da rajada | 1.048.513 | 6,83 s |
+| Retomada do disco depois de recarregar o runtime | 1.048.513 | 37,79 s |
+
+Na última linha, o engine mediu **30,80 s** para ler 11,28 GB do disco
+e **2,45 s** para remontar o estado no dispositivo. O marcador
+continuou correto. A região Engram manteve **11.249.664 KiB de RSS**
+e o processo registrou zero swap.
+
+Após recarregar, o perfil acertou **4/4 no AIME** e **12/12 no
+HumanEval** com os mesmos IDs e tetos da baseline. O avaliador marcou
+correta a questão de ID 1, que atingiu 4.096 tokens. O canário visual
+com oito imagens no histórico e uma nova recuperou as três cores.
+Depois dessas chamadas, um novo turno na conversa longa chegou a
+**1.048.540 tokens de entrada**. O engine restaurou 1.048.513 tokens
+do disco, leu 27 novos e recuperou o marcador em **38,76 s** de TTFT.
+
+As duas rajadas do ensaio passaram com **12/12 pedidos isolados**.
+A fase C4 depois do prompt longo teve **29,37 tok/s** agregados e
+**21,45 s** de TTFT p95, durante a movimentação do KV. A volta ao
+decode solo alcançou **95,07 tok/s** medidos nessa rodada. A função
+fica opcional para conservar contexto entre conversas e
+recarregamentos, com latência de cópia explícita na comparação.
+[Recibo da retomada](evidence/qwen4-l4-basalt-conversation-cache-2026-12-10.json).
