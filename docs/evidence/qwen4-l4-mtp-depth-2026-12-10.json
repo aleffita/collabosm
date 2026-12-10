@@ -1,0 +1,320 @@
+{
+  "date": "2026-12-10",
+  "gpu": "NVIDIA L4",
+  "runtime": "vLLM",
+  "runtime_commit": "8fd55d77fceec38d4d3367dbfca98f33733f88fc",
+  "model_revision": "a0139e2daef27addbc04bc67d589b35ed56be90c",
+  "same_colab_allocation": true,
+  "settings": {
+    "context_configured": 820000,
+    "kv_dtype": "nvfp4",
+    "engram_storage": "ram",
+    "vision": "gpu",
+    "max_sequences": 32,
+    "max_batched_tokens": 2048,
+    "gpu_memory_utilization": 0.94
+  },
+  "load": {
+    "endpoint": "/v1/responses",
+    "model": "Qwen4",
+    "reasoning_effort": "none",
+    "temperature": 0,
+    "input_tokens": 14186,
+    "output_cap": 128,
+    "tool_definitions": 16,
+    "concurrency": [
+      1,
+      1,
+      4,
+      1
+    ],
+    "notes": "Matched request bodies across profiles. The first request sees a cold prefix. The next six share it. No benchmark tool calls were executed."
+  },
+  "mtp1_uva_7_5": {
+    "depth": 1,
+    "runs": [
+      {
+        "run": 1,
+        "parallel": 1,
+        "input_tokens": 14186,
+        "cached_tokens": 0,
+        "output_tokens": 128,
+        "ttft_s": 11.941,
+        "elapsed_s": 15.723,
+        "decode_tps": 34.033,
+        "output_type": "text"
+      },
+      {
+        "run": 2,
+        "parallel": 1,
+        "input_tokens": 14186,
+        "cached_tokens": 12672,
+        "output_tokens": 128,
+        "ttft_s": 1.879,
+        "elapsed_s": 5.619,
+        "decode_tps": 34.414,
+        "output_type": "text"
+      },
+      {
+        "run": 3,
+        "parallel": 4,
+        "input_tokens": 14186,
+        "cached_tokens": 12672,
+        "output_tokens": 34,
+        "ttft_s": 5.647,
+        "elapsed_s": 6.42,
+        "decode_tps": null,
+        "output_type": "function_call"
+      },
+      {
+        "run": 4,
+        "parallel": 4,
+        "input_tokens": 14186,
+        "cached_tokens": 12672,
+        "output_tokens": 128,
+        "ttft_s": 4.945,
+        "elapsed_s": 10.406,
+        "decode_tps": 23.387,
+        "output_type": "text"
+      },
+      {
+        "run": 5,
+        "parallel": 4,
+        "input_tokens": 14186,
+        "cached_tokens": 12672,
+        "output_tokens": 128,
+        "ttft_s": 4.946,
+        "elapsed_s": 10.505,
+        "decode_tps": 22.959,
+        "output_type": "text"
+      },
+      {
+        "run": 6,
+        "parallel": 4,
+        "input_tokens": 14186,
+        "cached_tokens": 12672,
+        "output_tokens": 128,
+        "ttft_s": 4.944,
+        "elapsed_s": 10.486,
+        "decode_tps": 23.05,
+        "output_type": "text"
+      },
+      {
+        "run": 7,
+        "parallel": 1,
+        "input_tokens": 14186,
+        "cached_tokens": 12672,
+        "output_tokens": 128,
+        "ttft_s": 1.895,
+        "elapsed_s": 5.716,
+        "decode_tps": 33.481,
+        "output_type": "text"
+      }
+    ],
+    "aggregate_tps_by_wave": [
+      8.14,
+      22.774,
+      39.783,
+      22.391
+    ]
+  },
+  "mtp2_uva_7_5": {
+    "depth": 2,
+    "runs": [
+      {
+        "run": 1,
+        "parallel": 1,
+        "input_tokens": 14186,
+        "cached_tokens": 0,
+        "output_tokens": 128,
+        "ttft_s": 12.897,
+        "elapsed_s": 16.556,
+        "decode_tps": 35.245,
+        "output_type": "text"
+      },
+      {
+        "run": 2,
+        "parallel": 1,
+        "input_tokens": 14186,
+        "cached_tokens": 13056,
+        "output_tokens": 128,
+        "ttft_s": 1.678,
+        "elapsed_s": 5.492,
+        "decode_tps": 33.55,
+        "output_type": "text"
+      },
+      {
+        "run": 3,
+        "parallel": 4,
+        "input_tokens": 14186,
+        "cached_tokens": 13056,
+        "output_tokens": 128,
+        "ttft_s": 4.309,
+        "elapsed_s": 11.281,
+        "decode_tps": 18.29,
+        "output_type": "text"
+      },
+      {
+        "run": 4,
+        "parallel": 4,
+        "input_tokens": 14186,
+        "cached_tokens": 13056,
+        "output_tokens": 128,
+        "ttft_s": 2.501,
+        "elapsed_s": 10.909,
+        "decode_tps": 15.141,
+        "output_type": "text"
+      },
+      {
+        "run": 5,
+        "parallel": 4,
+        "input_tokens": 14186,
+        "cached_tokens": 13056,
+        "output_tokens": 128,
+        "ttft_s": 4.309,
+        "elapsed_s": 11.025,
+        "decode_tps": 18.985,
+        "output_type": "text"
+      },
+      {
+        "run": 6,
+        "parallel": 4,
+        "input_tokens": 14186,
+        "cached_tokens": 13056,
+        "output_tokens": 128,
+        "ttft_s": 4.307,
+        "elapsed_s": 11.192,
+        "decode_tps": 18.532,
+        "output_type": "text"
+      },
+      {
+        "run": 7,
+        "parallel": 1,
+        "input_tokens": 14186,
+        "cached_tokens": 13056,
+        "output_tokens": 128,
+        "ttft_s": 1.68,
+        "elapsed_s": 5.349,
+        "decode_tps": 34.874,
+        "output_type": "text"
+      }
+    ],
+    "aggregate_tps_by_wave": [
+      7.731,
+      23.303,
+      45.381,
+      23.925
+    ],
+    "drafted": 752,
+    "accepted": 516
+  },
+  "selection_note": "MTP 1 served a mixture of solo and overlapping requests better in this sample. The 7.25 GiB candidate is active after the vision canaries. Its small solo gain is descriptive, and the reduced GPU KV pool can matter for longer overlapping requests. Text decode median excludes the single tool-call-only response. The four-client aggregate includes it, so that aggregate is not a like-for-like comparison.",
+  "mtp1_uva_7_25": {
+    "depth": 1,
+    "requested_offload_gib": 7.25,
+    "engine_offload_gib": 7.34,
+    "reported_gpu_kv_pool_tokens": 865555,
+    "runs": [
+      {
+        "run": 1,
+        "parallel": 1,
+        "input_tokens": 14186,
+        "cached_tokens": 0,
+        "output_tokens": 128,
+        "ttft_s": 11.68,
+        "elapsed_s": 15.322,
+        "decode_tps": 35.419,
+        "output_type": "text"
+      },
+      {
+        "run": 2,
+        "parallel": 1,
+        "input_tokens": 14186,
+        "cached_tokens": 12672,
+        "output_tokens": 128,
+        "ttft_s": 1.864,
+        "elapsed_s": 5.5,
+        "decode_tps": 35.206,
+        "output_type": "text"
+      },
+      {
+        "run": 3,
+        "parallel": 4,
+        "input_tokens": 14186,
+        "cached_tokens": 12672,
+        "output_tokens": 128,
+        "ttft_s": 2.78,
+        "elapsed_s": 10.241,
+        "decode_tps": 17.1,
+        "output_type": "text"
+      },
+      {
+        "run": 4,
+        "parallel": 4,
+        "input_tokens": 14186,
+        "cached_tokens": 12672,
+        "output_tokens": 128,
+        "ttft_s": 4.844,
+        "elapsed_s": 10.489,
+        "decode_tps": 22.623,
+        "output_type": "text"
+      },
+      {
+        "run": 5,
+        "parallel": 4,
+        "input_tokens": 14186,
+        "cached_tokens": 12672,
+        "output_tokens": 128,
+        "ttft_s": 4.843,
+        "elapsed_s": 10.403,
+        "decode_tps": 22.964,
+        "output_type": "text"
+      },
+      {
+        "run": 6,
+        "parallel": 4,
+        "input_tokens": 14186,
+        "cached_tokens": 12672,
+        "output_tokens": 128,
+        "ttft_s": 4.842,
+        "elapsed_s": 10.506,
+        "decode_tps": 22.518,
+        "output_type": "text"
+      },
+      {
+        "run": 7,
+        "parallel": 1,
+        "input_tokens": 14186,
+        "cached_tokens": 12672,
+        "output_tokens": 128,
+        "ttft_s": 1.836,
+        "elapsed_s": 5.572,
+        "decode_tps": 34.268,
+        "output_type": "text"
+      }
+    ],
+    "aggregate_tps_by_wave": [
+      8.352,
+      23.268,
+      48.716,
+      22.969
+    ],
+    "vision_canaries": [
+      {
+        "case": "two_attachments",
+        "ttft_s": 1.504,
+        "passed": true
+      },
+      {
+        "case": "one_new_with_history",
+        "ttft_s": 1.505,
+        "passed": true
+      },
+      {
+        "case": "eight_attachments_then_one_new",
+        "ttft_s": 1.609,
+        "passed": true
+      }
+    ]
+  }
+}

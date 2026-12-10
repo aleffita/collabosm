@@ -23,7 +23,7 @@ REFERENCE_SHA256 = "1d3cd21a4a5c1218136e91b584ac15a03ab47fe6ea54e8ffdc937ce44b9d
 MODEL_REVISION = "a0139e2daef27addbc04bc67d589b35ed56be90c"
 
 
-def status() -> dict:
+def status(context: int) -> dict:
     response = httpx.get(f"{ROOT}/control/status", timeout=20, trust_env=False)
     response.raise_for_status()
     response_data = response.json()
@@ -32,8 +32,8 @@ def status() -> dict:
     runtime = response_data.get("runtime_configuration") or {}
     if runtime.get("MODEL_REVISION") != MODEL_REVISION:
         raise SystemExit("This comparison uses the pinned private W4A16 checkpoint")
-    if str(runtime.get("VLLM_CONTEXT")) != "1048576":
-        raise SystemExit("This comparison requires the 1,048,576-token vLLM configuration")
+    if str(runtime.get("VLLM_CONTEXT")) != str(context):
+        raise SystemExit(f"This comparison requires the {context:,}-token vLLM configuration")
     return response_data
 
 
@@ -101,11 +101,12 @@ def main() -> None:
     parser.add_argument("--reference", type=Path)
     parser.add_argument("--suite", choices=("all", "workload", "aime2025", "humaneval"), default="all")
     parser.add_argument("--limit", type=int, help="Optional development subset for each Inspect task")
+    parser.add_argument("--context", type=int, default=1048576, help="Expected configured context window")
     args = parser.parse_args()
     if args.suite in ("all", "workload") and not args.reference:
         parser.error("--reference is required for the colab-qwen workload")
     args.out.mkdir(parents=True, exist_ok=True)
-    initial = status()
+    initial = status(args.context)
     endpoint = initial["allocation"]["endpoint"]
     os.environ["COLLABOSM_API_KEY"] = initial["local_key"]
     os.environ["COLLABOSM_BASE_URL"] = f"{ROOT}/v1"
@@ -119,7 +120,7 @@ def main() -> None:
     summary_path = args.out / "summary.json"
     suites = ("workload", "aime2025", "humaneval") if args.suite == "all" else (args.suite,)
     for suite in suites:
-        before = status()
+        before = status(args.context)
         if before["allocation"]["endpoint"] != endpoint or before["runtime_configuration"] != report["runtime"]:
             raise SystemExit("The measured runtime changed between suites")
         billing_start = observation(before)
@@ -129,7 +130,7 @@ def main() -> None:
         else:
             result = run_quality(suite, report["model"], args.out, args.limit)
         elapsed = time.monotonic() - started
-        after = status()
+        after = status(args.context)
         if after["allocation"]["endpoint"] != endpoint or after["runtime_configuration"] != report["runtime"]:
             raise SystemExit("The measured runtime changed during the suite")
         report["suites"][suite] = {

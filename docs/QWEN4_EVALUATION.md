@@ -186,6 +186,33 @@ resultado mede o perfil como um todo. A janela de 820.000 foi anunciada pelo run
 e conferida pelo gateway. O ensaio de latência usou o prefixo de 14 mil tokens.
 [Recibo do perfil multimodal](evidence/qwen4-l4-multimodal-capabilities-2026-12-10.json).
 
+### Decode solo e com quatro conversas
+
+Na mesma L4, a série via Responses alternou um pedido, um pedido, quatro
+pedidos simultâneos e um pedido. Cada entrada teve 14.186 tokens, incluindo
+16 definições de ferramentas, e todos os perfis usaram 820.000 tokens
+configurados, visão, Engram em RAM e até 32 sequências.
+
+| Perfil | Decode solo, mediana | Decode por conversa em C4, mediana | TTFT quente solo, mediana |
+| --- | ---: | ---: | ---: |
+| MTP 1, 7,5 GiB UVA | 34,03 tok/s | 23,05 tok/s | 1,89 s |
+| MTP 2, 7,5 GiB UVA | 34,87 tok/s | 18,41 tok/s | 1,68 s |
+| MTP 1, 7,25 GiB UVA | 35,21 tok/s | 22,57 tok/s | 1,85 s |
+
+MTP 1 foi mantido como profundidade de referência porque o ganho isolado
+com MTP 2 foi de 2,5% e a mediana de decode em C4 caiu 20,1%. A mediana
+de decode inclui os streams com saída textual. Uma chamada da rajada MTP 1
+emitiu apenas argumentos de uma função e terminou mais cedo. O recibo
+guarda os resultados desse stream para interpretar a vazão agregada.
+[Recibo da comparação MTP](evidence/qwen4-l4-mtp-depth-2026-12-10.json).
+
+O perfil com 7,25 GiB de UVA ficou ativo após três checagens visuais,
+incluindo oito imagens no histórico e uma nova. O runtime registrou
+7,34 GiB de parâmetros na RAM e 865.555 tokens de KV na GPU. A amostra
+mostrou ganho pequeno em decode solo, com menos folga de KV. Os pedidos
+de 14.186 tokens mediram a latência e o decode; a janela de 820.000
+tokens foi conferida na configuração.
+
 ## Imagens em conversas longas
 
 O Harness admite imagens por mensagem e mantém os anexos como referências
