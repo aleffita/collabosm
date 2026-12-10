@@ -252,6 +252,23 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
             raise ValueError("memory_profile must be device, nvfp4 or hisparse")
         out["VLLM_EXTRA_ARGS"] = ""
         out["VLLM_EXTRA_ARGV"] = json.dumps(args)
+    if engine == "vllm" and overrides.get("max_cudagraph_capture_size") is not None:
+        capture_size = overrides["max_cudagraph_capture_size"]
+        if type(capture_size) is not int or capture_size <= 0:
+            raise ValueError("max_cudagraph_capture_size must be a positive integer")
+        raw_args = out.get("VLLM_EXTRA_ARGV", env.get("VLLM_EXTRA_ARGV", "[]"))
+        try:
+            args = json.loads(raw_args) if raw_args else []
+        except (TypeError, json.JSONDecodeError) as exc:
+            raise ValueError("VLLM_EXTRA_ARGV must be a JSON list") from exc
+        if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
+            raise ValueError("VLLM_EXTRA_ARGV must be a JSON list of strings")
+        flag = "--max-cudagraph-capture-size"
+        while flag in args:
+            index = args.index(flag)
+            del args[index : min(index + 2, len(args))]
+        args += [flag, str(capture_size)]
+        out["VLLM_EXTRA_ARGV"] = json.dumps(args)
     if engine == "vllm" and overrides.get("kv_layout") is not None:
         layout = str(overrides["kv_layout"]).strip().upper()
         if layout not in ("AUTO", "BLHNC"):
@@ -306,9 +323,22 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
         elif engine == "llamacpp" and vis in ("cpu", "gpu", "none"):
             out["LLAMA_VISION"] = vis
         elif engine == "vllm" and vis in ("on", "off", "1", "0", "gpu", "none"):
-            out["VLLM_LIMIT_MM"] = '{"image": 1, "video": 0}' if vis in ("on", "1", "gpu") else '{"image": 0, "video": 0}'
             if vis in ("on", "1", "gpu"):
-                out["VLLM_MM_PROCESSOR_KWARGS"] = json.dumps({"size": {"longest_edge": 1048576, "shortest_edge": 65536}})
+                limits = json.loads(env.get("VLLM_LIMIT_MM") or "{}")
+                image = limits.get("image")
+                count = image.get("count") if isinstance(image, dict) else image
+                if count == 0:
+                    image = None
+                if (image_limit := overrides.get("image_limit")) is not None:
+                    if type(image_limit) is not int or image_limit < 1:
+                        raise ValueError("image_limit must be a positive integer")
+                    image = {**image, "count": image_limit} if isinstance(image, dict) else image_limit
+                out["VLLM_LIMIT_MM"] = json.dumps({"video": 0} if image is None else {"image": image, "video": 0})
+                out["VLLM_MM_PROCESSOR_KWARGS"] = env.get("VLLM_MM_PROCESSOR_KWARGS") or json.dumps(
+                    {"size": {"longest_edge": 1048576, "shortest_edge": 65536}}
+                )
+            else:
+                out["VLLM_LIMIT_MM"] = json.dumps({"image": 0, "video": 0})
         elif engine == "vllm" and vis == "cpu":
             raise ValueError("This vLLM adapter supports the vision tower on GPU or disabled; CPU vision is available in llama.cpp")
     if engine == "vllm" and overrides.get("ple_storage") is not None:

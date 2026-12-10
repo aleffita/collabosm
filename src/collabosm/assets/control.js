@@ -114,12 +114,11 @@ const setting = (title, description, input) =>
 const field = (key, label, options) =>
   `<select class="field" aria-label="${label}" data-setting="${key}">${options.map(([v, t]) => `<option value="${v}" ${String(cfg[key]) === String(v) ? "selected" : ""}>${t}</option>`).join("")}</select>`;
 const input = (key, label, min, max, step = 1) =>
-  `<input class="field number" type="number" aria-label="${label}" data-setting="${key}" min="${min}" max="${max}" step="${step}" value="${cfg[key]}">`;
+  `<input class="field number" type="number" aria-label="${label}" data-setting="${key}" min="${min}" ${max == null ? "" : `max="${max}"`} step="${step}" value="${cfg[key] ?? ""}">`;
 const allocatedGpu = () =>
   state?.recipes.find((r) => r.id === state?.allocation?.recipe)?.gpu;
 function useRecipe(r, runtime = {}) {
   const env = { ...r.env, ...runtime };
-  const selectedModel = state.models.find((entry) => entry.id === r.model_id);
   const argv = `${env.VLLM_EXTRA_ARGV || ""} ${env.VLLM_EXTRA_ARGS || ""}`;
   const llama = env.LLAMA_ENGINE_ARGS || "";
   const argNumber = (flag, fallback) =>
@@ -141,20 +140,20 @@ function useRecipe(r, runtime = {}) {
   } catch {
     /* Defaults apply to older profiles. */
   }
+  const imageLimit = limits.image?.count ?? limits.image;
   cfg = {
     model: r.model_id,
     gpu: r.gpu,
     recipe: r.id,
-    context: selectedModel?.wizard_profile
-      ? r.native_ctx
-      : (contextOf(env) ?? r.native_ctx),
+    context: contextOf(env) ?? r.native_ctx,
     cpuLayers: argNumber("--n-cpu-moe", 0),
     kv: env.LLAMA_KV || env.VLLM_KV_DTYPE || "auto",
     kvLocation: /(?:^|\s)-nkvo(?:\s|$)/.test(llama) ? "ram" : "vram",
     drafting: env.LLAMA_DRAFTING || env.VLLM_DRAFTING || "off",
     specTokens: Number(spec?.num_speculative_tokens ?? 1),
     vision:
-      env.LLAMA_VISION || (r.vision && limits.image !== 0 ? "gpu" : "none"),
+      env.LLAMA_VISION || (r.vision && imageLimit !== 0 ? "gpu" : "none"),
+    imageLimit: imageLimit > 0 ? imageLimit : undefined,
     ubatch: argNumber("-ub", 512),
     threads: argNumber("-t", 0),
     expertCache: argNumber("--moe-cache-mib", 0),
@@ -207,6 +206,7 @@ function overrides() {
   return isVllm()
     ? {
         ...common,
+        ...(cfg.vision === "gpu" && cfg.imageLimit != null ? { image_limit: cfg.imageLimit } : {}),
         cpu_offload_gb: Number(cfg.cpuOffload),
         memory_profile: cfg.memoryProfile,
         ple_storage: cfg.pleStorage,
@@ -350,10 +350,14 @@ function wizard() {
                   ["vram", "VRAM"],
                 ]),
               ))
-    }${setting(
+    }${isStrata() ? "" : setting(
+      "Janela de contexto",
+      "O limite efetivo será conferido na revisão antes de iniciar.",
+      input("context", "Tokens de contexto", 4096, Math.max(r.native_ctx || 0, cfg.context || 0)),
+    )}${setting(
       "Visão",
       isVllm()
-        ? "Torre multimodal na GPU, com uma imagem por pedido neste perfil de validação."
+        ? "A torre multimodal na GPU processa anexos e imagens que o cliente reenvia do histórico."
         : "Encoder na CPU preserva VRAM; o perfil inclui a torre multimodal.",
       field(
         "vision",
@@ -366,7 +370,11 @@ function wizard() {
               ["none", "Desativada"],
             ],
       ),
-    )}${setting(
+    )}${isVllm() && cfg.vision === "gpu" ? setting(
+      "Imagens por requisição",
+      "Opcional. Deixe em branco para usar o limite nativo do vLLM, incluindo todo o histórico reenviado.",
+      input("imageLimit", "Limite de imagens por requisição", 1),
+    ) : ""}${setting(
       "Drafter",
       isStrata()
         ? "DFlash2 é um drafter externo, sem trocar o modelo alvo."
@@ -915,7 +923,7 @@ document.addEventListener("change", (event) => {
   if (!key) return;
   cfg[key] =
     event.target.type === "number"
-      ? Number(event.target.value)
+      ? key === "imageLimit" && event.target.value === "" ? undefined : Number(event.target.value)
       : event.target.value;
   if (key === "memoryProfile")
     cfg.kv = cfg.memoryProfile === "nvfp4" ? "nvfp4" : "fp8_e4m3";

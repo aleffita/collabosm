@@ -164,6 +164,103 @@ uma tabela dinâmica própria. [Configuração no vLLM pinado](https://github.co
 [TableTune](https://github.com/asm582/tabletune/tree/38170878d901cb06f696a122a0b4140a3d365f02) ·
 [vLLM #49548](https://github.com/vllm-project/vllm/issues/49548).
 
+## Latência do Qwen4 com ferramentas no Harness
+
+Comparei o perfil de 960.000 tokens (lote 1.024, 9 GiB de experts em UVA) com
+o de 820.000 (lote 2.048, 7,5 GiB em UVA). Ambos na mesma L4, via Responses,
+com KV NVFP4, Engram em RAM, MTP de um token, visão ativa e 32 sequências máximas.
+Cada pedido teve 14.182 tokens de entrada, incluindo 16 definições de ferramentas,
+e 128 tokens de saída. Cada série começou com cache frio e repetiu o prefixo duas vezes.
+
+| Medida | 960.000 | 820.000 |
+| --- | ---: | ---: |
+| Tempo até o primeiro token, cache frio | 17,66 s | 12,16 s |
+| Tempo até o primeiro token, mediana com cache quente | 2,64 s | 2,05 s |
+| Decode de uma conversa, mediana das três chamadas | 31,00 tok/s | 34,56 tok/s |
+| Prefixo reaproveitado por chamada quente | 12.672 tokens (89,4%) | 12.672 tokens (89,4%) |
+
+O primeiro pedido começa sem cache, o que reduz a média de cache de dois turnos
+para cerca de 44,7%. A repetição do prefixo reaproveitou seis blocos completos de
+2.112 tokens. Os ajustes de memória e lote foram aplicados juntos, portanto o
+resultado mede o perfil como um todo. A janela de 820.000 foi anunciada pelo runtime
+e conferida pelo gateway. O ensaio de latência usou o prefixo de 14 mil tokens.
+[Recibo do perfil multimodal](evidence/qwen4-l4-multimodal-capabilities-2026-12-10.json).
+
+## Imagens em conversas longas
+
+O Harness admite imagens por mensagem e mantém os anexos como referências
+duráveis. A edição Desktop 0.2.2-rc.5 instalada traz o padrão de 20 imagens
+por mensagem. Na compactação, o cliente preserva o log original da sessão
+e troca parte do histórico enviado ao modelo por um resumo.
+[Armazenamento de anexos](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/docs/subsystems/attachment.md) ·
+[Compactação do Harness](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/compaction/README.md).
+
+O adaptador pi-ai instalado usa por padrão até 50 imagens e 20 MiB de imagens
+em base64 por pedido. Ao atingir esse orçamento, o Harness pode manter
+referências para anexos antigos e continuar com as imagens recentes no contexto
+visual. A substituição de uma imagem antiga encerra o reaproveitamento do prefixo
+a partir da posição alterada.
+[Orçamento do adaptador pi-ai](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/llm/llm-pi-ai/README.md) ·
+[Política de offload de imagens](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/compaction/compaction-image-offload/README.md).
+
+A contagem do vLLM se aplica à requisição completa, somando os turnos
+reenviados. As receitas Qwen4 deixam a contagem de imagens no valor nativo
+do vLLM pinado, 999. O contexto e o orçamento de memória continuam
+valendo para as imagens que chegam ao encoder.
+[Configuração multimodal no vLLM pinado](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/vllm/config/multimodal.py).
+
+Na L4, o alias `Qwen4` em Responses identificou a primeira e a oitava
+imagens do histórico e a nova imagem do turno atual. A chamada enviou nove
+imagens e emitiu o primeiro token em 1,70 s. O cenário também passou com
+duas imagens no turno atual e com uma imagem antiga seguida de uma nova.
+Em um perfil ACP isolado da instalação do Harness, três turnos na mesma
+sessão geraram dois resumos completos no log. O último identificou a nova
+imagem e recuperou o marcador original. O teste usou uma janela menor no
+cliente e um limiar de compactação próprio para exercitar o fluxo em três turnos.
+O runtime continuou com a janela de 820.000 tokens.
+
+## Delegação no DeepSeek Harness
+
+No Desktop 0.2.2-rc.5, o preset Minimal pode expor o quadro Team quando o
+modo de equipe está ligado. O preset Standard também expõe `subagent`,
+`subagent_fork` e as ferramentas de controle dos agentes. A trajetória
+do teste com Qwen4/Responses mostrou apenas as ferramentas do quadro.
+O primeiro `claim` reservou a tarefa para o lead e avançou sua revisão.
+A nova tentativa foi recusada porque a tarefa já estava em andamento.
+[Contrato do quadro Team](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/team/agent-team/README.md) ·
+[Composição Standard](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/bundle/web-app/presets/standard.patch.yml).
+
+## Hipóteses para a próxima janela ociosa da L4
+
+1. **TTFT frio.** Repetir o prefixo de 14.182 tokens com lotes de prefill
+   de 2.048 e 4.096, com o mesmo contexto, offload, visão e MTP. Medir
+   TTFT isolado e a latência de decode quando um prefill concorre com uma
+   conversa quente. Lotes maiores elevam a memória de ativações, então
+   a capacidade efetiva do KV também precisa entrar no recibo.
+   [Ajuste de chunked prefill](https://docs.vllm.ai/en/stable/configuration/optimization/#performance-tuning-with-chunked-prefill).
+2. **TTFT quente com prefixo compartilhado.** Testar
+   `--prefix-match-unit 64 --enable-mamba-shared-prefix-checkpoint` no
+   vLLM pinado. A unidade precisa dividir os tamanhos dos blocos de todos
+   os grupos. O teste inclui ramificações do mesmo prefixo e mede tokens
+   reaproveitados e pressão de cache. O checkpoint pode reaproveitar
+   parte dos 1.510 tokens que sobraram fora dos seis blocos de 2.112
+   no ensaio atual.
+   [Cache de prefixo híbrido no pin](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/docs/features/automatic_prefix_caching.md#hybrid-mamba-models).
+3. **Decode solo.** Isolar MTP 2 entre os controles MTP 1 e MTP 3.
+   Coletar taxa de aceitação, latência entre tokens e vazão por conversa
+   com uma conexão e com rajadas de agentes. Manter as 32 sequências
+   disponíveis ao escalonador. Se o teste precisar de folga de VRAM,
+   medir a captura CUDA em um ensaio próprio.
+   [Qwen4 no vLLM](https://github.com/vllm-project/vllm-project.github.io/blob/main/_posts/2026-12-04-qwen4-35b-a3b.md) ·
+   [Tamanhos de captura no pin](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/vllm/config/compilation.py).
+4. **Basalt-Ada.** Preparar na VM um pack derivado do Orca com a torre
+   multimodal e o DFlash2 pinados. Verificar a residência da PLE após
+   prefill longo e usar a mesma carga de conversas dos outros runtimes.
+   O Basalt documenta a geração de um perfil de frequência de experts
+   para escolher os pesos que ficam na VRAM. Medir esse perfil com
+   conversas e ferramentas representativas.
+   [Conversão de packs no Basalt-Ada pinado](https://github.com/KurrynDev13/Basalt-Ada/blob/b79df2a0ecbb5140dec2b426f148a41e443b9c69/README.md#1-converting-gguf-to-a-basalt-pack).
+
 ## Reprodução
 
 ```bash

@@ -1,0 +1,138 @@
+{
+  "date": "2026-12-10",
+  "hardware": "NVIDIA L4",
+  "runtime": "vllm",
+  "runtime_commit": "8fd55d77fceec38d4d3367dbfca98f33733f88fc",
+  "model_id": "qwen4-35b-a3b-orca-w4a16",
+  "model_revision": "a0139e2daef27addbc04bc67d589b35ed56be90c",
+  "gateway_alias": "Qwen4",
+  "responses_smoke_with_hisparse": {
+    "context_configured": 1048576,
+    "drafting": "off",
+    "visual_limit": {"image": 1, "video": 0},
+    "image_request": {
+      "http_status": 200,
+      "image_px": [384, 128],
+      "expected_text": "Red, Green, Blue",
+      "observed_text": "Red, Green, Blue"
+    },
+    "reasoning_requests": [
+      {"wire_effort": "none", "http_status": 200, "reasoning_tokens": 0, "answer": "391"},
+      {"wire_effort": "low", "http_status": 200, "reasoning_tokens": 12, "answer": "391"},
+      {"wire_effort": "high", "http_status": 200, "reasoning_tokens": 57, "answer": "391"},
+      {"wire_effort": "xhigh", "http_status": 200, "reasoning_tokens": 57, "answer": "391"},
+      {"wire_effort": "medium", "http_status": 400, "error": "unsupported reasoning_effort"}
+    ]
+  },
+  "hisparse_vision_and_mtp_attempts": [
+    {
+      "context_configured": 1048576,
+      "host_pool_gib": 10.25,
+      "host_pool_capacity_tokens": 975744,
+      "tokens_required_by_planner": 1053888,
+      "outcome": "HiSparse host pool too small with MTP"
+    },
+    {
+      "context_configured": 960000,
+      "host_pool_gib": 10.25,
+      "host_pool_capacity_tokens": 975744,
+      "gpu_memory_utilization": 0.88,
+      "outcome": "Host pool plan passed. The post-capture GPU KV cache budget failed validation."
+    }
+  ],
+  "harness": {
+    "desktop_version": "0.2.2-rc.5",
+    "adapter": "@deepseek-ai/dsh-llm-pi-ai",
+    "api": "openai-responses",
+    "installed_image_defaults": {"attachments_per_message": 20, "retained_images_per_request": 50, "base64_image_budget_mib": 20},
+    "discovery_fields_observed": ["id", "name", "contextWindow", "maxTokens"],
+    "profile_capabilities": {
+      "input": ["text", "image"],
+      "reasoningEfforts": {"off": "none", "low": "low", "high": "high", "xhigh": "xhigh"}
+    }
+  },
+  "nvfp4_multimodal_mtp": {
+    "context_configured": 960000,
+    "max_num_seqs": 32,
+    "vram_fraction": 0.94,
+    "cpu_expert_offload_gib": 9,
+    "max_batched_tokens": 1024,
+    "kv_layout": "BLNHC",
+    "spec_tokens": 1,
+    "vision_responses_alias_smoke": {
+      "model_requested": "Qwen4",
+      "input_tokens": 150,
+      "output_tokens": 22,
+      "marker_recovered": true,
+      "image_colors_left_to_right_correct": true,
+      "ttft_s": 2.0656783,
+      "wall_s": 2.7158551
+    },
+    "draft_activity_snapshot": {
+      "draft_tokens": 265,
+      "accepted_tokens": 196,
+      "scope": "cumulative engine counters also include Harness traffic"
+    },
+    "near_window_probe": "Own long-context request was interrupted to prioritize Harness use. The vLLM 1M text receipt uses another runtime profile."
+  },
+  "multimodal_history_smoke": {
+    "context_configured": 820000,
+    "interim_images_per_prompt": 8,
+    "runs": [
+      {"case": "two_attachments", "input_tokens": 171, "output_tokens": 64, "colors_in_order": true, "ttft_s": 1.578, "wall_s": 3.413},
+      {"case": "one_new_with_history", "input_tokens": 198, "output_tokens": 25, "colors_in_order": true, "ttft_s": 1.528, "wall_s": 2.259}
+    ],
+    "native_images_per_prompt": 999,
+    "native_limit_runs": [
+      {"case": "two_attachments", "input_tokens": 167, "output_tokens": 4, "colors_in_order": true, "ttft_s": 1.472, "wall_s": 1.589},
+      {"case": "one_new_with_history", "input_tokens": 198, "output_tokens": 20, "colors_in_order": true, "ttft_s": 1.537, "wall_s": 2.198},
+      {"case": "eight_attachments_then_one_new", "historic_images": 8, "new_images": 1, "input_tokens": 670, "output_tokens": 6, "colors_in_order": true, "ttft_s": 1.696, "wall_s": 1.870}
+    ],
+    "isolated_harness_acp_compaction": {
+      "client_context_for_test": 64000,
+      "compaction_threshold_ratio": 0.26,
+      "compaction_summary_max_tokens": 768,
+      "retain_tokens": 128,
+      "wire_effort": "none",
+      "completed_turns": 3,
+      "completed_compactions": 2,
+      "first_turn_color_and_marker_correct": true,
+      "last_turn_new_image_color_and_old_marker_correct": true,
+      "runtime_context_configured": 820000,
+      "scope": "Same installed Harness, isolated ACP profile with lower client-side context to trigger the production compaction plugin at a short test length. Successful summaries and closes were inspected in that session's journal."
+    }
+  },
+  "harness_like_latency": {
+    "description": "Synthetic Responses request with a fixed prefix of 16 benign tool schemas, 128 generated tokens and no other active request at the start. The second and third requests change only the prompt suffix.",
+    "runs": [
+      {"input_tokens": 14182, "cached_tokens": 0, "output_tokens": 128, "ttft_s": 17.657, "wall_s": 21.935, "decode_tps": 30.143},
+      {"input_tokens": 14182, "cached_tokens": 12672, "output_tokens": 128, "ttft_s": 2.615, "wall_s": 6.919, "decode_tps": 30.996},
+      {"input_tokens": 14182, "cached_tokens": 12672, "output_tokens": 128, "ttft_s": 2.669, "wall_s": 6.732, "decode_tps": 31.416}
+    ],
+    "cache_alignment_tokens": 2112,
+    "tuned_profile": {
+      "context_configured": 820000,
+      "max_num_seqs": 32,
+      "vram_fraction": 0.94,
+      "cpu_expert_offload_gib": 7.5,
+      "max_batched_tokens": 2048,
+      "kv_layout": "BLNHC",
+      "spec_tokens": 1,
+      "vision_responses_alias_smoke": {
+        "image_px": [384, 128],
+        "input_tokens": 150,
+        "output_tokens": 22,
+        "marker_recovered": true,
+        "image_colors_left_to_right_correct": true,
+        "ttft_s": 1.424,
+        "wall_s": 2.052
+      },
+      "runs": [
+        {"input_tokens": 14182, "cached_tokens": 0, "output_tokens": 128, "ttft_s": 12.157, "wall_s": 16.173, "decode_tps": 34.564},
+        {"input_tokens": 14182, "cached_tokens": 12672, "output_tokens": 128, "ttft_s": 2.156, "wall_s": 5.975, "decode_tps": 33.756},
+        {"input_tokens": 14182, "cached_tokens": 12672, "output_tokens": 128, "ttft_s": 1.945, "wall_s": 5.590, "decode_tps": 34.968}
+      ],
+      "scope": "Text latency runs used the same protocol as the baseline with a fresh prefix identifier. They preceded changing the image limit from 1 to 8. The window was configured; the latency test did not fill it."
+    }
+  }
+}
