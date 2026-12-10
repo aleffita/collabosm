@@ -62,7 +62,6 @@ elif [ "${ENGINE:-exl3}" = "strata-qwen4" ]; then
 elif [ "${ENGINE:-exl3}" = "basalt-qwen4" ]; then
   . /content/basalt_qwen4.sh
   basalt_qwen4_start || { status "stage=serve_failed"; exit 1; }
-  PROC="$BASALT_PROC"
 elif [ "${ENGINE:-exl3}" = "strata-orca" ]; then
   # the OrcaRouter GGUF on Strata (strata-orca.sh): same port, key, tunnel below
   . /content/strata.sh
@@ -100,7 +99,14 @@ polls=120
 for _ in $(seq 1 "$polls"); do
   code=$(curl -s -o /dev/null -w '%{http_code}' -m 5 "http://127.0.0.1:$PORT/health" || true)
   [[ "$code" == "200" ]] && break
-  if ! pgrep -f "$PROC" >/dev/null; then
+  if [[ "${ENGINE:-exl3}" == "basalt-qwen4" ]]; then
+    kill -0 "$RUNTIME_PID" 2>/dev/null
+    runtime_status=$?
+  else
+    pgrep -f "$PROC" >/dev/null
+    runtime_status=$?
+  fi
+  if (( runtime_status != 0 )); then
     say "!! the model server died"; tail -80 "$LOG"; status "stage=serve_failed"; exit 1
   fi
   sleep 5

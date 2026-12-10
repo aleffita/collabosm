@@ -96,5 +96,4 @@ basalt_qwen4_start() {
       --vision dynamic --drafter dflash2 --spec 8 --short-read 0 --ple-io ram \
       --expert-cache auto --vram-reserve-mib 1536 --alias Qwen4 --api-key-file "$KEY_FILE"
   ) > "$LOG" 2>&1 &
-  BASALT_PROC="serve.server --engine-bin $BASALT_DIR/bin/basalt"
 }
