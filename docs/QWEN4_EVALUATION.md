@@ -386,10 +386,11 @@ modelo-alvo depois que a iteração por shards já começou. O patch reaproveita
 a mesma classificação no filtro do loader. Ele se aplica ao arquivo do
 wheel pinado e concordou com a classificação atual nos **96.109 nomes**
 do índice. A verificação usou os metadados do checkpoint e uma cópia
-temporária do código na VM. A medição de tempo de boot exige ainda carregar
-o draft com o patch aplicado em um runtime de ensaio. O log da variante
-de cache registrou 162,11 s na primeira iteração de pesos e 83,69 s na
-segunda, dedicada ao MTP.
+temporária do código na VM. O log da variante de cache registrou 162,11 s
+na primeira iteração de pesos e 83,69 s na segunda, dedicada ao MTP. A
+medição seguinte usou [o shard original isolado](#mtp-orca-em-um-shard-separado),
+com o suporte a diretórios de draft já presente no vLLM. O patch de filtro
+fica registrado como alternativa para carregamento integrado.
 [Patch do filtro de shards](evidence/vllm-qwen4-mtp-shard-filter-2026-12-10.patch) ·
 [Loader no pin](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/vllm/model_executor/model_loader/default_loader.py) ·
 [Classe MTP no pin](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/vllm/models/qwen4_exp/nvidia/mtp.py).
@@ -467,7 +468,7 @@ No AIME, o diretório separado acertou **2/4** (questões 0 e 2), igual à
 primeira rodada do controle. O controle embutido acertou 3/4 na repetição,
 com acerto adicional na questão 3. A questão 1 atingiu o limite de 4.096
 tokens nas três rodadas. O diretório separado fica disponível como opção
-de recarga rápida. A receita de referência continua com o MTP embutido.
+de recarga rápida. A receita de referência usa o MTP embutido.
 
 O [script de preparação](../scripts/prepare_qwen4_mtp_sidecar.py) roda na
 VM com o snapshot já baixado. Ele confere a revisão e os dois hashes,
@@ -481,6 +482,49 @@ python3 prepare_qwen4_mtp_sidecar.py \
   /content/models/qwen4-orca-mtp-embedded-a0139e2
 ```
 
+### Orçamento de prefill na janela de 1M
+
+O ensaio mantém o mesmo MTP original separado, cache NVFP4, unidade de
+prefixo 64, Engram em RAM e até 32 sequências. O limite de lote é o único
+campo alterado no Control Plane. O perfil anterior de 820.000 tokens
+usava também outro volume de experts em UVA. Esta comparação mantém os
+9 GiB de UVA, o limiar adaptativo de prefill longo de 256 e a janela de
+1.048.576 dos dois lados.
+[Controle de 820.000 tokens](#latência-do-qwen4-com-ferramentas-no-harness) ·
+[Prefill em chunks no vLLM pinado](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/docs/configuration/optimization.md#performance-tuning-with-chunked-prefill).
+
+Com lote 4.096 e utilização de GPU de 0,94, o planejador concluiu a
+captura CUDA com **6,81 GiB** de KV disponíveis contra **6,87 GiB**
+necessários. Estimou capacidade de **1.041.216 tokens**. Essa variante
+falhou no boot com a janela exata de 1.048.576. A mesma alocação serviu
+à tentativa seguinte de lote 2.048.
+
+O reteste de 4.096 aumentou a utilização para 0,95. O pool após captura
+subiu para **6,85 GiB**, com capacidade estimada de **1.047.552 tokens**.
+O limite configurado ainda excedeu a capacidade estimada em 1.024 tokens.
+Para a janela exata, o perfil foi recuperado com lote 2.048 e utilização
+de 0,94.
+
+O lote 2.048 iniciou com **1.134.952 tokens de capacidade KV** e reduziu
+o TTFT visível a frio de **17,49 s para 13,13 s** no mesmo pedido de
+14.167 tokens. Os turnos quentes reutilizaram 14.144 tokens e continuaram
+abaixo de 1 s. Na repetição, algumas requisições atingiram o limite de
+saída sem texto visível. O recibo preserva essas medições sem atribuir
+TTFT de texto a elas.
+
+| Carga `burst` do `colab-qwen` | Lote 1.024 | Lote 2.048 |
+| --- | ---: | ---: |
+| C1 TTFT mediano | 7,91 s | 5,63 s |
+| C1 decode mediano | 32,1 tok/s | 32,8 tok/s |
+| C4 TTFT p95 | 40,34 s | 25,37 s |
+| C4 vazão agregada com prefill | 12,6 tok/s | 17,0 tok/s |
+| Pedidos concluídos | 10/10 | 10/10 |
+
+A compilação CPU do BasinKV estava em execução durante a rajada de
+2.048. As duas séries usaram os mesmos parâmetros da carga, com dois
+turnos por agente, e as trajetórias tiveram volumes diferentes de saída.
+[Recibo do orçamento de prefill](evidence/qwen4-l4-prefill-batch-2026-12-10.json).
+
 ## Reprodução
 
 ```bash
@@ -489,6 +533,15 @@ uv run --script scripts/evaluate_qwen4.py \
 uv run --script scripts/plot_qwen4_pareto.py \
   /mnt/d/tmp/qwen4-evals/L4-RAM /mnt/d/tmp/qwen4-evals/A100-RAM \
   --out /mnt/d/tmp/qwen4-evals/pareto
+```
+
+Para medir o prefixo de ferramentas via Responses, use o mesmo `--tag`
+entre os perfis após cada recarga. Use uma tag inédita se o runtime já
+tiver recebido a carga. O recibo inclui o hash do corpo de cada pedido,
+inclusive quando apenas a ordem das chaves muda.
+
+```bash
+python3 scripts/probe_qwen4_tool_prefix.py --tag sidecarprefillpair
 ```
 
 O benchmark usa um runtime já iniciado pelo Control Plane. O arquivo de resultado
