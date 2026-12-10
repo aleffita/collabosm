@@ -499,6 +499,12 @@ necessários. Estimou capacidade de **1.041.216 tokens**. Essa variante
 falhou no boot com a janela exata de 1.048.576. A mesma alocação serviu
 à tentativa seguinte de lote 2.048.
 
+O reteste de 4.096 aumentou a utilização para 0,95. O pool após captura
+subiu para **6,85 GiB**, com capacidade estimada de **1.047.552 tokens**.
+O limite configurado ainda excedeu a capacidade estimada em 1.024 tokens.
+Para a janela exata, o perfil foi recuperado com lote 2.048 e utilização
+de 0,94.
+
 O lote 2.048 iniciou com **1.134.952 tokens de capacidade KV** e reduziu
 o TTFT visível a frio de **17,49 s para 13,13 s** no mesmo pedido de
 14.167 tokens. Os turnos quentes reutilizaram 14.144 tokens e continuaram

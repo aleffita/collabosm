@@ -65,6 +65,18 @@
       }
     ]
   },
+  "trial_4096_util95": {
+    "batch_limit": 4096,
+    "gpu_memory_utilization": 0.95,
+    "target_weights_load_s": 155.34,
+    "draft_load_s": 1.54,
+    "kv_gib_before_cudagraph": 8.35,
+    "kv_gib_after_cudagraph": 6.85,
+    "kv_required_gib": 6.87,
+    "estimated_max_context": 1047552,
+    "stage": "failed",
+    "allocation_preserved": true
+  },
   "trial_4096": {
     "batch_limit": 4096,
     "target_weights_load_s": 155.11,
