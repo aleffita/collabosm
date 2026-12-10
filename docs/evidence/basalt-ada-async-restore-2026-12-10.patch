@@ -1,0 +1,322 @@
+diff --git a/include/basalt/core/conversation_store.hpp b/include/basalt/core/conversation_store.hpp
+index d4b46e0..5de8f23 100644
+--- a/include/basalt/core/conversation_store.hpp
++++ b/include/basalt/core/conversation_store.hpp
+@@ -105,7 +105,7 @@ public:
+     /// With `kv`, the K/V is not copied: `out.kv` holds the layers' shapes with empty buffers and `*kv` reads their
+     /// bytes later (the store outlives it; one load or K/V read runs at a time).
+     bool load(const Match& m, SavedConversation& out, std::string& error,
+-              std::unique_ptr<ConversationKvRead>* kv = nullptr);
++              std::unique_ptr<ConversationKvRead>* kv = nullptr, const std::atomic<bool>* cancel = nullptr);
+
+     /// Queues `image` for writing; the writer thread owns it from here.  Files it supersedes (the same conversation
+     /// a turn back) are dropped.  False, with nothing queued and a line that says why, when the image is larger than
+diff --git a/serve/engine/process.py b/serve/engine/process.py
+index c848daf..cfdd92a 100644
+--- a/serve/engine/process.py
++++ b/serve/engine/process.py
+@@ -59,6 +59,7 @@ import re
+ import signal
+ import subprocess
+ import threading
++import sys
+ import time
+ from pathlib import Path
+
+@@ -203,7 +204,7 @@ def relay_auto_flags(line: str) -> bool:
+ # First words of the stdout lines the server reads (or knowingly ignores); any other line is the engine talking to
+ # its log, such as a device-side trap message.
+ PROTOCOL_LINES = (AUTO_FLAGS, "INFO ", "CONV ", "READY", "T ", "P ", "PP ", "PL ", "PT ", "RESUME ", "REUSED ", "DONE", "ERR",
+-                  "PROMPT ", "PMATCH ", "BADM ", "BWAIT ", "BT ", "BP ", "BDONE ", "YIELDED ", "VRAM ", "TRIM ", "TRACE ", "ENC ", "VIDEO ") + CONSOLE_LINES
++                  "PROMPT ", "PMATCH ", "PLOAD ", "BADM ", "BWAIT ", "BT ", "BP ", "BDONE ", "YIELDED ", "VRAM ", "TRIM ", "TRACE ", "ENC ", "VIDEO ") + CONSOLE_LINES
+
+
+ def log_unparsed(line: str, log) -> None:
+@@ -1613,6 +1614,33 @@ class ProcessEngine:
+         self.read_ms = 0.0             # the prompt-read time of every run this request makes
+         try:
+             attach()
++            preload_on = os.environ.get("BASALT_EXPERIMENT_DISK_PRELOAD") == "1"
++            if n >= 131072:
++                print(f"[server] disk preload check: tokens={n} media={bool(embeddings)} enabled={preload_on}", file=sys.stderr, flush=True)
++            if not embeddings and n >= 131072 and preload_on and "cvec=0" not in keys.split():
++                beat = time.monotonic()
++                while not cancel.is_set():
++                    self._send(f"PLOAD {handle}")
++                    line = self._drain_control("PLOAD ", born=born)
++                    if line is None:
++                        raise EngineDied("the engine stopped during disk preload")
++                    if line != f"PLOAD {handle} pending":
++                        print(f"[server] disk preload result: {line.split()[-1]}", file=sys.stderr, flush=True)
++                        break
++                    self._release_control()
++                    holding = False
++                    if cancel.wait(0.5):
++                        return
++                    if time.monotonic() - beat >= 5:
++                        beat = time.monotonic()
++                        yield None
++                    ok = yield from self._take_control(cancel, size())
++                    if not ok:
++                        return
++                    holding, born = True, self.gen
++                    attach()
++                if cancel.is_set():
++                    return
+             while True:   # loops when a request alone in a slot returns to solo
+                 if not holding:
+                     ok = yield from self._take_control(cancel, size())
+diff --git a/src/core/conversation_store.cpp b/src/core/conversation_store.cpp
+index ca0f544..2efd2c8 100644
+--- a/src/core/conversation_store.cpp
++++ b/src/core/conversation_store.cpp
+@@ -531,7 +531,8 @@ enum class Read { kDone, kFault, kStopped };
+ // use and kept; one that could not be allocated is tried again on the next read), up to the first failure; a fault
+ // names the file it was in.
+ Read read_parts(const std::vector<Source>& files, const std::vector<Part>& parts, uint64_t& bytes_read,
+-                std::string& error, size_t& bad_file, std::vector<std::unique_ptr<Aligned>>& bufs) {
++                std::string& error, size_t& bad_file, std::vector<std::unique_ptr<Aligned>>& bufs,
++                const std::atomic<bool>* cancel = nullptr) {
+     struct Piece { const Part* part; uint64_t from, to; };   // [from, to): whole blocks of one section
+     std::vector<Piece> pieces;
+     for (const Part& p : parts) {
+@@ -559,6 +560,10 @@ Read read_parts(const std::vector<Source>& files, const std::vector<Part>& parts
+         if (!buf.p) { fail("no read buffer", SIZE_MAX); return; }
+         for (;;) {
+             const size_t i = next.fetch_add(1);
++            if (cancel && cancel->load()) {
++                fail("read cancelled", SIZE_MAX);
++                return;
++            }
+             if (failed || i >= pieces.size()) break;
+             const Piece& pc = pieces[i];
+             const Section& s = *pc.part->s;
+@@ -1024,7 +1029,7 @@ void ConversationStore::drop_read(const std::string& name, uint64_t entry_id, co
+ }
+
+ bool ConversationStore::load(const Match& m, SavedConversation& out, std::string& error,
+-                             std::unique_ptr<ConversationKvRead>* kv_read) {
++                             std::unique_ptr<ConversationKvRead>* kv_read, const std::atomic<bool>* cancel) {
+     std::shared_lock<std::shared_mutex> publication(publish_mu_);   // the files are the indexed ones while they open
+     std::shared_ptr<Job> job;
+     std::string name;
+@@ -1094,6 +1099,7 @@ bool ConversationStore::load(const Match& m, SavedConversation& out, std::string
+         }
+         const int64_t ib = std::max<int64_t>(1, row_cells_);
+         for (const ConversationKv& kv : src.kv) {
++            if (cancel && cancel->load()) { error = "conversation store: read cancelled"; return false; }
+             ConversationKv k;
+             k.format = kv.format; k.heads = kv.heads; k.head_dim = kv.head_dim; k.page_size = kv.page_size;
+             k.idx_dim = kv.idx_dim;
+@@ -1363,7 +1369,9 @@ bool ConversationStore::load(const Match& m, SavedConversation& out, std::string
+     size_t bad = SIZE_MAX;
+     std::vector<Source> sources;
+     for (const auto& f : opened) sources.push_back({f.rf->fd, &f.hashes});
+-    const Read end = read_parts(sources, parts, read, error, bad, read_bufs_);
++    // A prefetched snapshot owns its read buffers. Ordinary loads and file-backed GPU restores keep theirs.
++    std::vector<std::unique_ptr<Aligned>> preload_buffers;
++    const Read end = read_parts(sources, parts, read, error, bad, cancel ? preload_buffers : read_bufs_, cancel);
+     if (end == Read::kStopped) {   // no read buffer: the files are as good as they were and stay
+         for (auto& f : opened) f.rf->close();
+         error = "conversation store: " + name + ": " + error;
+diff --git a/src/program/serve/commands.cpp b/src/program/serve/commands.cpp
+index 4d9dabd..05451cf 100644
+--- a/src/program/serve/commands.cpp
++++ b/src/program/serve/commands.cpp
+@@ -154,6 +154,12 @@ void Runtime::stats_tick(bool force) {
+ }
+
+ Flow Runtime::dispatch() {
++    const auto discard_preload = [&] {
++        if (!disk_preload_handle && disk_preload_job.valid() &&
++            disk_preload_job.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready)
++            (void) disk_preload_job.get();
++    };
++    discard_preload();
+     if (batch_on()) {
+         // another admission is on its way: its lines come before the next round (bounded, should the request go away)
+         int hold_r = 0;
+@@ -211,6 +217,7 @@ Flow Runtime::dispatch() {
+             const int r = next_idle_line(1000);
+             if (r < 0) { basalt::log::info("basalt serve", "input pipe closed"); return Flow::quit; }
+             got = r == 1;
++            discard_preload();
+             while (!got && !(got = try_next_line(line)) && disk.enabled()) {
+                 const BusyScope busy_scope("spill to disk");
+                 if (spill_to_disk(false, 1) == 0) break;
+@@ -325,7 +332,7 @@ Flow Runtime::dispatch() {
+         if (!batch_on()) stats_peer_slots();
+         return Flow::next;
+     }
+-    if (line.rfind("PMATCH ", 0) == 0 || line.rfind("PFREE ", 0) == 0) {   // a prompt held by handle, between requests and windows
++    if (line.rfind("PMATCH ", 0) == 0 || line.rfind("PLOAD ", 0) == 0 || line.rfind("PFREE ", 0) == 0) {   // a prompt held by handle, between requests and windows
+         prompt_command(line);
+         return Flow::next;
+     }
+diff --git a/src/program/serve/prompt_handles.cpp b/src/program/serve/prompt_handles.cpp
+index a1d8e86..5cf4132 100644
+--- a/src/program/serve/prompt_handles.cpp
++++ b/src/program/serve/prompt_handles.cpp
+@@ -2,6 +2,8 @@
+ #include "prefix_anchor.hpp"
+ #include "state.hpp"
+
++#include <utility>
++
+ namespace basalt::program::serve {
+
+ const std::vector<int32_t>* Runtime::idle_ids(int b) const {
+@@ -67,11 +69,80 @@ void Runtime::take_prompt_ids(const std::string& cmd) {
+     std::fflush(stdout);
+ }
+
++const char* Runtime::preload_prompt(uint64_t handle, const std::vector<int32_t>& ids, bool media) {
++    using namespace std::chrono_literals;
++    if (disk_preload_job.valid()) {
++        if (disk_preload_job.wait_for(0ms) != std::future_status::ready)
++            return "pending";
++        auto image = disk_preload_job.get();
++        if (disk_preload_handle) disk_preload_image = std::move(image);
++    }
++    if (disk_preload_handle == handle) return disk_preload_image ? "ready" : "skip";
++    if (media || ids.size() < 131072 || !disk.enabled()) return "skip";
++    if (disk_preload_handle) return "pending";
++    // PLOAD only probes default cvec requests. The normal restore still revalidates the exact match.
++    const auto match = disk.best(ids.data(), ids.size(), {}, true);
++    if (match.tokens < 131072) {
++        basalt::log::info("basalt serve", "disk preload: match only %lld tokens", (long long) match.tokens);
++        return "skip";
++    }
++    for (const auto& m : slot_meets(ids, false))
++        if (m.match >= match.tokens) return "skip";
++    if (conversations->best(ids, {}, true).tokens >= match.tokens) return "skip";
++    const uint64_t need = disk.load_bytes(match);
++    const uint64_t floor = std::max<uint64_t>(guard_floor, basalt::platform::ram_reserve());
++    basalt::core::Admission why;
++    if (!need || !capture_admit(need + (uint64_t{1} << 30), floor, &why)) {
++        basalt::log::info("basalt serve", "disk preload: RAM declined %llu MiB (%s)", (unsigned long long) (need >> 20),
++                          basalt::core::conversation_refusal(why).c_str());
++        return "skip";
++    }
++    disk_preload_cancel.store(false);
++    try {
++        disk_preload_job = std::async(std::launch::async, [this, match]() -> std::optional<basalt::core::SavedConversation> {
++            try {
++                const auto start = Clock::now();
++                basalt::core::SavedConversation image;
++                std::string why;
++                if (disk.load(match, image, why, nullptr, &disk_preload_cancel) && !disk_preload_cancel.load()) {
++                    const double ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
++                    basalt::log::info("basalt serve", "disk preload: verified %lld tokens in %.1f ms",
++                                      (long long) match.tokens, ms);
++                    return image;
++                }
++            } catch (const std::exception& e) {
++                basalt::log::warn("basalt serve", "disk preload: %s", e.what());
++            }
++            return std::nullopt;
++        });
++    } catch (const std::system_error&) {
++        return "skip";
++    }
++    disk_preload_handle = handle;
++    disk_preload_match = match;
++    basalt::log::info("basalt serve", "disk preload: started for %lld tokens", (long long) match.tokens);
++    return "pending";
++}
++
++std::optional<basalt::core::SavedConversation> Runtime::take_preloaded(const basalt::core::ConversationStore::Match& match) {
++    if (!disk_preload_image || match.entry_id != disk_preload_match.entry_id || match.tokens != disk_preload_match.tokens)
++        return std::nullopt;
++    disk_preload_handle = 0;
++    return std::exchange(disk_preload_image, std::nullopt);
++}
++
+ void Runtime::prompt_command(const std::string& cmd) {
+     const uint64_t handle = std::strtoull(cmd.c_str() + 6, nullptr, 10);
+     if (cmd.rfind("PFREE ", 0) == 0) {
+         std::lock_guard<std::mutex> lk(gent_mu);
+         prompts.erase(handle);
++        if (disk_preload_handle == handle) {
++            disk_preload_cancel.store(true);
++            disk_preload_handle = 0;
++            disk_preload_image.reset();
++            if (disk_preload_job.valid() && disk_preload_job.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready)
++                (void) disk_preload_job.get();
++        }
+         return;
+     }
+     HeldPrompt p;
+@@ -85,6 +156,12 @@ void Runtime::prompt_command(const std::string& cmd) {
+         }
+         p = it->second;
+     }
++    if (cmd.rfind("PLOAD ", 0) == 0) {
++        const auto* status = preload_prompt(handle, p.ids, p.media);
++        std::printf("PLOAD %llu %s\n", (unsigned long long) handle, status);
++        std::fflush(stdout);
++        return;
++    }
+     std::string reply = "PMATCH " + std::to_string((unsigned long long) handle);
+     for (const SlotMeet& m : slot_meets(p.ids, p.media))
+         reply += " " + std::to_string((long long) m.match) + ":" + std::to_string((long long) m.held);
+diff --git a/src/program/serve/request_restore.cpp b/src/program/serve/request_restore.cpp
+index 692faaf..9ade5bf 100644
+--- a/src/program/serve/request_restore.cpp
++++ b/src/program/serve/request_restore.cpp
+@@ -254,6 +254,15 @@ Flow Request::restore() {
+             basalt::core::progress_at("request");
+         }
+     }
++    if (from_disk) {
++        if (auto image = runtime_.take_preloaded(on_disk)) {
++            basalt::log::info("basalt serve", "disk preload: using verified %lld tokens", (long long) on_disk.tokens);
++            incoming.emplace(std::move(*image));
++            in_tokens = on_disk.tokens;
++            in_live = true;
++            from_disk = false;
++        }
++    }
+     if (from_disk) {
+         uint64_t need = runtime_.disk.load_bytes(on_disk);
+         // the image is held only until its cells are on the card: the RAM guard's floor, as for a park to disk. The same
+diff --git a/src/program/serve/runtime.cpp b/src/program/serve/runtime.cpp
+index 2bcfdc0..2d9ba47 100644
+--- a/src/program/serve/runtime.cpp
++++ b/src/program/serve/runtime.cpp
+@@ -12,6 +12,8 @@
+ namespace basalt::program::serve {
+
+ Runtime::~Runtime() {
++    disk_preload_cancel.store(true);
++    if (disk_preload_job.valid()) disk_preload_job.wait();
+     finish_park_prefault(false);
+     if (park_prefault_worker_.joinable()) {
+         park_prefault_stop_.store(true);
+diff --git a/src/program/serve/state.hpp b/src/program/serve/state.hpp
+index 6f1c33e..fc98f2b 100644
+--- a/src/program/serve/state.hpp
++++ b/src/program/serve/state.hpp
+@@ -53,6 +53,7 @@
+ #include <memory>
+ #include <mutex>
+ #include <optional>
++#include <future>
+ #include <random>
+ #include <sstream>
+ #include <string>
+@@ -331,6 +332,14 @@ public:
+     // the disk tier under it (--conversation-cache-dir): what leaves the session or the RAM cache is written there,
+     // and a prompt that starts with a stored conversation reads it back, after a restart too
+     basalt::core::ConversationStore disk{};
++    // This future is destroyed before its store and cancellation flag. The worker holds CPU state only.
++    std::atomic<bool> disk_preload_cancel{false};
++    std::future<std::optional<basalt::core::SavedConversation>> disk_preload_job;
++    std::optional<basalt::core::SavedConversation> disk_preload_image;
++    basalt::core::ConversationStore::Match disk_preload_match;
++    uint64_t disk_preload_handle = 0;
++    const char* preload_prompt(uint64_t handle, const std::vector<int32_t>& ids, bool media);
++    std::optional<basalt::core::SavedConversation> take_preloaded(const basalt::core::ConversationStore::Match& match);
+     virtual int64_t disk_min_tokens() const = 0;
+     // the disk tier's floor: --conversation-cache-disk-min-tokens when set, else the model's own
+     int64_t disk_min_floor() const {

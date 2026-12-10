@@ -1,0 +1,89 @@
+--- a/serve/engine/process.py
++++ b/serve/engine/process.py
+@@ -1624,8 +1624,11 @@
+                     line = self._drain_control("PLOAD ", born=born)
+                     if line is None:
+                         raise EngineDied("the engine stopped during disk preload")
+-                    if line != f"PLOAD {handle} pending":
+-                        print(f"[server] disk preload result: {line.split()[-1]}", file=sys.stderr, flush=True)
++                    reply = line.split()
++                    if len(reply) != 3 or reply[:2] != ["PLOAD", str(handle)] or reply[2] not in ("pending", "ready", "skip"):
++                        raise EngineError("the engine sent an invalid disk preload reply")
++                    if reply[2] != "pending":
++                        print(f"[server] disk preload result: {reply[2]}", file=sys.stderr, flush=True)
+                         break
+                     self._release_control()
+                     holding = False
+--- a/serve/tests/test_parallel.py
++++ b/serve/tests/test_parallel.py
+@@ -10,6 +10,7 @@
+ import unittest
+ import urllib.error
+ import urllib.request
++from concurrent.futures import ThreadPoolExecutor
+ from pathlib import Path
+ from unittest import mock
+
+@@ -183,6 +184,13 @@
+         pairs = " ".join(f"{match(b, pids)}:{len(held_slot.get(b, []))}" for b in range(fit))
+         print(f"PMATCH {line.split()[1]} {pairs}".rstrip(), flush=True)
+         continue
++    if line.startswith("PLOAD "):
++        prefix = args[args.index("--log") + 1]
++        with open(prefix + ".preload", "a") as observed:
++            observed.write(line + "\n")
++        result = "ready" if os.path.exists(prefix + ".ready") else "pending"
++        print(f"PLOAD {line.split()[1]} {result}", flush=True)
++        continue
+     if line.startswith(("GEN ", "BGEN ", "SGEN ")):
+         f = line.split()
+         slot = int(f[1]) if f[0] in ("BGEN", "SGEN") else None
+@@ -430,6 +438,48 @@
+         with urllib.request.urlopen(self.base + path, timeout=10) as r:
+             return json.loads(r.read().decode())
+
++    def wait_for_preload(self):
++        observed = Path(str(self.log) + ".preload")
++        limit = time.monotonic() + 5
++        while not observed.exists() and time.monotonic() < limit:
++            time.sleep(0.01)
++        self.assertTrue(observed.exists(), "The held long prompt never reached PLOAD")
++
++    def test_pending_disk_preload_admits_a_short_prompt(self):
++        self.start(2, ready=160000, slot0_solo=True, continuous=True)
++        with mock.patch.dict("os.environ", {"BASALT_EXPERIMENT_DISK_PRELOAD": "1"}):
++            with ThreadPoolExecutor(max_workers=1) as pool:
++                long = pool.submit(self.chat, "x" * 132000, 16)
++                try:
++                    self.wait_for_preload()
++                    short = self.chat("short")
++                    self.assertEqual(short["choices"][0]["message"]["content"], "ok, done.")
++                    self.assertFalse(long.done())
++                    admissions = self.log.read_text().splitlines()
++                    self.assertTrue(any(line.startswith("BGEN ") for line in admissions))
++                    self.assertFalse(any(line.startswith("BGEN ") and int(line.split()[2]) >= 131072 for line in admissions))
++                finally:
++                    Path(str(self.log) + ".ready").touch()
++                self.assertEqual(long.result(timeout=10)["choices"][0]["message"]["content"], "ok, done.")
++
++    def test_cancelled_disk_preload_frees_its_held_prompt(self):
++        self.start(2, ready=160000, slot0_solo=True, continuous=True)
++        cancel = threading.Event()
++        with mock.patch.dict("os.environ", {"BASALT_EXPERIMENT_DISK_PRELOAD": "1"}):
++            with ThreadPoolExecutor(max_workers=1) as pool:
++                long = pool.submit(lambda: list(self.engine.generate([9] * 132000, 16, {}, cancel)))
++                try:
++                    self.wait_for_preload()
++                finally:
++                    cancel.set()
++                    Path(str(self.log) + ".ready").touch()
++                self.assertFalse(any(token is not None for token in long.result(timeout=10)))
++        short = self.chat("short")
++        self.assertEqual(short["choices"][0]["message"]["content"], "ok, done.")
++        self.assertFalse(any(line.startswith("BGEN ") and int(line.split()[2]) >= 131072
++                             for line in self.log.read_text().splitlines()))
++        self.assertIn("PFREE", Path(str(self.log) + ".free").read_text())
++
+     def test_the_engine_tokenizes_the_text_once_and_the_prompt_is_freed(self):
+         self.start(2)
+         self.assertEqual(self.chat("hello")["choices"][0]["message"]["content"], "ok, done.")
