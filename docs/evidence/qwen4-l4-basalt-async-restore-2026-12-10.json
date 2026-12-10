@@ -1,0 +1,52 @@
+{
+  "date": "2026-12-10",
+  "gpu": "NVIDIA L4 SM89",
+  "same_allocation": true,
+  "context": 1048576,
+  "kv": "k8v5",
+  "ple_io": "ram",
+  "drafter": "dflash2",
+  "max_running": 4,
+  "disk_cache_mib": 20480,
+  "source_commit": "06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca",
+  "fixture": {
+    "sha256": "e07a51169baf674095dbdd5b99ffc8a5863a92a977e4d2d326580483fc5fc4e2",
+    "prompt_tokens": 1048514,
+    "short_prompt_tokens": 36,
+    "short_delays_s": [7, 14]
+  },
+  "control_receipt": "qwen4-l4-basalt-restore-io-2026-12-10.json",
+  "synchronous_fallback": [
+    {"build": "v1", "long_ttft_s": 39.957, "short_ttft_s": [34.051, 27.051], "cached_tokens": 1048513},
+    {"build": "v3", "long_ttft_s": 39.155, "short_ttft_s": [33.253, 26.252], "cached_tokens": 1048513}
+  ],
+  "v2": {"status": "diagnostic_error", "reason": "Missing sys import in the temporary logging branch."},
+  "v3_discovery": "The preload match used cvec=false. The same text request enters normal restore with the default cvec=true and matches 1048513 tokens.",
+  "v4": {
+    "binary_sha256": "9794638b53559e4cdecca83e8f769bb62aba336c45bdea0c71fc1d10181bb3ee",
+    "server_process_py_sha256": "79d95e276cb9270b7c24bcbc61d5db0adff32cc925d8119a90efc297147bcaac",
+    "patch": "basalt-ada-async-restore-2026-12-10.patch",
+    "verified_snapshot_tokens": 1048513,
+    "verification_under_duplicate_read_ms": 48935.2,
+    "host_available_at_critical_log_mib": 1001,
+    "host_hard_floor_mib": 1024,
+    "end": "SIGKILL before the long and short requests completed",
+    "reason": "ProcessEngine retained the newline in the PLOAD pending reply. The whole-line comparison took it as terminal and submitted generation while the background worker still held its buffers."
+  },
+  "protocol_correction": {
+    "patch": "basalt-ada-async-restore-control-reply-2026-12-10.patch",
+    "test_path": "serve/tests/test_parallel.py",
+    "tests": ["test_pending_disk_preload_admits_a_short_prompt", "test_cancelled_disk_preload_frees_its_held_prompt"],
+    "before": "2 failed",
+    "after": "2 passed on the real Python ProcessEngine with the existing fake engine harness",
+    "parallel_and_cancel_suite": {"tests": 91, "passed": 91, "wall_s": 70.273},
+    "gpu_retest": false
+  },
+  "billing": {
+    "initial_balance_cu": 724,
+    "authorized_cu": 50,
+    "final_observed_balance_cu": 674.13,
+    "active_assignments_after_release": 0,
+    "ledger_open_after_release": false
+  }
+}

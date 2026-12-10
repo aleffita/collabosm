@@ -730,3 +730,41 @@ blocos em duas camadas com treinamento e usa essa antecedência para
 ocultar o I/O. O ensaio com os pesos Orca atuais avalia a espera por
 restaurar um prefixo do histórico, com a atenção do checkpoint intacta.
 [vLLM KV Offloading](https://docs.vllm.ai/en/latest/features/kv_offloading_usage/) · [SGLang HiCache](https://www.sglang.io/blog/hicache) · [Artigo MFlashKV](https://arxiv.org/abs/2612.09588).
+
+### Preparação assíncrona de um snapshot em RAM
+
+O protótipo adiciona `PLOAD` ao protocolo de prompts retidos do Basalt.
+Um pedido de texto longo com match suficiente no disco pode iniciar uma
+leitura validada na CPU. O servidor cede o controle enquanto aguarda a
+leitura e repete o match de slots antes de retomar o pedido. Apenas o
+thread de inferência restaura o estado para a GPU, depois de conferir
+a identidade e o comprimento do snapshot. O worker tem buffers de leitura
+próprios e o cancelamento é verificado entre blocos.
+
+As duas primeiras medições com saída de 1M seguiram a rota síncrona. O
+diagnóstico confirmou que o preloader procurava um snapshot com `cvec`
+desligado, enquanto a requisição padrão usa `cvec=1`. A versão seguinte
+usa o modo padrão na procura e conserva a rota existente para requisições
+que desativam `cvec` ou contêm mídia. O código experimental está em
+[patch separado](evidence/basalt-ada-async-restore-2026-12-10.patch), sobre
+o mesmo pin com o [ajuste de prefill](evidence/basalt-ada-lone-prefill-2026-12-10.patch).
+
+A L4 verificou **1.048.513 tokens** em segundo plano. A camada Python
+comparava a linha inteira do protocolo, incluindo a quebra de linha,
+e encerrou a espera ao receber `pending`. O engine iniciou uma segunda
+leitura. Registrou 1.001 MiB livres, abaixo do piso de 1.024 MiB, e foi
+encerrado antes de emitir a resposta. O tempo de 48,94 s da leitura
+verificada inclui a disputa com a segunda leitura.
+
+O [patch de controle](evidence/basalt-ada-async-restore-control-reply-2026-12-10.patch)
+valida os campos da resposta. Dois testes reproduziram o problema no
+`ProcessEngine` do protótipo e passaram após a correção. Um pedido curto
+terminou enquanto o engine simulado ainda respondia `pending`. Um
+cancelamento liberou o prompt retido sem enviar `BGEN`. O Colab confirmou
+a liberação da única L4 com 0,13 CU ainda no teto da rodada.
+[Recibo da tentativa e dos testes](evidence/qwen4-l4-basalt-async-restore-2026-12-10.json).
+
+A publicação exige testar cancelamento com leitura em curso e contabilizar
+os bytes reservados enquanto o snapshot ainda é materializado. A proteção
+de um worker por vez cobre as requisições que usam `PLOAD`. Os caminhos
+que entram diretamente na restauração também precisam respeitar essa reserva.
