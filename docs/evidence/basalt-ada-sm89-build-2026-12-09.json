@@ -49,7 +49,19 @@
       "cuda_malloc": "cudaSuccess"
     },
     "drive_relative_path": "collabosm/runtimes/sha256/0c78ec44e46ba26f206dda4a00e109da93e6b3459c677e3ca484d63ac73a2eaa/basalt-ada-sm89-b79df2a-sm89-v3.tar.gz",
-    "drive_status": "pending_colab_drive_consent"
+    "drive_status": "superseded_by_github_release"
+  },
+  "github_release": {
+    "tag": "runtime-basalt-ada-b79df2a-sm89",
+    "prerelease": true,
+    "filename": "basalt-ada-b79df2a-linux-x86_64-sm89.tar.gz",
+    "asset_id": 858500878,
+    "bytes": 101757000,
+    "sha256": "b47952336ce6ad7ba0821061cc09775a8dd561cb249f62516151744dff1d93b9",
+    "binary_sha256": "c338b52e3ab2a2f43d5879d6478575e444be316e0cf16ae0d43fd4dabee4fb74",
+    "download_url": "https://github.com/aleffita/collabosm/releases/download/runtime-basalt-ada-b79df2a-sm89/basalt-ada-b79df2a-linux-x86_64-sm89.tar.gz",
+    "public_download_check": "HTTP 200 and content length 101757000 without credentials",
+    "colab_readback": "Downloaded from the public URL, verified archive and executable SHA-256, extracted, and ran launcher --help successfully"
   },
   "qwen4_orca_inference": "unmeasured"
 }

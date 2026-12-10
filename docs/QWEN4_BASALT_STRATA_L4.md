@@ -103,24 +103,26 @@ Um kernel CUDA independente, compilado para SM89, retornou o marcador esperado
 `0x89bada7a` na GPU. A versão embutida do executável é 0.5.7. O identificador
 reprodutível é o commit acima, pois a CLI rejeita `--version`.
 
-O [recibo do pacote](evidence/basalt-ada-sm89-build-2026-12-09.json) fixa o tarball
-v3 de 508.170.060 bytes, com executável, launcher, licença, recibo e bibliotecas
-CUDA de usuário. Os links SONAME relativos resolvem as três bibliotecas a partir
-do diretório extraído. No Colab, o launcher usa também o driver compatível do
-host em `/usr/local/cuda-13.0/compat` quando disponível. Sem esse caminho, o teste
-isolado retornou `cudaErrorInsufficientDriver`. A réplica no Drive aguarda o
-consentimento de montagem do Colab. Para reutilizar a build numa VM L4 compatível,
-verifique o arquivo antes da extração:
+O [recibo do pacote](evidence/basalt-ada-sm89-build-2026-12-09.json) registra o
+tarball v3 de 508.170.060 bytes guardado na VM e a pré-release pública de
+101.757.000 bytes. A pré-release leva o mesmo executável, o código fixado do
+servidor e do conversor, o launcher e as licenças. As bibliotecas CUDA 13 vêm
+da VM. No Colab, o launcher usa o driver compatível do host em
+`/usr/local/cuda-13.0/compat` quando disponível. Defina `CUDA_HOME` se o toolkit
+estiver em outro diretório. O download público dispensa montar o Drive.
+[Pré-release do Basalt-Ada SM89](https://github.com/aleffita/collabosm/releases/tag/runtime-basalt-ada-b79df2a-sm89).
 
 ```bash
 set -euo pipefail
-sha=0c78ec44e46ba26f206dda4a00e109da93e6b3459c677e3ca484d63ac73a2eaa
-archive="/content/drive/MyDrive/collabosm/runtimes/sha256/$sha/basalt-ada-sm89-b79df2a-sm89-v3.tar.gz"
-test "$(stat -c %s "$archive")" = 508170060
+cd /content
+sha=b47952336ce6ad7ba0821061cc09775a8dd561cb249f62516151744dff1d93b9
+archive=basalt-ada-b79df2a-linux-x86_64-sm89.tar.gz
+curl -fL -o "$archive" "https://github.com/aleffita/collabosm/releases/download/runtime-basalt-ada-b79df2a-sm89/$archive"
+test "$(stat -c %s "$archive")" = 101757000
 printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
 install_dir=$(mktemp -d /content/basalt-install.XXXXXXXX)
 tar -xzf "$archive" -C "$install_dir"
-"$install_dir/basalt-ada-sm89/run-basalt.sh" --help
+"$install_dir/basalt-ada-b79df2a-linux-x86_64-sm89/run-basalt.sh" --help
 ```
 
 ## Inferência do Mix-33G na L4
@@ -169,7 +171,11 @@ RAM continua pendente para o perfil Basalt-Ada de 1M.
 No primeiro ensaio de oito slots, o cache padrão de 10.240 experts ocupou o
 orçamento de VRAM. O engine reduziu o plano a um slot e depois interrompeu o
 carregamento do head com um erro CUDA. A configuração de um slot acima passou
-após reaplicar o runtime na mesma alocação do Colab.
+após reaplicar o runtime na mesma alocação do Colab. Na configuração de quatro
+slots, com `--expert-cache 4` e reserva de 128 MiB, o planner voltou a
+provisionar um slot e o carregamento falhou no mesmo ponto. Estas tentativas
+mantêm o vLLM HiSparse como perfil validado para subir de uma a 32 requisições
+na mesma L4.
 
 Elegibilidade de cada candidato exige: (1) carregar o hash exato do Mix-33G ou
 receita derivada aprovada, sem trocar pesos silenciosamente; (2) recuperar um
