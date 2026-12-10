@@ -138,6 +138,35 @@
       { "concurrency": 1, "completed": 2, "isolation_passed": true, "decode_tps_p50": 93.635, "ttft_ms_p50": 2656.465, "ttft_ms_p95": 3078.399, "aggregate_output_tps": 33.55, "output_tokens": 279, "prefix_cache_hit_rate": 0.408 }
     ]
   },
+  "tool_prefix_stability": {
+    "fixture_tag": "sidecarprefillpair",
+    "control_fixture": "qwen4-l4-prefill-batch-2026-12-10.json",
+    "request_variant": "tool_choice auto activates the catalog in Basalt; every other field matches the recorded controls",
+    "gateway_restarted_with_same_vm_and_backend": true,
+    "control_tool_choice_none": {
+      "input_tokens": 1223,
+      "cold_ttft_s": 1.244,
+      "active_tool_catalog_in_prompt": false
+    },
+    "tool_choice_auto_before": [
+      { "case": "cold", "input_tokens": 14167, "cache_tokens": 0, "ttft_s": 5.415 },
+      { "case": "stable_turn", "input_tokens": 14167, "cache_tokens": 14142, "ttft_s": 0.893 },
+      { "case": "schema_keys_reordered", "input_tokens": 14007, "cache_tokens": 0, "ttft_s": 5.323 },
+      { "case": "stable_again", "input_tokens": 14167, "cache_tokens": 14142, "ttft_s": 0.902 },
+      { "case": "tools_reordered", "input_tokens": 14167, "cache_tokens": 14142, "ttft_s": 0.913 },
+      { "case": "stable_last", "input_tokens": 14167, "cache_tokens": 14142, "ttft_s": 0.896 }
+    ],
+    "tool_choice_auto_with_stable_gateway_schemas": [
+      { "case": "cold", "input_tokens": 14007, "cache_tokens": 0, "ttft_s": 5.297 },
+      { "case": "stable_turn", "input_tokens": 14007, "cache_tokens": 13982, "ttft_s": 0.924 },
+      { "case": "schema_keys_reordered", "input_tokens": 14007, "cache_tokens": 13982, "ttft_s": 0.930 },
+      { "case": "stable_again", "input_tokens": 14007, "cache_tokens": 13982, "ttft_s": 0.924 },
+      { "case": "tools_reordered", "input_tokens": 14007, "cache_tokens": 13982, "ttft_s": 0.927 },
+      { "case": "stable_last", "input_tokens": 14007, "cache_tokens": 13982, "ttft_s": 0.925 }
+    ],
+    "all_requests_completed": true,
+    "forced_tool_canary_valid_with_both_serializations": true
+  },
   "colab_qwen_burst": {
     "same_run_salt_as_loaded_model_control": "l4-orca-overnight-v2",
     "levels": [

@@ -491,3 +491,22 @@ Em C4, a vazão agregada foi **46,87 tok/s**, o decode mediano por
 conversa **37,05 tok/s** e o TTFT p95 **10,31 s**. As séries diretas e
 via gateway geraram contagens diferentes de saída, registradas no recibo.
 [Recibo do gateway](evidence/qwen4-l4-basalt-lone-prefill-2026-12-10.json).
+
+### Reuso do prefixo de ferramentas pelo gateway
+
+O fixture de 16 funções do ensaio vLLM também serviu para testar o
+gateway Basalt. Com `tool_choice=none`, o encoder imprime o prompt
+sem catálogo e relata 1.223 tokens. Com `auto`, o catálogo entra no
+prompt e a primeira leitura leva **5,42 s** para 14.167 tokens. Antes
+da correção, mudar só a ordem das chaves do schema zerava o cache e
+levava **5,32 s** até o primeiro texto.
+
+O gateway local passou a ordenar as chaves dos objetos de cada
+função no Basalt. A ordem da lista de ferramentas, dos arrays do
+schema e das mensagens segue a requisição. Na repetição pela mesma VM,
+as três variantes de catálogo reaproveitaram **13.982 de 14.007 tokens**.
+O turno com chaves reordenadas chegou a **0,93 s**. Os seis pedidos
+terminaram com dois tokens de saída. O canário de chamada forçada
+retornou o mesmo nome de função e argumentos nas duas serializações.
+[Recibo dos seis pedidos](evidence/qwen4-l4-basalt-lone-prefill-2026-12-10.json) ·
+[Fixture reaproveitado](../scripts/probe_qwen4_tool_prefix.py).
