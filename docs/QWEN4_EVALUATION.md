@@ -268,10 +268,9 @@ aos ensaios abaixo. [DeepSeek Harness ACP](https://github.com/deepseek-ai/deepse
 
 O teste variou a última mensagem em todas as chamadas. A ordem das chaves
 também alterou a contagem de entrada, de 14.169 para 14.009 tokens. O cache
-voltou a funcionar ao restaurar a ordem inicial. Preserve a ordenação na
-origem enquanto o contrato das ferramentas continuar igual. Ordenar
-transparentemente todas as requisições no gateway mudaria o prompt do
-modelo. [Recibo da estabilidade do prefixo](evidence/qwen4-l4-tool-prefix-2026-12-10.json).
+voltou a funcionar ao restaurar a ordem inicial. Esse perfil vLLM
+reutiliza o prefixo quando o cliente mantém a ordenação do catálogo.
+[Recibo da estabilidade do prefixo](evidence/qwen4-l4-tool-prefix-2026-12-10.json).
 
 O controle de 1M reutilizou a mesma sequência de seis pedidos Responses.
 A variante alterou apenas a unidade de correspondência para 64 tokens e
@@ -291,6 +290,14 @@ das ferramentas continuou zerando o cache nos dois perfis. A janela de
 1.048.576 foi conferida em `/v1/models` e o pool da variante anunciou
 1.159.058 tokens de KV. O replay de latência tem 14 mil tokens de entrada.
 [Recibo do ensaio pareado de 1M](evidence/qwen4-l4-vllm-prefix64-1m-2026-12-10.json).
+
+No Basalt, o gateway usa uma ordem estável para as chaves dos objetos
+de função e preserva as listas. Com o mesmo fixture e `tool_choice=auto`,
+o pedido com as chaves invertidas caiu de **5,32 s para 0,93 s** e passou
+a reaproveitar **13.982 de 14.007 tokens**. A primeira leitura do catálogo
+nesse perfil levou 5,30 s. A chamada forçada conservou os argumentos em
+Responses e em Chat Completions.
+[Recibo do Basalt gerenciado](evidence/qwen4-l4-basalt-lone-prefill-2026-12-10.json).
 
 A variante fez **2/4 e 3/4** no AIME e **12/12** no HumanEval. Uma
 questão atingiu o teto de 4.096 tokens nas duas repetições do AIME. A

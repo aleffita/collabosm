@@ -286,3 +286,42 @@ def test_qwen4_alias_serves_models_and_responses(make_control, monkeypatch, mult
             assert "video" not in alias["capabilities"]
             assert alias["reasoningEfforts"] == {"off": "none", "low": "low", "high": "high", "xhigh": "xhigh"}
         assert client.post("/v1/responses", headers=headers, json=request_body).status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/v1/chat/completions", "/v1/responses"])
+@pytest.mark.parametrize("engine", ["basalt-qwen4", "vllm"])
+def test_proxy_keeps_basalt_function_schema_keys_stable(make_control, monkeypatch, path, engine) -> None:
+    import json
+
+    import httpx
+
+    cp = make_control()
+    cp.state.update(
+        stage="ready", live_model="Qwen4",
+        endpoint={"base": "http://127.0.0.1:8080/v1", "key": "test"},
+        runtime_configuration={"ENGINE": engine},
+    )
+    parameters = {"type": "object", "properties": {"z": {"type": "string"}, "a": {"type": "integer"}},
+                  "required": ["z", "a"]}
+    declaration = {"name": "read_reference", "parameters": parameters}
+    schema = ({"type": "function", "function": declaration} if path.endswith("completions")
+              else {"type": "function", **declaration})
+    builtin = {"type": "web_search", "z": 1, "a": 2}
+    payload = {"model": "Qwen4", "tools": [builtin, schema], "tool_choice": "auto"}
+
+    def upstream(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert body == payload
+        assert list(body["tools"][0]) == list(builtin)
+        forwarded = body["tools"][1].get("function", body["tools"][1])["parameters"]
+        expected = ["a", "z"] if engine == "basalt-qwen4" else ["z", "a"]
+        assert list(forwarded["properties"]) == expected
+        assert forwarded["required"] == ["z", "a"]
+        return httpx.Response(200, json={"model": "Qwen4"})
+
+    transport = httpx.MockTransport(upstream)
+    async_client = httpx.AsyncClient
+    monkeypatch.setattr("collabosm.server.httpx.AsyncClient", lambda **kwargs: async_client(transport=transport, **kwargs))
+    with TestClient(create_app(cp)) as client:
+        response = client.post(path, headers={"Authorization": f"Bearer {cp.local_key}"}, json=payload)
+        assert response.status_code == 200
