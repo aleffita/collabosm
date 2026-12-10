@@ -171,11 +171,13 @@ RAM continua pendente para o perfil Basalt-Ada de 1M.
 No primeiro ensaio de oito slots, o cache padrão de 10.240 experts ocupou o
 orçamento de VRAM. O engine reduziu o plano a um slot e depois interrompeu o
 carregamento do head com um erro CUDA. A configuração de um slot acima passou
-após reaplicar o runtime na mesma alocação do Colab. Na configuração de quatro
-slots, com `--expert-cache 4` e reserva de 128 MiB, o planner voltou a
-provisionar um slot e o carregamento falhou no mesmo ponto. Estas tentativas
-mantêm o vLLM HiSparse como perfil validado para subir de uma a 32 requisições
-na mesma L4.
+após reaplicar o runtime na mesma alocação do Colab. Em novas tentativas de
+oito slots, as configurações `--expert-cache 4` e `--expert-cache 2`, ambas
+com reserva de 128 MiB, voltaram a planejar um slot. A primeira falhou no
+upload do head. Na segunda, o recibo capturou a redução do planner e a
+verificação posterior encontrou a porta fechada e a GPU livre. O vLLM
+HiSparse segue como perfil validado para subir de uma a 32 requisições na
+mesma L4.
 
 Elegibilidade de cada candidato exige: (1) carregar o hash exato do Mix-33G ou
 receita derivada aprovada, sem trocar pesos silenciosamente; (2) recuperar um

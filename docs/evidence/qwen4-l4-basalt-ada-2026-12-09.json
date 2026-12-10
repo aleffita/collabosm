@@ -103,12 +103,22 @@
     "expert_cache_entries": 10240,
     "outcome": "remaining slots did not fit and native head upload failed with CUDA illegal memory access"
   },
-  "four_slot_attempt": {
-    "requested_slots": 4,
-    "planned_slots": 1,
-    "context_tokens": 1048576,
-    "expert_cache_setting": 4,
-    "vram_reserve_mib": 128,
-    "outcome": "native head upload failed with CUDA illegal memory access"
-  }
+  "eight_slot_retries": [
+    {
+      "requested_slots": 8,
+      "planned_slots": 1,
+      "context_tokens": 1048576,
+      "expert_cache_setting": 4,
+      "vram_reserve_mib": 128,
+      "outcome": "native head upload failed with CUDA illegal memory access"
+    },
+    {
+      "requested_slots": 8,
+      "planned_slots": 1,
+      "context_tokens": 1048576,
+      "expert_cache_setting": 2,
+      "vram_reserve_mib": 128,
+      "outcome": "planner reduced to one slot; final engine error was not captured; later SSH check found no listener and 0 MiB GPU memory used"
+    }
+  ]
 }
