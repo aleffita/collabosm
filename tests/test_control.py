@@ -103,3 +103,35 @@ def test_failed_provisioning_preserves_allocation_by_default(make_control) -> No
     )
     assert len(client.stopped) == 0
     assert not cp.ledger.has_open
+
+
+def test_basalt_unloaded_health_keeps_allocation_and_blocks_coupling(make_control) -> None:
+    client = StubColabClient()
+    recipe = "l4/qwen4-35b-a3b-orca-33g-basalt"
+    loaded = False
+    model_probes = 0
+
+    def on_launch(session: str, _recipe: dict) -> None:
+        client.sessions = [{"name": session, "endpoint": "m-s-test-hm-1", "hardware": "L4"}]
+        client.files["/content/endpoint.json"] = json.dumps(
+            {"url": "https://unit-test.trycloudflare.com", "key": "test-backend-key", "recipe": recipe}
+        )
+
+    def http_get(url: str, _key: str | None, _timeout: float):
+        nonlocal model_probes
+        if url.endswith("/health"):
+            return 200, {"status": "ok", "service": "basalt", "loaded": loaded}, 12.0
+        if url.endswith("/v1/models"):
+            model_probes += 1
+            return 200, {"data": [{"id": "Qwen4"}]}, 12.0
+        return 404, None, 12.0
+
+    cp = make_control(client=client, launcher=ScriptedLauncher(on_launch=on_launch), http_get=http_get)
+    assert cp.select(recipe, confirm=True)["code"] == "started"
+    assert _wait(lambda: cp.status()["stage"] == "failed")
+    assert not model_probes
+    assert cp.ledger.has_open and not client.stopped
+
+    loaded = True
+    assert cp.couple()["code"] == "coupled"
+    assert model_probes == 1 and cp.status()["live_model"] == "Qwen4"

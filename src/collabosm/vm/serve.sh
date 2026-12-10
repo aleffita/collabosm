@@ -97,12 +97,22 @@ polls=120
 # llama.cpp mmaps the GGUF (and an Engram table of 100+ GB): the first load is disk-bound, up to 30 min
 [[ "${ENGINE:-exl3}" == "llamacpp" || "${ENGINE:-exl3}" == "ik-llama" || "${ENGINE:-exl3}" == "vllm" ]] && polls=360
 for _ in $(seq 1 "$polls"); do
-  code=$(curl -s -o /dev/null -w '%{http_code}' -m 5 "http://127.0.0.1:$PORT/health" || true)
-  [[ "$code" == "200" ]] && break
   if [[ "${ENGINE:-exl3}" == "basalt-qwen4" ]]; then
+    # Basalt can answer HTTP 200 after a failed load while the server is exiting.
+    code=$(curl -fsS -m 5 "http://127.0.0.1:$PORT/health" 2>/dev/null | "$PY" -c '
+import json, sys
+try:
+    if json.load(sys.stdin).get("loaded") is True:
+        print(200)
+except (ValueError, AttributeError):
+    pass
+' || true)
+    [[ "$code" == "200" ]] && break
     kill -0 "$RUNTIME_PID" 2>/dev/null
     runtime_status=$?
   else
+    code=$(curl -s -o /dev/null -w '%{http_code}' -m 5 "http://127.0.0.1:$PORT/health" || true)
+    [[ "$code" == "200" ]] && break
     pgrep -f "$PROC" >/dev/null
     runtime_status=$?
   fi
