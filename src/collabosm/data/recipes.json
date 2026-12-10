@@ -499,6 +499,25 @@
    }
   },
   {
+   "id": "qwen4-35b-a3b-orca-33g-basalt",
+   "wizard_profile": "orca-basalt",
+   "name": "Qwen4-35B-A3B Orca · Basalt-Ada",
+   "short": "Orca Mix-33G Basalt",
+   "params": "35B-A3B MoE + Engram + BF16 Vision",
+   "quant": "Orca Mix-33G with a BF16 vision projector and DFlash2",
+   "engine": "basalt-qwen4",
+   "gate": "hf",
+   "repo": "Alefita/Qwen4-35B-A3B-Orca-Mix33G-Basalt",
+   "revision": "159226e3013b97f8d253ed12e81953cfa95db83a",
+   "dir": "/content/models/qwen4-orca-33g-basalt",
+   "served_id": "Qwen4",
+   "bytes": 35169052635,
+   "native_ctx": 1048576,
+   "vision": true,
+   "ngram": true,
+   "recurrent": true
+  },
+  {
    "id": "qwen4-35b-a3b-orca-w4a16-vllm",
    "wizard_profile": "orca-vllm",
    "name": "Qwen4-35B-A3B Uncensored (vLLM)",
@@ -1670,6 +1689,33 @@
      "v": "Native BF16 image + video",
      "measured": false,
      "src": "Untouched Qwen/Qwen4-35B-A3B visual.* encoder spliced into checkpoint."
+    }
+   }
+  },
+  {
+   "id": "l4/qwen4-35b-a3b-orca-33g-basalt",
+   "gpu": "l4",
+   "model": "qwen4-35b-a3b-orca-33g-basalt",
+   "status": "verified",
+   "eta_min": 12,
+   "env": {
+    "BASALT_CONTEXT": 820000
+   },
+   "why": {
+    "pt": "Engram em RAM, DFlash2, visão multimodal e quatro vagas no pool KV compartilhado. O teste direto recuperou um marcador em 779.990 tokens e atendeu um pedido curto durante a leitura longa.",
+    "en": "Engram in RAM, DFlash2, multimodal vision and four slots in the shared KV pool. The direct engine trial recovered a marker at 779,990 tokens and served a short request during the long read."
+   },
+   "facts": {
+    "context": {
+     "v": 820000,
+     "unit": "tokens",
+     "measured": false,
+     "src": "Configured context. The direct runtime recovered the marker at 779,990 prompt tokens. See docs/evidence/qwen4-l4-basalt-lone-prefill-2026-12-10.json."
+    },
+    "responses_api": {
+     "v": true,
+     "measured": true,
+     "src": "Authenticated SSE response completed with the expected marker on the extracted runtime."
     }
    }
   },

@@ -458,6 +458,36 @@ existente com alias `Qwen4`. A saúde retornou 503 durante o carregamento
 e 200 ao terminar. A consulta sem chave recebeu 401. Chat Completions
 autenticado devolveu o marcador e Responses em SSE emitiu
 `response.completed` com o texto esperado.
+O Colab baixou a pré-release pública e validou o SHA-256 do arquivo.
+O pack de pesos foi enviado diretamente da VM ao Hugging Face privado.
+A revisão `159226e3013b97f8d253ed12e81953cfa95db83a` confirmou tamanho
+e SHA-256 idênticos aos da execução. A versão fixada do DFlash2 é
+`162f0a55c9d0649a91eaf7d4514df15f6c5c95c8`.
 [Recibo do patch](evidence/qwen4-l4-basalt-lone-prefill-2026-12-10.json) ·
 [Patch reproduzível](evidence/basalt-ada-lone-prefill-2026-12-10.patch) ·
+[Pré-release SM89](https://github.com/aleffita/collabosm/releases/tag/runtime-basalt-ada-06fd7ec-sm89-grid) ·
 [Admissão por limite de chunk upstream](https://github.com/jesdga95/basalt/pull/1860).
+
+### Perfil gerenciado no Control Plane
+
+No wizard, **Qwen4-35B-A3B Orca · Basalt-Ada** seleciona o pack privado
+fixado para a L4. O instalador confere o arquivo e reaproveita a cópia
+validada por recibo. O perfil usa janela de 820.000 tokens, Engram em
+RAM, visão dinâmica, DFlash2 e quatro vagas no pool KV compartilhado.
+A troca do vLLM para o Basalt passou pelo Control API na mesma VM.
+
+O supervisor acompanhou o PID registrado pelo launcher durante o
+carregamento. Após saúde 200, o gateway respondeu em `/models` e
+`/v1/models` com `Qwen4`, visão, a janela efetiva e `Off`, `Low`,
+`High` e `Xhigh`. A chamada com oito imagens no histórico e uma nova
+retornou as três cores em 2,22 s até o primeiro texto. O DeepSeek
+Harness abriu o modelo via ACP, selecionou `Low` e completou uma
+resposta pelo endpoint local de Responses.
+
+A mesma rajada `colab-qwen` no endereço local alternou **1 → 4 → 1**
+com **12/12 pedidos isolados**. Os dois trechos solo tiveram **92,97 e
+93,64 tok/s** de decode mediano e primeiro texto em **2,69 e 2,66 s**.
+Em C4, a vazão agregada foi **46,87 tok/s**, o decode mediano por
+conversa **37,05 tok/s** e o TTFT p95 **10,31 s**. As séries diretas e
+via gateway geraram contagens diferentes de saída, registradas no recibo.
+[Recibo do gateway](evidence/qwen4-l4-basalt-lone-prefill-2026-12-10.json).

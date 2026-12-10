@@ -33,6 +33,7 @@ KIT = (
     "maya.sh",
     "llamacpp.sh",
     "vllm.sh",
+    "basalt_qwen4.sh",
     "status.py",
     "probe_gpu.py",
     "public_gateway.py",
@@ -167,7 +168,7 @@ class ColabProvisioner:
                 default_wait = 120
             elif env.get("ENGINE") == "ik-llama":
                 default_wait = 110  # a 208 GiB first download + a disk-bound mmap load
-            elif env.get("ENGINE") in ("vllm", "llamacpp"):
+            elif env.get("ENGINE") in ("vllm", "llamacpp", "basalt-qwen4"):
                 default_wait = 60
             else:
                 default_wait = 75 if env.get("STRATA_BUILD") == "1" else 50
@@ -192,6 +193,8 @@ class ColabProvisioner:
                 f"  vLLM: context={env.get('VLLM_CONTEXT')} max_seqs={env.get('VLLM_MAX_NUM_SEQS')} "
                 f"kv={env.get('VLLM_KV_DTYPE')} drafting={env.get('VLLM_DRAFTING')}"
             )
+        elif env.get("ENGINE") == "basalt-qwen4":
+            say(f"  Basalt: context={env['BASALT_CONTEXT']}, K8V5, DFlash2, Engram in RAM")
         elif env.get("ENGINE") in registry.LLAMA_ENGINES:
             say(
                 f"  {env.get('ENGINE')}: {env.get('LLAMA_MODEL_FILE')}, context={env.get('LLAMA_CONTEXT')} "
@@ -256,6 +259,7 @@ class ColabProvisioner:
                 "maya": ["maya.sh"], "strata": ["strata.sh"],
                 "strata-orca": ["strata.sh", "strata-orca.sh", "strata-release-engine.sh", "strata-feed-engine.sh"],
                 "strata-qwen4": ["llamacpp.sh", "strata_qwen4.sh", "strata_qwen4_prepare.py"],
+                "basalt-qwen4": ["basalt_qwen4.sh"],
             }
             names = common + adapters.get(env.get("ENGINE", "exl3"), ["api_server.py"])
             if env.get("COLLABOSM_PUBLIC_TUNNEL") == "1":

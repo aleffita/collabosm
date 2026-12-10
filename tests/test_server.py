@@ -22,7 +22,9 @@ def test_core_routes_and_webui_bridges(make_control) -> None:
     assert body["stage"] == "idle"
     assert "fake" not in body
     assert body["default_recipe"] in {row["id"] for row in body["recipes"]}
-    assert {m["wizard_profile"] for m in body["models"] if m["wizard_profile"]} == {"orca-gguf", "orca-vllm"}
+    assert {m["wizard_profile"] for m in body["models"] if m["wizard_profile"]} == {
+        "orca-gguf", "orca-vllm", "orca-basalt",
+    }
 
     # Shell and embedded WebUI both serve cleanly
     shell = client.get("/")
@@ -206,6 +208,27 @@ def test_models_payload_enrichment_for_qwen4(make_control) -> None:
     assert item["architecture"]["input_modalities"] == ["text", "image"]
     assert item["input"] == ["text", "image"]
     assert out["data"][1] == {**item, "id": "Qwen4", "name": "Qwen4"}
+
+
+def test_basalt_alias_reports_effective_window_vision_and_reasoning(make_control) -> None:
+    import json
+
+    from collabosm.server import _enrich_models_payload
+
+    cp = make_control()
+    cp.job_recipe = {
+        "served_id": "Qwen4",
+        "vision": True,
+        "env": {"ENGINE": "basalt-qwen4", "BASALT_CONTEXT": "820000"},
+    }
+    upstream = [{"id": "Qwen4", "meta": {"n_ctx": 1048576}}]
+    out = json.loads(_enrich_models_payload(json.dumps({"data": upstream, "models": upstream}).encode(), cp))
+    for name in ("data", "models"):
+        item, = out[name]
+        assert item["id"] == "Qwen4"
+        assert item["context_length"] == item["context_window"] == 820000
+        assert item["architecture"]["input_modalities"] == ["text", "image"]
+        assert item["reasoningEfforts"] == {"off": "off", "low": "low", "high": "high", "xhigh": "xhigh"}
 
 
 @pytest.mark.parametrize(("multimodal_limits", "expected_limit"), [

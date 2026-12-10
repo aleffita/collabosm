@@ -780,7 +780,8 @@ class ControlPlane:
                 return {"ok": False, "code": "budget", "cu_left": round(left, 1), "cu_need": need}
 
             eff_ctx = (
-                recipe["env"].get("LLAMA_CONTEXT")
+                recipe["env"].get("BASALT_CONTEXT")
+                or recipe["env"].get("LLAMA_CONTEXT")
                 or recipe["env"].get("VLLM_CONTEXT")
                 or recipe["env"].get("STRATA_CONTEXT")
                 or recipe["env"].get("CACHE_SIZE")

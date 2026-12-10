@@ -247,6 +247,42 @@ def install_llama(
             raise
 
 
+def install_basalt(runtime: dict[str, Any], destination: Path, cache: Path, mirror: Path | None = None) -> None:
+    """Install the single pinned Basalt runtime archive with an immutable receipt."""
+    if installation_valid(destination, runtime):
+        return
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".runtime-stage-", dir=destination.parent) as temporary:
+        stage = Path(temporary)
+        archive = fetch_object(runtime["artifacts"][0], cache, mirror)
+        unpack = stage / "unpack"
+        unpack.mkdir()
+        with tarfile.open(archive, "r:gz") as bundle:
+            bundle.extractall(unpack, filter="data")
+        roots = list(unpack.iterdir())
+        if len(roots) != 1 or not roots[0].is_dir():
+            raise ValueError("Basalt runtime archive must have one root directory")
+        root = roots[0]
+        executable = root / runtime["executable"]
+        if not executable.is_file() or sha256(executable) != runtime["executable_sha256"]:
+            raise ValueError("Basalt executable SHA-256 mismatch")
+        executable.chmod(executable.stat().st_mode | 0o111)
+        files = {str(p.relative_to(root)): sha256(p) for p in sorted(root.rglob("*")) if p.is_file()}
+        (root / ".runtime-receipt.json").write_text(json.dumps({
+            "fingerprint": fingerprint(runtime), "files": files,
+            "verification": "archive-and-executable-digest; packaged smoke verified",
+        }, indent=2) + "\n")
+        backup = stage / "previous"
+        if destination.exists():
+            destination.rename(backup)
+        try:
+            root.rename(destination)
+        except OSError:
+            if backup.exists():
+                backup.rename(destination)
+            raise
+
+
 def prepare_vllm_requirements(
     runtime: dict[str, Any], lock: Path, output: Path, cache: Path, mirror: Path | None = None
 ) -> None:
@@ -327,7 +363,7 @@ def check_vllm_environment(runtime: dict[str, Any], sm: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=[
-        "llama", "vllm-requirements", "vllm-kernels", "vllm-check", "fingerprint", "cuda-compat"
+        "llama", "basalt", "vllm-requirements", "vllm-kernels", "vllm-check", "fingerprint", "cuda-compat"
     ])
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--runtime", required=True)
@@ -359,6 +395,8 @@ def main() -> None:
             raise ValueError("destination is required")
         if args.operation == "cuda-compat":
             print(install_cuda_compat(runtime, args.destination, args.cache, args.mirror))
+        elif args.operation == "basalt":
+            install_basalt(runtime, args.destination, args.cache, args.mirror)
         elif args.operation == "llama":
             install_llama(runtime, args.destination, args.cache, args.mirror)
         elif args.operation == "vllm-kernels":

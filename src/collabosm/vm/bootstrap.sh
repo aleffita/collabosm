@@ -95,6 +95,9 @@ elif [ "${ENGINE:-exl3}" = "strata-qwen4" ]; then
   . /content/llamacpp.sh
   . /content/strata_qwen4.sh
   strata_qwen4_install || fail "Strata Qwen4 install (see the lines above)"
+elif [ "${ENGINE:-exl3}" = "basalt-qwen4" ]; then
+  . /content/basalt_qwen4.sh
+  basalt_qwen4_install || fail "Basalt Qwen4 install (see the lines above)"
 elif [ "${ENGINE:-exl3}" = "strata" ]; then
   . /content/strata.sh
   strata_install || fail "Strata install (see the lines above)"
@@ -186,6 +189,8 @@ fixed="ENGINE RECIPE MODEL_ID MODEL_DIR MODEL_REPO MODEL_REVISION MODEL_GATE CAC
        STRATA_DIR STRATA_REPO STRATA_COMMIT STRATA_MODEL STRATA_CUDA STRATA_BUILD STRATA_VISION
        STRATA_CONTEXT STRATA_KV STRATA_PLE_IO STRATA_RESIDENT_BUDGET_GIB STRATA_DRAFTING
        STRATA_ENGINE_SOURCE STRATA_ENGINE_VARIANT
+       BASALT_RUNTIME BASALT_DIR BASALT_MODEL_FILE BASALT_MODEL_BYTES BASALT_MODEL_SHA256 BASALT_CONTEXT
+       RUNTIME_ARTIFACT_TOOL RUNTIME_ARTIFACT_MANIFEST RUNTIME_ARTIFACT_CACHE RUNTIME_ARTIFACT_MIRROR
        ORCA_DIR ORCA_REPO ORCA_REVISION ORCA_QUANT ORCA_MMPROJ_FILE ORCA_ARENA_GIB"
 {
   for k in $fixed; do printf '%s=%q\n' "$k" "${!k-}"; done
