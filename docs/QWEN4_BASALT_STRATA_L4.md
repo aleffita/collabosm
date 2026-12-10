@@ -646,3 +646,47 @@ decode solo alcançou **95,07 tok/s** medidos nessa rodada. A função
 fica opcional para conservar contexto entre conversas e
 recarregamentos, com latência de cópia explícita na comparação.
 [Recibo da retomada](evidence/qwen4-l4-basalt-conversation-cache-2026-12-10.json).
+
+### Latência de restauração e retenção de conversas na RAM
+
+O Colab abriu os blocos `.bcs` com `O_DIRECT`. Uma leitura posicional
+de 24 blocos por rodada comparou oito e dezesseis leitores em grupos
+disjuntos de 1.038.483.456 bytes. As medianas de quatro rodadas por
+condição ficaram em **362,37** e **363,50 MB/s**. Na primeira tentativa,
+reler os mesmos blocos acelerou ambas as condições. O ensaio com
+grupos disjuntos evitou usar esse aquecimento como ganho. O Basalt
+fixado já lê em até oito threads com partes de 4 MiB e valida hashes
+dos blocos lidos. [Caminho de leitura em Basalt-Ada](https://github.com/KurrynDev13/Basalt-Ada/blob/06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca/src/core/conversation_store.cpp#L530).
+
+Durante uma nova restauração de 1.048.514 tokens, dois pedidos de
+36 tokens enviados após 7 e 14 s tiveram **32,62** e **25,62 s** de
+TTFT. O pedido longo entregou texto em **38,68 s** e os dois curtos
+terminaram depois dele. A repetição dos dois pedidos curtos com
+31 tokens reaproveitados levou **1,00** e **2,30 s**, respectivamente.
+A fila continuou atendendo quatro vagas após o carregamento do
+snapshot. A latência acima inclui a espera pelo I/O dentro do engine.
+
+O ensaio seguinte repetiu a sequência já documentada. Restaurou a
+conversa do disco, executou o canário visual, as quatro tarefas AIME
+e as 12 HumanEval, e então abriu um novo turno de 1.048.540 tokens.
+A política por valor do Basalt mantém na RAM os estados com maior
+expectativa de economia de prefill por MiB.
+
+| Cota adicional de RAM | Origem da retomada após as tarefas | TTFT | AIME | HumanEval |
+| --- | --- | ---: | ---: | ---: |
+| 0, controle | Disco | 38,76 s | 4/4 | 12/12 |
+| 12.288 MiB | Disco | 37,69 s | 3/4 | 12/12 |
+| 8.192 MiB | Disco | 37,40 s | 3/4 | 12/12 |
+
+Com 12.288 MiB, o engine reteve 11.072.347.040 bytes de buffers
+após restaurar a conversa. Na troca de slot, a admissão recusou
+um snapshot de 10.761 MiB com 7.077 MiB disponíveis. A cota menor
+deixou de reter aqueles buffers e o turno seguinte ainda usou o
+snapshot do disco. As duas variantes recuperaram o mesmo marcador
+e passaram no canário visual. A questão AIME de ID 1 atingiu o teto
+com 12.288 MiB e terminou com uma resposta incorreta antes do teto
+com 8.192 MiB. O ensaio preserva os resultados de cada amostra.
+
+O perfil servido voltou à configuração de controle. O caminho
+síncrono de leitura continua sendo a causa observada da espera dos
+pedidos curtos durante a restauração. [Recibo de I/O e retenção](evidence/qwen4-l4-basalt-restore-io-2026-12-10.json).
