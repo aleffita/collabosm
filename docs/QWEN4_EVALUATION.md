@@ -213,6 +213,11 @@ Na L4, o alias `Qwen4` em Responses identificou a primeira e a oitava
 imagens do histórico e a nova imagem do turno atual. A chamada enviou nove
 imagens e emitiu o primeiro token em 1,70 s. O cenário também passou com
 duas imagens no turno atual e com uma imagem antiga seguida de uma nova.
+Em um perfil ACP isolado da instalação do Harness, três turnos na mesma
+sessão geraram dois resumos completos no log. O último identificou a nova
+imagem e recuperou o marcador original. O teste usou uma janela menor no
+cliente e um limiar de compactação próprio para exercitar o fluxo em três turnos.
+O runtime continuou com a janela de 820.000 tokens.
 
 ## Reprodução
 

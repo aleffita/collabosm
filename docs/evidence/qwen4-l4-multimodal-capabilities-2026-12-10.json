@@ -87,7 +87,20 @@
       {"case": "two_attachments", "input_tokens": 167, "output_tokens": 4, "colors_in_order": true, "ttft_s": 1.472, "wall_s": 1.589},
       {"case": "one_new_with_history", "input_tokens": 198, "output_tokens": 20, "colors_in_order": true, "ttft_s": 1.537, "wall_s": 2.198},
       {"case": "eight_attachments_then_one_new", "historic_images": 8, "new_images": 1, "input_tokens": 670, "output_tokens": 6, "colors_in_order": true, "ttft_s": 1.696, "wall_s": 1.870}
-    ]
+    ],
+    "isolated_harness_acp_compaction": {
+      "client_context_for_test": 64000,
+      "compaction_threshold_ratio": 0.26,
+      "compaction_summary_max_tokens": 768,
+      "retain_tokens": 128,
+      "wire_effort": "none",
+      "completed_turns": 3,
+      "completed_compactions": 2,
+      "first_turn_color_and_marker_correct": true,
+      "last_turn_new_image_color_and_old_marker_correct": true,
+      "runtime_context_configured": 820000,
+      "scope": "Same installed Harness, isolated ACP profile with lower client-side context to trigger the production compaction plugin at a short test length. Successful summaries and closes were inspected in that session's journal."
+    }
   },
   "harness_like_latency": {
     "description": "Synthetic Responses request with a fixed prefix of 16 benign tool schemas, 128 generated tokens and no other active request at the start. The second and third requests change only the prompt suffix.",
