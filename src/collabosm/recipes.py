@@ -252,10 +252,9 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
             raise ValueError("memory_profile must be device, nvfp4 or hisparse")
         out["VLLM_EXTRA_ARGS"] = ""
         out["VLLM_EXTRA_ARGV"] = json.dumps(args)
-    if engine == "vllm" and overrides.get("max_cudagraph_capture_size") is not None:
-        capture_size = overrides["max_cudagraph_capture_size"]
-        if type(capture_size) is not int or capture_size <= 0:
-            raise ValueError("max_cudagraph_capture_size must be a positive integer")
+    if engine == "vllm" and any(overrides.get(key) is not None for key in (
+        "max_cudagraph_capture_size", "prefix_match_unit",
+    )):
         raw_args = out.get("VLLM_EXTRA_ARGV", env.get("VLLM_EXTRA_ARGV", "[]"))
         try:
             args = json.loads(raw_args) if raw_args else []
@@ -263,11 +262,31 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
             raise ValueError("VLLM_EXTRA_ARGV must be a JSON list") from exc
         if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
             raise ValueError("VLLM_EXTRA_ARGV must be a JSON list of strings")
-        flag = "--max-cudagraph-capture-size"
-        while flag in args:
-            index = args.index(flag)
-            del args[index : min(index + 2, len(args))]
-        args += [flag, str(capture_size)]
+
+        def replace_flag(flag: str, value: str | None) -> None:
+            while flag in args:
+                index = args.index(flag)
+                del args[index]
+                if value is not None and index < len(args) and not args[index].startswith("--"):
+                    del args[index]
+            args[:] = [arg for arg in args if not arg.startswith(f"{flag}=")]
+            if value is not None:
+                args.extend((flag, value))
+
+        capture_size = overrides.get("max_cudagraph_capture_size")
+        if capture_size is not None:
+            if type(capture_size) is not int or capture_size <= 0:
+                raise ValueError("max_cudagraph_capture_size must be a positive integer")
+            replace_flag("--max-cudagraph-capture-size", str(capture_size))
+
+        prefix_match_unit = overrides.get("prefix_match_unit")
+        if prefix_match_unit is not None:
+            if type(prefix_match_unit) is not int or prefix_match_unit <= 0:
+                raise ValueError("prefix_match_unit must be a positive integer")
+            replace_flag("--prefix-match-unit", str(prefix_match_unit))
+            replace_flag("--enable-mamba-shared-prefix-checkpoint", None)
+            replace_flag("--no-enable-mamba-shared-prefix-checkpoint", None)
+            args.append("--enable-mamba-shared-prefix-checkpoint")
         out["VLLM_EXTRA_ARGV"] = json.dumps(args)
     if engine == "vllm" and overrides.get("kv_layout") is not None:
         layout = str(overrides["kv_layout"]).strip().upper()

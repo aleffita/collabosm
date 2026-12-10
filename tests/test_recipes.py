@@ -107,6 +107,64 @@ def test_vllm_cudagraph_capture_override_preserves_slots_and_extra_argv() -> Non
     assert json.loads(overrides["VLLM_LIMIT_MM"]) == {"video": 0}
 
 
+def test_vllm_prefix_match_unit_composes_with_nvfp4_hisparse_and_capture() -> None:
+    reg = recipes.load()
+    row = next(row for row in recipes.flat(reg) if row["id"] == "l4/qwen4-35b-a3b-orca-w4a16-vllm")
+    row["env"]["VLLM_EXTRA_ARGV"] = json.dumps([
+        "--prefix-match-unit", "8",
+        "--enable-mamba-shared-prefix-checkpoint",
+        "--no-enable-mamba-shared-prefix-checkpoint", "-O2",
+        "--max-cudagraph-capture-size", "4",
+        "--keep-existing", "yes",
+    ])
+
+    common = {"prefix_match_unit": 16, "max_cudagraph_capture_size": 32, "max_num_seqs": 32}
+    standalone = recipes.normalize_overrides(row, common)
+    standalone_argv = json.loads(standalone["VLLM_EXTRA_ARGV"])
+    assert standalone_argv.count("--prefix-match-unit") == 1
+    assert standalone_argv.count("--enable-mamba-shared-prefix-checkpoint") == 1
+    assert "--no-enable-mamba-shared-prefix-checkpoint" not in standalone_argv
+    assert "-O2" in standalone_argv
+    assert standalone_argv.count("--max-cudagraph-capture-size") == 1
+    assert standalone_argv[standalone_argv.index("--keep-existing") + 1] == "yes"
+
+    # A selected memory profile contributes its own KV and offload settings.
+    row["env"].pop("VLLM_EXTRA_ARGV")
+    for profile in ("nvfp4", "hisparse"):
+        overrides = recipes.normalize_overrides(row, {
+            **common,
+            "memory_profile": profile,
+            "cpu_offload_gb": 2.5,
+            "hisparse_host_gib": 10.25,
+        })
+        argv = json.loads(overrides["VLLM_EXTRA_ARGV"])
+
+        assert argv.count("--prefix-match-unit") == 1
+        assert argv[argv.index("--prefix-match-unit") + 1] == "16"
+        assert argv.count("--enable-mamba-shared-prefix-checkpoint") == 1
+        assert "--no-enable-mamba-shared-prefix-checkpoint" not in argv
+        assert argv.count("--max-cudagraph-capture-size") == 1
+        assert argv[argv.index("--max-cudagraph-capture-size") + 1] == "32"
+        assert overrides["VLLM_MAX_NUM_SEQS"] == "32"
+        if profile == "nvfp4":
+            assert overrides["VLLM_KV_DTYPE"] == "nvfp4"
+            attention = json.loads(argv[argv.index("--attention-config") + 1])
+            assert attention["indexer_kv_dtype"] == "fp8"
+        else:
+            assert overrides["VLLM_KV_DTYPE"] == "fp8_e4m3"
+            transfer = json.loads(argv[argv.index("--kv-transfer-config") + 1])
+            assert transfer["kv_connector"] == "HiSparseConnector"
+            assert transfer["kv_connector_extra_config"]["host_pool_gib"] == 10.25
+
+
+def test_vllm_prefix_match_unit_requires_positive_integer() -> None:
+    reg = recipes.load()
+    row = next(row for row in recipes.flat(reg) if row["id"] == "l4/qwen4-35b-a3b-orca-w4a16-vllm")
+    for invalid in (0, -1, 1.5, True):
+        with pytest.raises(ValueError, match="prefix_match_unit must be a positive integer"):
+            recipes.normalize_overrides(row, {"prefix_match_unit": invalid})
+
+
 def test_vllm_vision_preserves_catalog_limits_and_accepts_an_override() -> None:
     row = next(r for r in recipes.flat(recipes.load()) if r["id"] == "l4/qwen4-35b-a3b-orca-w4a16-vllm")
     row["env"]["VLLM_LIMIT_MM"] = '{"image":{"count":8,"width":768},"video":0}'
