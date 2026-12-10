@@ -77,6 +77,8 @@ fatura oficial da conta. Uma taxa agregada com várias VMs não é atribuída a 
 
 ## Evidência e limites
 
+O [relatório da campanha Qwen4](docs/QWEN4_CAMPAIGN_REPORT.md) reúne a reconstrução,
+as comparações de runtimes, a regressão de qualidade e os resultados na L4.
 A reconstrução e os critérios estão em [RECONSTRUCTION.md](docs/RECONSTRUCTION.md).
 Pins, pesquisa de memória e ensaios estão em [RUNTIME_MEMORY.md](docs/RUNTIME_MEMORY.md).
 [Avaliação e custo por GPU](docs/QWEN4_EVALUATION.md) reúne os ensaios
