@@ -1,0 +1,114 @@
+{
+  "date": "2026-12-09",
+  "gpu": {
+    "name": "NVIDIA L4",
+    "vram_total_mib": 23034,
+    "driver": "580.82.07"
+  },
+  "runtime_build": "basalt-ada-sm89-build-2026-12-09.json",
+  "model": {
+    "source": "Qwen4-35B-A3B-abliterated-Mix-33G.gguf",
+    "source_bytes": 33102024960,
+    "source_sha256": "3f21677a16d5177a5901701cd7f86680972b84541fdc41d906e1d90dd3538811",
+    "converter_commit": "b79df2a0ecbb5140dec2b426f148a41e443b9c69",
+    "conversion_flags": ["--compat-bf16", "--no-vision"],
+    "conversion_notes": "hC tensors from Q8_0 to BF16. The qwen4exp normalization excludes the final MTP block.",
+    "pack_bytes": 33707328422,
+    "pack_sha256": "7fa4bc7bfbef525732f5448ce90416814424534cd972aa107c76304c1185220f",
+    "conversion_elapsed_s": 267,
+    "verify_elapsed_s": 261,
+    "verify_report": "1022 checked tensors, zero differences, all 12 section checksums valid"
+  },
+  "short_window": {
+    "flags": ["--max-context", "32768", "--ple-io", "ram", "--max-running", "1", "--spec", "0"],
+    "loaded_memory": {
+      "engram_tensor": "per_layer_token_embd.weight",
+      "engram_dtype": "IQ4_NL",
+      "engram_bytes": 11520258048,
+      "pack_mapping_rss_kib": 11250304,
+      "process_rss_kib": 23153712,
+      "process_pss_anon_kib": 10801976,
+      "process_pss_file_kib": 11432306,
+      "locked_kib": 0,
+      "vram_used_mib": 20274,
+      "notes": "The loader touched Engram pages after mlock exceeded the memlock limit. smaps confirms initial residency, with no page locking."
+    },
+    "solo_repetitions": {
+      "request_count": 3,
+      "http_success_count": 3,
+      "prompt_tokens_before_chat_template": 433,
+      "prompt_tokens_in_usage": 455,
+      "completion_tokens_each": 256,
+      "prompt_tokens_reused": 0,
+      "engine_prompt_ms": [366.3, 431.1, 381.2],
+      "engine_ttft_s": [0.39, 0.45, 0.40],
+      "engine_decode_tps": [57.0, 57.0, 56.9],
+      "engine_decode_tps_median": 57.0,
+      "client_first_text_s": [2.717, 2.747, 2.701],
+      "client_wall_s": [4.896, 4.925, 4.884]
+    }
+  },
+  "full_window": {
+    "flags": ["--max-context", "1048576", "--kv", "int8", "--kv-resident", "20480", "--ple-io", "ram", "--max-running", "1", "--spec", "0"],
+    "pinned_host_kv_gib_at_load": 10.31,
+    "first_request": {
+      "http_status": 200,
+      "prompt_tokens": 1048550,
+      "prompt_tokens_reused": 0,
+      "completion_tokens": 10,
+      "engine_ttft_s": 481.98,
+      "prefill_s": 481.8,
+      "prefill_tps": 2176.3,
+      "marker_retrieved": false,
+      "finish_detail": "max tokens reached while thinking, no answer"
+    },
+    "marker_request": {
+      "http_status": 200,
+      "prompt_tokens": 1048423,
+      "prompt_tokens_reused": 0,
+      "completion_tokens": 9,
+      "max_tokens": 128,
+      "reasoning_effort": "none",
+      "reasoning_budget_tokens": 0,
+      "engine_decode_tps": 37.2,
+      "engine_ttft_s": 481.96,
+      "client_first_text_s": 482.03,
+      "client_wall_s": 482.24,
+      "expected_marker": "ORCA1M7B28",
+      "observed_marker": "ORCA1M7B28"
+    },
+    "post_marker_short_request": {
+      "http_status": 200,
+      "prompt_tokens": 456,
+      "completion_tokens": 256,
+      "engine_decode_tps": 50.8,
+      "engine_ttft_s": 0.79,
+      "client_wall_s": 5.845
+    },
+    "post_marker_memory": {
+      "pack_mapping_rss_kib": 2852140,
+      "process_rss_kib": 27667068,
+      "process_pss_kib": 27663540,
+      "process_pss_anon_kib": 12896984,
+      "process_pss_file_kib": 3034194,
+      "process_pss_shmem_kib": 11732356,
+      "locked_kib": 0,
+      "vram_used_mib": 20478
+    }
+  },
+  "first_eight_slot_attempt": {
+    "requested_slots": 8,
+    "planned_slots": 1,
+    "context_tokens": 1048576,
+    "expert_cache_entries": 10240,
+    "outcome": "remaining slots did not fit and native head upload failed with CUDA illegal memory access"
+  },
+  "four_slot_attempt": {
+    "requested_slots": 4,
+    "planned_slots": 1,
+    "context_tokens": 1048576,
+    "expert_cache_setting": 4,
+    "vram_reserve_mib": 128,
+    "outcome": "native head upload failed with CUDA illegal memory access"
+  }
+}
