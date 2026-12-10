@@ -203,3 +203,54 @@ def test_models_payload_enrichment_for_qwen4(make_control) -> None:
     assert set(item["capabilities"]) >= {"completion", "tools", "reasoning", "vision"}
     assert "reasoning_effort" in item["supported_parameters"]
     assert item["architecture"]["input_modalities"] == ["text", "image"]
+    assert item["input"] == ["text", "image"]
+    assert out["data"][1] == {**item, "id": "Qwen4", "name": "Qwen4"}
+
+
+def test_qwen4_alias_serves_models_and_responses(make_control, monkeypatch) -> None:
+    import json
+
+    import httpx
+
+    cp = make_control()
+    cp.job_recipe = next(r for r in cp.recipes if r["id"] == "l4/qwen4-35b-a3b-orca-w4a16-vllm")
+    model = cp.job_recipe["served_id"]
+    cp.state.update(
+        stage="ready",
+        live_model=model,
+        endpoint={"base": "http://127.0.0.1:8080/v1", "key": "test"},
+        runtime_configuration={
+            "ENGINE": "vllm",
+            "VLLM_LIMIT_MM": '{"image":{"count":1},"video":{"count":0}}',
+            "VLLM_CONTEXT": "1048576",
+        },
+    )
+    request_body = {
+        "model": "Qwen4",
+        "input": [{"role": "user", "content": [{"type": "input_image", "image_url": "data:image/png;base64,AA=="}]}],
+        "reasoning": {"effort": "xhigh"},
+    }
+
+    def upstream(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": [{"id": model, "capabilities": ["video"]}]})
+        assert request.url.path == "/v1/responses"
+        assert json.loads(request.content) == {**request_body, "model": model}
+        return httpx.Response(200, json={"id": "resp-test", "model": model})
+
+    transport = httpx.MockTransport(upstream)
+    async_client = httpx.AsyncClient
+    monkeypatch.setattr("collabosm.server.httpx.AsyncClient", lambda **kwargs: async_client(transport=transport, **kwargs))
+    headers = {"Authorization": f"Bearer {cp.local_key}"}
+    with TestClient(create_app(cp)) as client:
+        for path in ("/v1/models", "/models"):
+            response = client.get(path, headers=headers)
+            assert response.status_code == 200
+            canonical, alias = response.json()["data"]
+            assert canonical["id"] == model
+            assert alias["id"] == "Qwen4"
+            assert alias["context_window"] == 1048576
+            assert alias["input"] == ["text", "image"]
+            assert "video" not in alias["capabilities"]
+            assert alias["reasoningEfforts"] == {"off": "none", "low": "low", "high": "high", "xhigh": "xhigh"}
+        assert client.post("/v1/responses", headers=headers, json=request_body).status_code == 200
