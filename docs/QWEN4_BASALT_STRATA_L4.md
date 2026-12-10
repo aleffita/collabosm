@@ -690,3 +690,43 @@ com 8.192 MiB. O ensaio preserva os resultados de cada amostra.
 O perfil servido voltou à configuração de controle. O caminho
 síncrono de leitura continua sendo a causa observada da espera dos
 pedidos curtos durante a restauração. [Recibo de I/O e retenção](evidence/qwen4-l4-basalt-restore-io-2026-12-10.json).
+
+### Restauração de KV diretamente dos arquivos
+
+O controle e a variante rodaram na mesma L4, com o mesmo pack Orca,
+contexto de 1.048.576, DFlash2, Engram em RAM, `k8v5` e quatro vagas
+elásticas. As duas inicializações usaram em sequência uma cópia isolada do store, com o
+mesmo marcador de 1.048.514 tokens de entrada. A variante selecionou o
+caminho nativo de leitura pelos arquivos para imagens a partir de 8 GiB.
+
+| Caminho | Leitura antes da restauração | Restauração ao slot | Soma |
+| --- | ---: | ---: | ---: |
+| Snapshot inteiro em RAM | 31,32 s | 2,44 s | 33,76 s |
+| KV lido a partir dos arquivos | 0,69 s | 30,99 s | 31,68 s |
+
+A variante materializou 0,21 GB de estado lógico na RAM e transferiu
+11,07 GB de KV a partir dos arquivos. O pico de RSS do engine subiu
+cerca de 149 MiB no ensaio e o swap permaneceu zerado. O marcador saiu
+correto com 1.048.513 tokens reaproveitados e TTFT de **36,40 s**. Dois
+pedidos curtos sobrepostos esperaram **30,50 s** e **23,50 s** e
+terminaram depois da conversa longa. Quando repetidos com o engine
+livre, levaram **1,00 s** e **2,29 s** de TTFT. Uma rodada mede a
+diferença de 2,08 s nas fases nativas, com a transferência e a ordem de
+chegada do tráfego registradas separadamente. O runtime servido usa o
+artefato de controle. [Recibo e patch experimental](evidence/qwen4-l4-basalt-streamed-restore-2026-12-10.json).
+
+O loop de admissão do Basalt já deixa um prefill longo ceder a vez a
+pedidos curtos com `BYIELD`. A restauração do snapshot ocorre antes desse
+ponto. O caminho que lê a partir dos arquivos mantém os hashes e a
+validação do formato, mas chama a transferência para o slot no mesmo
+fluxo de admissão. Intercalar janelas GPU nessa chamada exigiria isolar
+o estado do drafter e tratar cancelamento e cópias incompletas antes de
+reutilizar o slot. [Restauração no código fixado](https://github.com/KurrynDev13/Basalt-Ada/blob/06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca/src/program/serve/request_restore.cpp#L262).
+
+O vLLM OffloadingConnector e o SGLang HiCache dão referências para uma
+etapa assíncrona que prepara blocos verificados enquanto o escalonador
+atende outras requisições. No MiniMax M4, o MFlashKV antecipa a seleção de
+blocos em duas camadas com treinamento e usa essa antecedência para
+ocultar o I/O. O ensaio com os pesos Orca atuais avalia a espera por
+restaurar um prefixo do histórico, com a atenção do checkpoint intacta.
+[vLLM KV Offloading](https://docs.vllm.ai/en/latest/features/kv_offloading_usage/) · [SGLang HiCache](https://www.sglang.io/blog/hicache) · [Artigo MFlashKV](https://arxiv.org/abs/2612.09588).

@@ -1,0 +1,15 @@
+diff --git a/src/program/serve/request_restore.cpp b/src/program/serve/request_restore.cpp
+index 692faaf..130499f 100644
+--- a/src/program/serve/request_restore.cpp
++++ b/src/program/serve/request_restore.cpp
+@@ -276,7 +276,9 @@ Flow Request::restore() {
+                 basalt::log::info("basalt serve", "conversation cache: RAM short for a %lld-token image; the mapped "
+                                   "experts view given back, and it fits", (long long) on_disk.tokens);
+         }
+-        const bool in_files = disk_kv_in_files(admitted);
++        // For large restores, keep K/V in its verified files until the session consumes it.
++        constexpr uint64_t kStreamLargeRestore = uint64_t{8} << 30;
++        const bool in_files = disk_kv_in_files(admitted && need < kStreamLargeRestore);
+         const int64_t wanted = on_disk.tokens;
+         if (in_files) {   // only the running states come to RAM
+             need = runtime_.disk.load_bytes(on_disk, false);

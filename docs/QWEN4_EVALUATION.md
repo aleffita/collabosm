@@ -47,6 +47,11 @@ uv run --script scripts/evaluate_qwen4.py --profile basalt --suite aime2025 --li
 uv run --script scripts/evaluate_qwen4.py --profile basalt --suite humaneval --limit 12 --out /tmp/qwen4-humaneval
 ```
 
+A repetição desse comando na L4 obteve **4/4 no AIME 2025** e **12/12 no
+HumanEval**, em aproximadamente 58 s e 56 s de ponta a ponta. Todas as
+questões encerraram com `stop`. A questão AIME de ID 1 usou 3.976 dos
+4.096 tokens disponíveis. [Recibo das amostras](evidence/qwen4-l4-basalt-regression-cli-2026-12-10.json).
+
 Os ensaios usam uma GPU por vez. A próxima alocação começa após o Colab confirmar
 a liberação da anterior. As comparações de custo usam taxas observadas na conta
 e escalas iguais de concorrência. O cálculo inclui prefill e decode no tempo da rajada.

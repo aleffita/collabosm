@@ -1,0 +1,143 @@
+{
+  "date": "2026-12-10",
+  "gpu": "NVIDIA L4 SM89",
+  "same_allocation": true,
+  "context": 1048576,
+  "drafter": "dflash2",
+  "kv": "k8v5",
+  "max_running": 4,
+  "ple_io": "ram",
+  "disk_cache_mib": 20480,
+  "source_commit": "06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca",
+  "control_receipt": "qwen4-l4-basalt-restore-io-2026-12-10.json",
+  "isolated_copy_bytes": 14153539584,
+  "control": {
+    "executable_sha256": "e8c8e73e09183076078c1ca8f7bed94a3c169f7231a075b9417cc9a4daff85df",
+    "disk_read_ms": 31322.7,
+    "device_restore_ms": 2439.8,
+    "state_gb": 11.28,
+    "prompt_tokens": 1048514,
+    "cached_tokens": 1048513,
+    "transport": "native trial on a copy of the recorded store, local SSH forward",
+    "note": "One short request arrived before the long restore. Use the managed control receipt for both short requests waiting on restore."
+  },
+  "streamed": {
+    "executable_sha256": "f2c8f21bbe6ed961c54850b0bc1a604c717992f173227197b766112d87928c88",
+    "source_patch": "basalt-ada-streamed-restore-2026-12-10.patch",
+    "full_image_threshold_gib": 8,
+    "disk_state_read_ms": 685.0,
+    "device_restore_with_file_kv_ms": 30994.9,
+    "host_running_state_gb": 0.21,
+    "file_kv_gb": 11.07,
+    "engine_ple_placement_gib": 10.7,
+    "transport": "native trial on a copy of the recorded store, local SSH forward",
+    "outcome": {
+      "long": {
+        "prompt_sha256": "e07a51169baf674095dbdd5b99ffc8a5863a92a977e4d2d326580483fc5fc4e2",
+        "ttft_s": 36.39754247099336,
+        "usage": {
+          "prompt_tokens": 1048514,
+          "completion_tokens": 10,
+          "total_tokens": 1048524,
+          "prompt_tokens_details": {
+            "cached_tokens": 1048513
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          }
+        },
+        "marker_found": true,
+        "wall_s": 37.66182496900001
+      },
+      "overlap": [
+        {
+          "prompt_sha256": "e41a28ae4d2e811559cbfe6bd4c6416e2caa6aa6aa854ec077a3809907b53b8c",
+          "ttft_s": 30.501787271998182,
+          "usage": {
+            "prompt_tokens": 36,
+            "completion_tokens": 10,
+            "total_tokens": 46,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "marker_found": true,
+          "wall_s": 30.798014170999522,
+          "delay_s": 7.0001019979972625,
+          "finished_before_long": false
+        },
+        {
+          "prompt_sha256": "76987693ec6ad5c35eecb38acad96764abf2f936aefbf24cfdab3c8d8d9fead8",
+          "ttft_s": 23.50188488400454,
+          "usage": {
+            "prompt_tokens": 36,
+            "completion_tokens": 10,
+            "total_tokens": 46,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "marker_found": true,
+          "wall_s": 23.798279683003784,
+          "delay_s": 14.00012918599532,
+          "finished_before_long": false
+        }
+      ],
+      "alone_after": [
+        {
+          "prompt_sha256": "e41a28ae4d2e811559cbfe6bd4c6416e2caa6aa6aa854ec077a3809907b53b8c",
+          "ttft_s": 1.0013011959963478,
+          "usage": {
+            "prompt_tokens": 36,
+            "completion_tokens": 10,
+            "total_tokens": 46,
+            "prompt_tokens_details": {
+              "cached_tokens": 31
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "marker_found": true,
+          "wall_s": 1.1953491960011888
+        },
+        {
+          "prompt_sha256": "76987693ec6ad5c35eecb38acad96764abf2f936aefbf24cfdab3c8d8d9fead8",
+          "ttft_s": 2.2885416920034913,
+          "usage": {
+            "prompt_tokens": 36,
+            "completion_tokens": 10,
+            "total_tokens": 46,
+            "prompt_tokens_details": {
+              "cached_tokens": 31
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "marker_found": true,
+          "wall_s": 2.425797292002244
+        }
+      ],
+      "process_kib": {
+        "before": {
+          "VmHWM": 34807684,
+          "VmRSS": 34807684,
+          "VmSwap": 0
+        },
+        "after": {
+          "VmHWM": 34960124,
+          "VmRSS": 34960124,
+          "VmSwap": 0
+        }
+      }
+    }
+  },
+  "outcome": "The marker and cached length match. This variant avoids materializing the whole snapshot in host memory. The steady-store short requests still waited behind the restore. No artifact promotion."
+}
