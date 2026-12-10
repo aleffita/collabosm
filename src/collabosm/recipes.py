@@ -200,6 +200,18 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
             out["LLAMA_ENGINE_ARGS"] = f"--spec-draft-n-max {st_n}"
         elif engine == "exl3":
             out["NDT"] = str(st_n)
+    if (draft_model := overrides.get("draft_model")) is not None:
+        if engine != "vllm" or out.get("VLLM_DRAFTING", env.get("VLLM_DRAFTING")) != "mtp":
+            raise ValueError("draft_model requires MTP on vLLM")
+        if not isinstance(draft_model, str) or not draft_model.startswith("/") or "\0" in draft_model:
+            raise ValueError("draft_model must be an absolute VM path")
+        spec = json.loads(out.get("VLLM_SPEC_CONFIG", env.get("VLLM_SPEC_CONFIG")) or "{}")
+        if not isinstance(spec, dict) or spec.get("method", "mtp") != "mtp":
+            raise ValueError("draft_model requires an MTP speculative configuration")
+        spec.pop("subfolder", None)
+        spec.update(method="mtp", model=draft_model)
+        spec.setdefault("num_speculative_tokens", 1)
+        out["VLLM_SPEC_CONFIG"] = json.dumps(spec)
     if overrides.get("max_num_seqs") is not None and engine == "vllm":
         out["VLLM_MAX_NUM_SEQS"] = str(max(1, min(128, int(overrides["max_num_seqs"]))))
     if overrides.get("parallel_slots") is not None and engine == "llamacpp":

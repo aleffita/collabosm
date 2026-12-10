@@ -87,6 +87,14 @@ Para comparar dois ensaios, envie os mesmos overrides de contexto, memória,
 visão e drafting em ambos os pedidos e confira o preview antes de aplicar.
 [Regras de alinhamento no vLLM pinado](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/docs/features/automatic_prefix_caching.md#hybrid-mamba-models).
 
+Com vLLM e `drafting` definido como `mtp`, `overrides.draft_model` pode
+apontar para um diretório absoluto já preparado na VM. O diretório contém
+o `config.json` e os pesos do drafter. O preview mostra a fonte de MTP
+efetiva e preserva a seleção do modelo-alvo e de `spec_tokens`. Quando o
+campo é omitido, o catálogo fornece os pesos MTP. Registre a revisão e
+o hash do drafter ao comparar variantes.
+[Configuração especulativa no vLLM pinado](https://github.com/vllm-project/vllm/blob/8fd55d77fceec38d4d3367dbfca98f33733f88fc/vllm/config/speculative.py).
+
 ## Contrato de execução
 
 Bash tem acesso **root à VM**, conforme a finalidade desta integração. O ambiente não

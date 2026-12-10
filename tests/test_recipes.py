@@ -165,6 +165,26 @@ def test_vllm_prefix_match_unit_requires_positive_integer() -> None:
             recipes.normalize_overrides(row, {"prefix_match_unit": invalid})
 
 
+def test_vllm_draft_model_preserves_mtp_options() -> None:
+    row = next(r for r in recipes.flat(recipes.load()) if r["id"] == "l4/qwen4-35b-a3b-orca-w4a16-vllm")
+    draft_model = "/content/models/example-mtp"
+
+    for options, expected_depth in (({}, 1), ({"drafting": "mtp", "spec_tokens": 2}, 2)):
+        overrides = recipes.normalize_overrides(row, {**options, "draft_model": draft_model})
+        assert json.loads(overrides["VLLM_SPEC_CONFIG"]) == {
+            "method": "mtp",
+            "model": draft_model,
+            "num_speculative_tokens": expected_depth,
+            "index_share_for_mtp_iteration": True,
+        }
+    assert "VLLM_SPEC_CONFIG" not in recipes.normalize_overrides(row, {"context": 820000})
+
+    with pytest.raises(ValueError, match="requires MTP"):
+        recipes.normalize_overrides(row, {"drafting": "ngram", "draft_model": draft_model})
+    with pytest.raises(ValueError, match="absolute VM path"):
+        recipes.normalize_overrides(row, {"draft_model": "example-mtp"})
+
+
 def test_vllm_vision_preserves_catalog_limits_and_accepts_an_override() -> None:
     row = next(r for r in recipes.flat(recipes.load()) if r["id"] == "l4/qwen4-35b-a3b-orca-w4a16-vllm")
     row["env"]["VLLM_LIMIT_MM"] = '{"image":{"count":8,"width":768},"video":0}'
