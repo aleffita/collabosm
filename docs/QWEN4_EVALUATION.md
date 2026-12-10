@@ -138,13 +138,16 @@ longo, a rajada 1 → 8 → 1 e os testes publicados de qualidade. Registre
 o método de medição, a taxa de aceitação do drafter, o pico de RAM e VRAM e
 a residência do Engram depois do prefill.
 
-O novo pack do Basalt-Ada preserva o Mix-33G e acrescenta o projetor BF16
-e o DFlash2 pinado. O primeiro ensaio com KV `k8v4` confirmou quatro slots
-elásticos e mediu a mesma rajada usada no vLLM. A visão com histórico
-passou com especulação desativada. Com DFlash2, o histórico visual causou
-um erro CUDA. O teste separado do MTP do Orca depende de preparar a cauda
-`blk.40` como drafter. O llama.cpp reutiliza o GGUF e o release b13099, com
-smoke curto antes de gastar tempo no contexto longo.
+O Basalt-Ada com o pack Mix-33G, projetor BF16 e DFlash2 fixados passou
+em visão com histórico e recuperou o marcador em **779.990 tokens reais**
+no mesmo perfil. A build com commit GDN imediato registrou toda a tabela
+Engram na RAM, passou em 4/4 no AIME e 12/12 no HumanEval, e fez **70,72
+tok/s de decode solo** na rajada de referência. Um pedido curto apresentado
+durante o prefill longo esperou **301,68 s** pelo primeiro token. A
+[comparação com a rajada vLLM e os controles Basalt](QWEN4_BASALT_STRATA_L4.md#engram-residente-e-commit-imediato-do-gdn)
+mantém essa espera explícita. O número do llama.cpp na tabela acima continua
+sendo o de um smoke curto, em carga diferente. O teste separado do MTP
+do Orca depende de preparar a cauda `blk.40` como drafter.
 [Rota de conversão do Basalt-Ada](https://github.com/KurrynDev13/Basalt-Ada/tree/b79df2a0ecbb5140dec2b426f148a41e443b9c69) ·
 [Receitas do Colab](../src/collabosm/data/recipes.json).
 
