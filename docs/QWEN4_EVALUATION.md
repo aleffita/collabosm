@@ -267,6 +267,19 @@ errou, e as repetições visuais abaixo de 700 tokens não registraram
 tokens de cache reaproveitados. Os resultados qualificam a redução de
 TTFT de prefixos de texto estáveis nesse perfil.
 
+O perfil de 64 tokens também recuperou o marcador em **779.990 tokens reais**,
+com **808,31 s** até o primeiro token a frio. O turno seguinte alterou a
+pergunta final, reaproveitou **779.968 tokens** segundo os contadores do
+engine e entregou o primeiro token em **3,27 s**. A janela configurada foi
+1.048.576 em ambos. A aceitação da rodada longa depende do prompt e da
+capacidade do KV, que o teste mediu para esse caso. O log registrou o
+Engram FP8 pinado na RAM. Durante o prefill frio, outro pedido de 30
+tokens concluiu com **2,49 s** de TTFT. O Basalt processou o mesmo prompt
+longo em **364,55 s**, com **301,68 s** de TTFT para seu pedido curto
+concorrente de 33 tokens.
+[Recibo vLLM, incluindo os deltas de cache](evidence/qwen4-l4-vllm-prefix64-1m-2026-12-10.json) ·
+[Recibo Basalt com concorrência](evidence/qwen4-l4-basalt-eager-ple-2026-12-10.json).
+
 ### Checagem curta de qualidade
 
 O runner Inspect Evals 0.30.0 avaliou as quatro primeiras questões do

@@ -311,5 +311,52 @@
   "attribution": {
     "latency_scope": "A fixed 16-tool text prefix. Request ordering changes and multimodal context need separate controls.",
     "quality_scope": "Matched published sample settings. AIME scores of 2/4 and 3/4 on repeated runs show run-to-run variation; the prior 1M receipt was 3/4."
+  },
+  "long_context_probe": {
+    "requests": {
+      "short_during_prefill": {
+        "case": "short_during_prefill",
+        "lines": 0,
+        "elapsed_s": 3.789,
+        "ttft_s": 2.486,
+        "hash": "0bbcab54c0f799beb1236f7ea120dca56098f68c5383e802acd47c1cab7c2b0b",
+        "prompt_tokens": 30,
+        "completion_tokens": 4,
+        "cached_tokens": null,
+        "marker_found": true
+      },
+      "cold_long": {
+        "case": "cold_long",
+        "lines": 43330,
+        "elapsed_s": 808.663,
+        "ttft_s": 808.311,
+        "hash": "727a0468abdd5d90d0242787478d9f3b80eb6aa9c4353fa290fb66b6f865aca3",
+        "prompt_tokens": 779990,
+        "completion_tokens": 10,
+        "cached_tokens": null,
+        "marker_found": true
+      },
+      "warm_long": {
+        "case": "warm_long",
+        "lines": 43330,
+        "elapsed_s": 3.601,
+        "ttft_s": 3.271,
+        "hash": "66688ce998fe2a435d7ae31d48f814e557479256c0e9349d957bd3e5678fbd5a",
+        "prompt_tokens": 779993,
+        "completion_tokens": 10,
+        "cached_tokens": null,
+        "marker_found": true
+      }
+    },
+    "warm_cache_tokens_from_engine_counter_delta": 779968,
+    "prompt_tokens_counter_delta": 1559983,
+    "measurement": "The first metrics snapshot followed the independent short request and preceded both long completions. There were two long completions and the token counter delta matches their combined inputs.",
+    "engram": {
+      "dtype": "torch.float8_e4m3fn",
+      "device": "cpu",
+      "pinned": true,
+      "cpu_offload": true,
+      "disk_offload": false
+    }
   }
 }
