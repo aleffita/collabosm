@@ -1,0 +1,29 @@
+{
+  "date": "2026-12-10",
+  "source_commit": "06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca",
+  "patch_order": [
+    "basalt-ada-lone-prefill-2026-12-10.patch",
+    "basalt-ada-async-restore-2026-12-10.patch",
+    "basalt-ada-async-restore-control-reply-2026-12-10.patch",
+    "basalt-ada-async-restore-ram-reservation-2026-12-10.patch"
+  ],
+  "regression_receipt": "qwen4-l4-basalt-async-restore-2026-12-10.json",
+  "checks": {
+    "conversation_memory_test": {
+      "checks_passed": 47,
+      "coverage": "A second reader is refused before and after materialization until the first reader exits; unbacked bytes decline as verified KV is copied. Missing and insufficient host telemetry remain distinct."
+    },
+    "conversation_store_test": {
+      "passed": true,
+      "coverage": "Cancel leaves the stored match intact. A reservation smaller than the planned KV buffers fails without evicting the entry. A subsequent adequately reserved load restores equal checkpoint and KV data.",
+      "test_fixture_path": "An isolated ext4 /var/tmp directory. The local test wrapper took TMPDIR via std::filesystem::temp_directory_path() because WSL /tmp was below the disk tier's 4 GiB free-space floor."
+    },
+    "parallel_and_cancel_suite": {
+      "tests_passed": 93,
+      "wall_s": 73.163,
+      "coverage": "Real Python ProcessEngine and fake native engine exercise DWAIT for BGEN and SGEN, admit a short request, and complete both long requests after the disk reader is released. External inference throughput is outside this suite."
+    }
+  },
+  "live_l4_validation": "pending",
+  "colab_assignments": 0
+}

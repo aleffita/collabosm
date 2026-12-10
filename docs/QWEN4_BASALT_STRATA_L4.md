@@ -764,7 +764,27 @@ cancelamento liberou o prompt retido sem enviar `BGEN`. O Colab confirmou
 a liberação da única L4 com 0,13 CU ainda no teto da rodada.
 [Recibo da tentativa e dos testes](evidence/qwen4-l4-basalt-async-restore-2026-12-10.json).
 
-A publicação exige testar cancelamento com leitura em curso e contabilizar
-os bytes reservados enquanto o snapshot ainda é materializado. A proteção
-de um worker por vez cobre as requisições que usam `PLOAD`. Os caminhos
-que entram diretamente na restauração também precisam respeitar essa reserva.
+#### Reserva de RAM compartilhada entre as leituras
+
+O preload e a restauração normal agora pedem acesso à mesma reserva de
+leitura. Antes de iniciar o worker, o preload registra a estimativa da
+imagem e dos buffers temporários. A admissão considera os bytes ainda
+não materializados. Cada cópia de KV verificada reduz esse saldo, pois as
+páginas já gravadas passam a aparecer na telemetria de RAM do sistema.
+O worker mantém a exclusividade até terminar, mesmo quando o saldo de
+bytes chega a zero.
+
+Um pedido longo que chega enquanto o leitor está ocupado cede a admissão
+antes de alocar KV ou processar imagens. O servidor libera o slot e tenta
+novamente. Pedidos curtos podem aproveitar os matches em RAM ou GPU,
+ou processar o prompt com a GPU enquanto a leitura prossegue. Os testes
+em CPU cobriram a disputa pelo leitor, a devolução da reserva, o
+cancelamento sem remover a entrada do cache e a ordem de atendimento
+quando chegam dois pedidos longos e um curto. Foram **47 verificações
+de memória**, a suíte do store em arquivos e **93 testes de protocolo**.
+
+O [patch de reserva](evidence/basalt-ada-async-restore-ram-reservation-2026-12-10.patch)
+vem depois do patch de controle. A confirmação na L4 precisa repetir o
+mesmo snapshot de 1.048.513 tokens, medir o TTFT dos pedidos sobrepostos
+e confirmar o cancelamento durante a leitura e a integridade do cache.
+[Recibo das verificações em CPU](evidence/qwen4-basalt-async-restore-ram-reservation-2026-12-10.json).
