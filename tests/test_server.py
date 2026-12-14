@@ -325,3 +325,34 @@ def test_proxy_keeps_basalt_function_schema_keys_stable(make_control, monkeypatc
     with TestClient(create_app(cp)) as client:
         response = client.post(path, headers={"Authorization": f"Bearer {cp.local_key}"}, json=payload)
         assert response.status_code == 200
+
+
+def test_strata_and_exl3_models_enrichment_exposes_efforts_vision_and_context(make_control) -> None:
+    import json
+
+    from collabosm.server import _enrich_models_payload
+
+    cp = make_control()
+    cp.job_recipe = {
+        "served_id": "Qwen3.5-35B-A3B",
+        "vision": True,
+        "env": {"ENGINE": "strata-orca", "STRATA_VISION": "cpu", "STRATA_CONTEXT": "1048576"},
+    }
+    raw = json.dumps({"data": [{"id": "Qwen3.5-35B-A3B", "capabilities": ["completion"]}]}).encode("utf-8")
+    out = json.loads(_enrich_models_payload(raw, cp).decode("utf-8"))
+    item = out["data"][0]
+    assert item["context_length"] == item["context_window"] == 1048576
+    assert "vision" in item["capabilities"]
+    assert item["reasoningEfforts"] == {"off": "off", "low": "low", "high": "high", "xhigh": "xhigh"}
+
+    cp.job_recipe = {
+        "served_id": "Qwen3.5-35B-A3B",
+        "vision": True,
+        "env": {"ENGINE": "exl3", "VISION": "1", "CACHE_SIZE": "262144"},
+    }
+    out_exl3 = json.loads(_enrich_models_payload(raw, cp).decode("utf-8"))
+    item_exl3 = out_exl3["data"][0]
+    assert item_exl3["context_length"] == item_exl3["context_window"] == 262144
+    assert "vision" in item_exl3["capabilities"]
+    assert item_exl3["supported_reasoning_levels"] == ["low", "medium", "xhigh"]
+    assert item_exl3["reasoningEfforts"] == {"off": "off", "low": "low", "high": "high", "xhigh": "xhigh"}

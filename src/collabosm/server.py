@@ -29,6 +29,7 @@ QWEN4_ALIAS = "Qwen4"
 VLLM_DEFAULT_MM_LIMIT = 999
 QWEN4_VLLM_REASONING_EFFORTS = {"off": "none", "low": "low", "high": "high", "xhigh": "xhigh"}
 QWEN4_BASALT_REASONING_EFFORTS = {"off": "off", "low": "low", "high": "high", "xhigh": "xhigh"}
+DEFAULT_REASONING_EFFORTS = QWEN4_BASALT_REASONING_EFFORTS
 NO_LIVE_SESSION_MSG = (
     "No GPU instance is running: select a recipe in the Control Plane tab and wait for Ready before sending."
 )
@@ -261,8 +262,13 @@ def _enrich_models_payload(raw: bytes, control: ControlPlane) -> bytes:
             item["reasoningEfforts"] = QWEN4_BASALT_REASONING_EFFORTS
         elif env.get("ENGINE") in ("strata", "strata-orca"):
             has_vision = has_vision and env.get("STRATA_VISION", "none") in ("cpu", "gpu")
-        elif env.get("ENGINE") == "exl3" and "VISION" in env:
-            has_vision = has_vision and str(env["VISION"]) == "1"
+            if is_active or _is_qwen4(mid):
+                item["reasoningEfforts"] = DEFAULT_REASONING_EFFORTS
+        elif env.get("ENGINE") == "exl3":
+            if "VISION" in env:
+                has_vision = has_vision and str(env["VISION"]) == "1"
+            item.setdefault("supported_reasoning_levels", ["low", "medium", "xhigh"])
+            item.setdefault("reasoningEfforts", DEFAULT_REASONING_EFFORTS)
 
         item["reasoning"] = True
         if ctx > 0:

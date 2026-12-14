@@ -1970,9 +1970,29 @@ class Handler(BaseHTTPRequestHandler):
             # to show machine/tier choices instead of a single hardcoded id.
             ids = [m.strip() for m in
                    os.environ.get("MODEL_IDS", MODEL_ID).split(",") if m.strip()]
+            ctx = ROPE.get("max") or ROPE.get("native")
+            caps = ["completion", "tools", "reasoning"]
+            if VISION_WANTED and VISION is not None:
+                caps.append("vision")
+            entry_extra = {
+                "reasoning": True,
+                "supported_parameters": [
+                    "reasoning_effort",
+                    "tools",
+                    "tool_choice",
+                    "temperature",
+                    "top_p",
+                    "max_tokens",
+                ],
+                "supported_reasoning_levels": ["low", "medium", "xhigh"],
+                "capabilities": caps,
+            }
+            if ctx:
+                entry_extra["context_length"] = ctx
+                entry_extra["context_window"] = ctx
             return self._send(200, {"object": "list", "data": [
                 {"id": m, "object": "model", "created": SERVER_STARTED,
-                 "owned_by": "collabosm"} for m in ids]})
+                 "owned_by": "collabosm", **entry_extra} for m in ids]})
         if self.path.startswith("/v1/status"):
             # Read-only contract: what this server can actually do, so a client does
             # not have to guess (and so a UI can grey out what is unavailable).
