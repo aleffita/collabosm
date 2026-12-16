@@ -117,3 +117,25 @@ class Prefetch:
 def b4_rank(values: tuple[int, int, int, int]) -> list[int]:
     """Rank exact numerators without computing or flooring 12*x+sum(x)."""
     return sorted(range(4), key=lambda i: -values[i])
+
+
+def two_continuations(a, b, resident, after_a: int, after_b: int):
+    """Minimum pre-reveal pages for two exhaustive scenarios and unit-cost pages.
+
+    The result is a hint set when only a sample of possible continuations is
+    provided. Never authorizes one continuation or changes a demand.
+    """
+    if type(after_a) is not int or type(after_b) is not int or min(after_a, after_b) < 0:
+        raise ValueError("invalid post-reveal capacity")
+    have = set(resident)
+    left = [p for p in dict.fromkeys(a) if p not in have]
+    right = [p for p in dict.fromkeys(b) if p not in have]
+    s, t = set(left), set(right)
+    shared = [p for p in left if p in t]
+    k0 = max(0, len(left) - after_a)
+    k1 = max(0, len(right) - after_b)
+    chosen = shared[: max(k0, k1)]
+    h = len(chosen)
+    chosen += [p for p in left if p not in t][: max(0, k0 - h)]
+    chosen += [p for p in right if p not in s][: max(0, k1 - h)]
+    return tuple(chosen)

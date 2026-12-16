@@ -1,0 +1,88 @@
+--- a/src/models/qwen4exp/kernels/qsa_decode_attn.cu
++++ b/src/models/qwen4exp/kernels/qsa_decode_attn.cu
+@@ -41,12 +41,85 @@
+ // Qwen4-35B-A3B's query heads is Qwen4-MoE's: it runs that copy
+ static_assert(kA3b.heads == kMoe.heads, "the copy kA3bShape dispatches to has its query heads");
+
++
++// Disposable single-session CLI probe only. No changes to Q, K, V or scores.
++// Memory is device-private and captured along with the normal graph.
++namespace oz_sample {
++struct Cell {
++    int32_t id;
++    uint8_t k[272], v[192];
++};
++struct Record {
++    int32_t n;
++    float q[256], y[256];
++    Cell rows[512];
++};
++static_assert(sizeof(Cell)==468 && sizeof(Record)==2052+512*468);
++__device__ Record samples[32];
++__device__ int captured, invalid;
++
++__global__ void capture(const float* q, QsaAttnPools p, const int32_t* ids,
++                        const int32_t* steps, int cap, const float* y) {
++    __shared__ int idx;
++    int t=threadIdx.x;
++    if (!t) idx=atomicAdd(&captured,1);
++    __syncthreads();
++    if (idx>=32) return;
++    int n=steps[kStepWidth];
++    if(n<1 || n>512 || n>cap){
++        if(!t) atomicAdd(&invalid,1);
++        return;
++    }
++    auto& a=samples[idx];
++    if(!t) a.n=n;
++    a.q[t]=q[t]; a.y[t]=y[t];
++    for(int i=0;i<n;++i) {
++        int cell=ids[i];
++        if(cell<0 || p.page_table[cell/4]<0) {
++            if(!t) atomicAdd(&invalid,1);
++            continue;
++        }
++        int row=8*p.page_table[cell/4]+cell%4;
++        auto& dst=a.rows[i];
++        if(!t) dst.id=cell;
++        dst.k[t]=p.k_q80[row*272+t];
++        if(t<16) dst.k[256+t]=p.k_q80[row*272+256+t];
++        if(t<192) dst.v[t]=p.v_q51[row*192+t];
++    }
++}
++
++static void write_probe() {
++    int n=0,bad=0;
++    if(cudaDeviceSynchronize()!=cudaSuccess ||
++       cudaMemcpyFromSymbol(&n,captured,sizeof n)!=cudaSuccess ||
++       cudaMemcpyFromSymbol(&bad,invalid,sizeof bad)!=cudaSuccess || bad || n<1) {
++        std::fprintf(stderr,"OZ_SAMPLE_ERROR %d %d\n",n,bad);
++        return;
++    }
++    if(n>32) n=32;
++    auto f=std::fopen("/tmp/oz-rotated.bin","wbx");
++    if(!f) return;
++    std::fwrite(&n,4,1,f);
++    for(int i=0;i<n;++i) {
++        Record r;
++        if(cudaMemcpyFromSymbol(&r,samples,sizeof r,i*sizeof r)!=cudaSuccess) break;
++        std::fwrite(&r,2052+468*r.n,1,f);
++    }
++    std::fclose(f);
++    std::fprintf(stderr,"OZ_SAMPLES %d\n",n);
++}
++} // namespace oz_sample
+ // the entry points, to the active shape's copy
+ void qsa_decode_attn_batch(const float* q, const QsaAttnPools& pools, const int32_t* ids, const int32_t* steps, int64_t cap, const QsaShapes& s, float* scratch, float* attn, int64_t n_q, void* stream) {
+     switch (shape_index()) {
+         case kMoeShape: q4_moe::qsa_decode_attn_batch(q, pools, ids, steps, cap, s, scratch, attn, n_q, stream); break;
+         case kA3bShape: q4_moe::qsa_decode_attn_batch(q, pools, ids, steps, cap, s, scratch, attn, n_q, stream); break;
+         default: q4_flash::qsa_decode_attn_batch(q, pools, ids, steps, cap, s, scratch, attn, n_q, stream);
++    }
++    if (pools.k_q80 && pools.v_q51 && n_q>0 && s.n_head_kv==2 && s.head_dim==256 && s.page_size==4 &&
++        std::getenv("OZ_CLI_SAMPLE")) {
++        static const int hook=std::atexit(oz_sample::write_probe);
++        if(hook==0) oz_sample::capture<<<1,256,0,(cudaStream_t) stream>>>(q,pools,ids,steps,(int)cap,attn);
+     }
+ }
+ void qsa_decode_attn_seg_k8v5(const float* q, const QsaSegTable& t, const int32_t* ids, const int32_t* steps, int64_t cap, const QsaShapes& s, float* scratch, float* attn, int64_t n_q, void* stream) {
