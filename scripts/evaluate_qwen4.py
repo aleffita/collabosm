@@ -68,7 +68,10 @@ def run_workload(reference: Path, output: Path, api_key: str) -> dict:
     return {"report": report.name, "reference": REFERENCE, "reference_sha256": REFERENCE_SHA256}
 
 
-def run_quality(suite: str, model: str, output: Path, limit: int | None) -> dict:
+def run_quality(
+    suite: str, model: str, output: Path, limit: int | None,
+    *, aime_tokens: int = 4096, aime_ids: list[str] | None = None,
+) -> dict:
     from inspect_ai import eval as inspect_eval
 
     human = suite == "humaneval"
@@ -78,9 +81,9 @@ def run_quality(suite: str, model: str, output: Path, limit: int | None) -> dict
     eval_log, = inspect_eval(
         f"inspect_evals/{suite}", model=f"openai-api/collabosm/{model}",
         sandbox=("docker", str(compose)) if human else None,
-        temperature=0, seed=42, max_tokens=1024 if human else 4096,
+        temperature=0, seed=42, max_tokens=1024 if human else aime_tokens,
         extra_body={"chat_template_kwargs": template},
-        max_connections=8, max_samples=8, limit=limit,
+        max_connections=8, max_samples=8, limit=limit, sample_id=aime_ids,
         log_dir=str(output / suite), display="plain",
         log_model_api=False, log_samples=True,
     )
@@ -91,10 +94,20 @@ def run_quality(suite: str, model: str, output: Path, limit: int | None) -> dict
     accuracy = [s.metrics["accuracy"].value for s in results.scores if "accuracy" in s.metrics]
     if len(accuracy) != 1:
         raise RuntimeError(f"{suite} did not produce its expected accuracy score")
+    def strict_last_line(sample):
+        import re
+        # Visible content only. Avoid passing reasoning or intermediate numbers
+        # through the secondary format check.
+        text = sample.output.completion.strip()
+        last = text.splitlines()[-1].strip() if text else ""
+        match = re.fullmatch(r"ANSWER:\s*([0-9]+)", last, re.IGNORECASE)
+        return bool(match and int(match[1]) == int(sample.target))
+
     sample_results = [
         {
             "id": sample.id,
             "epoch": sample.epoch,
+            **({"explicit_final_correct": strict_last_line(sample)} if not human else {}),
             "scores": {name: score.value for name, score in (sample.scores or {}).items()},
             "stop_reason": sample.output.choices[0].stop_reason if sample.output.choices else None,
             "output_tokens": sample.output.usage.output_tokens if sample.output.usage else None,
@@ -105,7 +118,7 @@ def run_quality(suite: str, model: str, output: Path, limit: int | None) -> dict
         "samples": results.completed_samples, "total_samples": results.total_samples, "accuracy": accuracy[0],
         "prompt_tokens": sum(item.input_tokens for item in usage),
         "output_tokens": sum(item.output_tokens for item in usage),
-        "temperature": 0, "seed": 42, "max_tokens": 1024 if human else 4096,
+        "temperature": 0, "seed": 42, "max_tokens": 1024 if human else aime_tokens,
         "reasoning_effort": effort, "limit": limit,
         "sample_results": sample_results,
     }
@@ -119,7 +132,14 @@ def main() -> None:
     parser.add_argument("--profile", choices=PROFILES, default="vllm", help="Pinned runtime/model pair to evaluate")
     parser.add_argument("--limit", type=int, help="Optional development subset for each Inspect task")
     parser.add_argument("--context", type=int, default=1048576, help="Expected configured context window")
+    parser.add_argument("--aime-ids", nargs="+", help="Only the selected AIME dataset IDs, separate run")
+    parser.add_argument("--aime-tokens", type=int, default=4096, help="Per-item output limit for AIME")
     args = parser.parse_args()
+    if args.aime_ids or args.aime_tokens != 4096:
+        if args.suite != "aime2025" or args.limit is not None:
+            parser.error("Use the AIME-only suite without --limit for an explicit budget or subset")
+        if not 1 <= args.aime_tokens <= args.context:
+            parser.error("Invalid AIME budget")
     if args.suite in ("all", "workload") and not args.reference:
         parser.error("--reference is required for the colab-qwen workload")
     args.out.mkdir(parents=True, exist_ok=True)
@@ -145,7 +165,13 @@ def main() -> None:
         if suite == "workload":
             result = run_workload(args.reference, args.out, initial["local_key"])
         else:
-            result = run_quality(suite, report["model"], args.out, args.limit)
+            result = run_quality(suite, report["model"], args.out, args.limit,
+                                 aime_tokens=args.aime_tokens, aime_ids=args.aime_ids)
+            if args.aime_ids:
+                completed = [str(item["id"]) for item in result["sample_results"]]
+                if sorted(completed) != sorted(args.aime_ids):
+                    raise RuntimeError("AIME subset mismatch")
+                result["requested_ids"] = args.aime_ids
         elapsed = time.monotonic() - started
         after = status(args.context, args.profile)
         if after["allocation"]["endpoint"] != endpoint or after["runtime_configuration"] != report["runtime"]:
