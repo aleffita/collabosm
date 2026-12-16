@@ -139,6 +139,16 @@ def test_grid_library(tmp_path):
         for row, words, gain in zip(exact.walsh(w), q, peak, strict=True):
             y, p = exact.optimal(row, (3**k - 1) // 2, peak_limit=max(abs(row)))
             assert p == gain and np.array_equal(words, y)
+    outside = Grid(library, headroom=True)
+    limit = (2**63 - 1) // (9 * 64 * 265408)
+    for k in (2, 3):
+        q, peak = outside(w[3:], k)
+        assert (peak > np.max(abs(exact.walsh(w[3:])), axis=1)).any()
+        for row, words, gain in zip(exact.walsh(w[3:]), q, peak, strict=True):
+            y, p = exact.optimal(row, (3**k - 1) // 2, peak_limit=limit)
+            assert p == gain and np.array_equal(words, y)
+    with pytest.raises(OverflowError):
+        outside(w, k)
     with pytest.raises(OverflowError):
         pack(np.full_like(w, 2**36), 3)
 

@@ -18,10 +18,13 @@ def compare(payload, gu, down, hot, solver):
     fits = []
 
     def fit(w, k):
-        ref, limit = quantize(w, k)
+        ref, original = quantize(w, k)
+        limit = original
         start = time.monotonic()
         q, peak = solver(w, k)
         duration = time.monotonic() - start
+        if solver.headroom:
+            limit = np.full_like(limit, (2**63 - 1) // (9 * 64 * 265408))
         if (peak > limit).any():
             raise ValueError("peak grew")
         u = walsh(w)
@@ -30,20 +33,23 @@ def compare(payload, gu, down, hot, solver):
             if gain != peak[i] or not np.array_equal(q[i], oracle):
                 raise ValueError("solver mismatch")
 
-        # The exact score checks below use the conservative bound 128*(247*max|u|)^2
+        # The exact score checks below use the conservative bound 128*max|residual|^2
         # and wide Python integer arithmetic outside its safe int64 range.
         def loss(words, gains):
             residual = 130 * u - 9 * gains[:, None] * words
-            if 128 * (247 * int(limit.max())) ** 2 >= 2**63:
+            if 128 * int(np.abs(residual).max()) ** 2 >= 2**63:
                 return np.array([sum(v * v for v in row) for row in residual.tolist()], dtype=object)
             return (residual * residual).sum(axis=1)
 
-        a, b = loss(ref, limit), loss(q, peak)
+        a, b = loss(ref, original), loss(q, peak)
         if np.any(b > a):
             raise ValueError("worse tile")
         fits.append(
             dict(
                 blocks=len(w),
+                peak_max=int(peak.max()),
+                larger_than_original=int((peak > original).sum()),
+                headroom=solver.headroom,
                 improved=int((b < a).sum()),
                 matches_oracle=len(range(0, len(w), 257)),
                 gain_db=10 * math.log10(sum(map(int, a)) / sum(map(int, b))),
@@ -61,8 +67,8 @@ def compare(payload, gu, down, hot, solver):
     return dict(before=before, after=after, gate_up_down=fits[:3])
 
 
-def main(pack, library):
-    solver = Grid(library)
+def main(pack, library, headroom):
+    solver = Grid(library, headroom=headroom)
     hot = Hot(matrix=True)
     print(json.dumps(hot.info), flush=True)
     with pack.open("rb") as f:
@@ -90,4 +96,4 @@ def main(pack, library):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]))
+    main(Path(sys.argv[1]), Path(sys.argv[2]), "--headroom" in sys.argv[3:])

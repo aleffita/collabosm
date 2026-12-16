@@ -12,7 +12,7 @@ struct Event {
 
 // Distinct magnitudes divided by odd denominators differ by at least
 // 1/625 for m=13, hence floor of 1024 times the ratio preserves ties.
-static bool solve(const int64_t* u, int m, int8_t* q, int64_t& gain) {
+static bool solve(const int64_t* u, int m, int8_t* q, int64_t& gain, int64_t limit=0) {
     Event events[128 * 13];
     int n = 0;
     int64_t peak = 0;
@@ -24,12 +24,14 @@ static bool solve(const int64_t* u, int m, int8_t* q, int64_t& gain) {
             events[n++] = {(a << (m==4 ? 6 : 10)) / odd, i, odd};
     }
     std::sort(events, events+n, [](const Event& a, const Event& b){ return a.key>b.key; });
+    if(limit){if(limit<peak)return false;peak=limit;}
     int64_t c=0, d=0;
     wide best=0;
     gain=0;
     int cut=0;
     // c <= 1664*2^40, d <= 21632, v=10*m*c < 2^58.
-    // 9*d*best <= (9*21632)*(2^40)*2^59 < 2^117.
+    // 9*d*best <= (9*21632)*(2^40)*2^59 < 2^117, also for
+    // headroom (its limit is below 2^40).
     for (int j=0; j<n; ++j) {
         const auto &e=events[j];
         c+=u[e.i]<0 ? -u[e.i] : u[e.i];
@@ -58,5 +60,15 @@ extern "C" int oz_grid(const int64_t* u, int rows, int m, int8_t* q, int64_t* pe
     if (!u || !q || !peak || rows<=0 || (m!=4 && m!=13)) return -1;
     for (int64_t i=0; i<rows; ++i)
         if (!solve(u+128*i, m, q+128*i, peak[i])) return 1;
+    return 0;
+}
+
+
+// Unit activations with up to 64 quarters. For other units recheck matrix_bound.
+extern "C" int oz_grid_headroom(const int64_t* u, int rows, int m, int8_t* q, int64_t* peak) {
+    constexpr int64_t limit=INT64_MAX/(9LL*64*265408);
+    if (!u || !q || !peak || rows<=0 || (m!=4 && m!=13)) return -1;
+    for (int64_t i=0; i<rows; ++i)
+        if (!solve(u+128*i, m, q+128*i, peak[i],limit)) return 1;
     return 0;
 }

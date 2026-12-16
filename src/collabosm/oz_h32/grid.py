@@ -9,9 +9,10 @@ from .exact import walsh
 
 
 class Grid:
-    def __init__(self, library: Path):
+    def __init__(self, library: Path, *, headroom=False):
         self.library = ctypes.CDLL(str(library.resolve()))
-        self.solve = self.library.oz_grid
+        self.headroom = headroom
+        self.solve = self.library.oz_grid_headroom if headroom else self.library.oz_grid
         self.solve.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p]
         self.solve.restype = ctypes.c_int
 
