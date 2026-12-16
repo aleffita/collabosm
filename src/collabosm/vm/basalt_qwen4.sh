@@ -100,12 +100,12 @@ basalt_qwen4_start() {
       --conversation-cache-disk-queue-mib "$BASALT_DISK_CACHE_MIB"
     )
   fi
-  say "starting Basalt Qwen4 on loopback :$PORT (context $BASALT_CONTEXT, KV k8v5, dynamic vision, DFlash2)"
+  say "starting Basalt Qwen4 on loopback :$PORT (context $BASALT_CONTEXT, KV k8v5, dynamic vision, DFlash2 spec=${BASALT_SPEC:-8}, slots=${BASALT_MAX_RUNNING:-4})"
   (
     cd "$BASALT_DIR" || exit 1
     exec nohup ./run-basalt.sh serve "$MODEL_DIR/$BASALT_MODEL_FILE" --host 127.0.0.1 --port "$PORT" \
-      --health-loading 503 --max-context "$BASALT_CONTEXT" --max-running 4 --kv k8v5 --kv-pool \
-      --vision dynamic --drafter dflash2 --spec 8 --short-read 0 --ple-io ram \
+      --health-loading 503 --max-context "$BASALT_CONTEXT" --max-running "${BASALT_MAX_RUNNING:-4}" --kv k8v5 --kv-pool \
+      --vision dynamic --drafter dflash2 --spec "${BASALT_SPEC:-8}" --short-read 0 --ple-io ram \
       --expert-cache auto --vram-reserve-mib 1536 --alias Qwen4 --api-key-file "$KEY_FILE" "${cache_args[@]}"
   ) > "$LOG" 2>&1 &
 }

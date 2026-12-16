@@ -78,6 +78,8 @@ VM_EXTRA = (
     "LLAMA_ENGINE_ARGS",
     "LLAMA_ENGINE_SOURCE",
     "BASALT_DISK_CACHE_MIB",
+    "BASALT_MAX_RUNNING",
+    "BASALT_SPEC",
     "VLLM_CONTEXT",
     "VLLM_MAX_NUM_SEQS",
     "VLLM_MAX_BATCHED_TOKENS",
@@ -119,9 +121,11 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
         limits = {
             "context": ("BASALT_CONTEXT", 4096, native_ctx),
             "disk_cache_mib": ("BASALT_DISK_CACHE_MIB", 0, 1 << 20),
+            "max_running": ("BASALT_MAX_RUNNING", 2, 32),
+            "spec": ("BASALT_SPEC", 1, 8),
         }
         if overrides.keys() - limits.keys():
-            raise ValueError("The Basalt profile supports context and disk_cache_mib overrides")
+            raise ValueError("The Basalt profile supports context, disk_cache_mib, max_running and spec overrides")
         basalt_env = {}
         for key, value in overrides.items():
             name, minimum, maximum = limits[key]
@@ -129,7 +133,8 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
                 value = int(value)
             if type(value) is not int or not minimum <= value <= maximum:
                 raise ValueError(f"Basalt {key} must be an integer between {minimum} and {maximum}")
-            if str(value) != env.get(name, "0"):
+            default = {"BASALT_MAX_RUNNING": "4", "BASALT_SPEC": "8"}.get(name, "0")
+            if str(value) != env.get(name, default):
                 basalt_env[name] = str(value)
         return basalt_env
     out: dict[str, str] = {}
