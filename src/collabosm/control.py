@@ -421,6 +421,9 @@ class ControlPlane:
         self._http_get = http_get
         self._hf_present = hf_checker
         self._client: ColabBackendProtocol = colab_client or ColabClient()
+        if colab_client is None:
+            # The parent must reuse the worker's endpoint-bound master even with --state-dir.
+            self._client._ssh_transport = self._ssh
         self._launcher: ProvisionLauncherProtocol = launcher or SubprocessProvisionLauncher(self.state_dir)
 
         self.lock = threading.RLock()
