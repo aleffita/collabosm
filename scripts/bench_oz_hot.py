@@ -14,17 +14,21 @@ from check_oz_h32 import ROOT, Int, P, checked, compile_kernel, ref
 
 
 class Hot:
-    def __init__(self):
+    def __init__(self, matrix=False):
         torch.cuda.init()
         self.stream = P(torch.cuda.current_stream().cuda_stream)
         nv = c.CDLL("/usr/local/cuda/lib64/libnvrtc.so")
         self.driver = c.CDLL("libcuda.so.1")
-        src = (ROOT / "hot.cu").read_bytes()
+        src = (ROOT / "hot.cu").read_text().encode()
+        if matrix:
+            src += (ROOT / "matrix.cu").read_text().encode()
         self.cubin = compile_kernel(nv, src, "sm_89")
         mod = P()
         checked(self.driver, "cuModuleLoadData", ref(mod), c.cast(self.cubin, P))
         self.handles = {}
-        for name in ("prepare", "single", "pair"):
+        for name in ("prepare", "single", "pair", "prepare_offset", "centered") + (
+            ("project",) if matrix else ()
+        ):
             fn = P()
             checked(self.driver, "cuModuleGetFunction", ref(fn), mod, name.encode())
             self.handles[name] = fn
@@ -35,14 +39,22 @@ class Hot:
                 ["/usr/local/cuda/bin/cuobjdump", "--dump-sass", str(path)], text=True
             )
         counts = {f.splitlines()[0].strip(): f.count("IDP.4A") for f in sass.split("Function :")[1:]}
+        import re
+
+        ops = sorted(set(re.findall(r"(?m)^\s*/\*[0-9a-f]+\*/\s+(?:@!?\S+\s+)?([A-Z][A-Z0-9_.]*)", sass)))
+        if not ops or any(
+            re.match(r"^(?:[FDH](?:ADD|MUL|F?MA|SET|MNMX|2|MMA)|MUFU|RRO|I2F|F2|FSEL|FSWZ)", op) for op in ops
+        ):
+            raise ValueError("unexpected FP instructions")
         self.info = {
+            "opcodes": ops,
             "source": hashlib.sha256(src).hexdigest(),
             "cubin": hashlib.sha256(self.cubin.raw).hexdigest(),
             "static_dp4a": counts,
         }
 
-    def launcher(self, name, inputs, rows, grid, batch):
-        args = [*[P(t.data_ptr()) for t in inputs], Int(rows)]
+    def launcher(self, name, inputs, rows, grid, batch, *extra):
+        args = [*[P(t.data_ptr()) for t in inputs], Int(rows), *(Int(v) for v in extra)]
         params = (P * len(args))(*(c.addressof(a) for a in args))
 
         def launch():
@@ -76,6 +88,9 @@ class Hot:
         desc = torch.empty(rows, dtype=torch.uint8, device="cuda")
         prepare = self.launcher("prepare", [w, pair, single, desc], rows, (rows + 3) // 4, 1)
         prepare()
+        offsets = torch.empty((rows + 1) // 2, device="cuda", dtype=torch.uint8)
+        centered = torch.empty_like(single)
+        self.launcher("prepare_offset", [w, centered, offsets], rows, (rows + 3) // 4, 1)()
         i = np.arange(32)
         h = 1 - 2 * np.array([a.bit_count() % 2 for a in range(32)], dtype=np.int32)[i[:, None] & i]
         z = values.astype(np.int32) @ h
@@ -88,7 +103,17 @@ class Hot:
         q = single.cpu().numpy().T.copy().view(np.int8).astype(np.int32)
         if not np.array_equal(z, 4 * q + dc[:, None] - 1 + h[a]):
             raise ValueError("wrong Walsh quotient")
+        nibble = (
+            ((offsets.cpu().numpy()[:, None] >> np.array([0, 4], np.uint8)) & 15)
+            .ravel()[:rows]
+            .astype(np.int32)
+        )
+        offset = (nibble & 1) + 64 * ((nibble >> 1) - 3)
+        cq = centered.cpu().numpy().T.copy().view(np.int8).astype(np.int32)
+        if nibble.max() > 13 or not np.array_equal(z, 2 * cq + offset[:, None]):
+            raise ValueError("invalid centered quotient")
         stats = {
+            "offset_histogram": np.bincount(nibble, minlength=14).tolist(),
             "rows": rows,
             "direct": int(good.sum()),
             "parity_only": int((small & ~good).sum()),
@@ -107,6 +132,9 @@ class Hot:
                 self.launcher(name, [cache, desc, acts, out], rows, (rows + 127) // 128, batch)
                 for name, cache in (("pair", pair), ("single", single))
             ]
+            arms.append(
+                self.launcher("centered", [centered, offsets, acts, out], rows, (rows + 127) // 128, batch)
+            )
             for run in arms:
                 out.fill_(-2147483648)
                 run()
@@ -114,9 +142,9 @@ class Hot:
                     raise ValueError("raw mismatch")
             entry = {"matches_per_arm": batch * rows}
             if measure:
-                samples = [[], []]
+                samples = [[], [], []]
                 for r in range(8):
-                    for j in (r % 2, 1 - r % 2):
+                    for j in (r % 3, (r + 1) % 3, (r + 2) % 3):
                         start, end = (
                             torch.cuda.Event(enable_timing=True),
                             torch.cuda.Event(enable_timing=True),
@@ -130,6 +158,8 @@ class Hot:
                             samples[j].append(round(start.elapsed_time(end) * 1000 / 25, 3))
                 entry.update(
                     pair_us=samples[0],
+                    centered_us=samples[2],
+                    ratio_centered=statistics.median(samples[0]) / statistics.median(samples[2]),
                     single_us=samples[1],
                     ratio=statistics.median(samples[0]) / statistics.median(samples[1]),
                 )

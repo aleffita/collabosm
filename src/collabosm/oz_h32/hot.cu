@@ -72,3 +72,37 @@ extern "C" __global__ void pair(const int* p,const unsigned char* d,const int* x
 extern "C" __global__ void single(const int* p,const unsigned char* d,const int* x,int* out,int rows) {
     hot<true>(p,d,x,out,rows);
 }
+// Every pair of distinct H32 rows differs at 16 coordinates. For K3 the
+// transformed diameter is <=416; all entries share parity. Two rows/byte.
+extern "C" __global__ void prepare_offset(const signed char* w, int* cache,
+                                          unsigned char* code,int rows) {
+    __shared__ unsigned tags[4];
+    int i=blockIdx.x*128+threadIdx.x, row=i/32, t=i%32;
+    int z=walsh(row<rows ? w[i] : 0);
+    int top=__reduce_max_sync(0xffffffff,z);
+    int p=z&1;
+    // max z is in [64*g,64*g+63] for nonnegative maxima; for a
+    // negative maximum the absolute K3 bound is enough.
+    int bin=max(0,top)>>6;
+    int offset=p+64*(bin-3);
+    unsigned packed=pack4((z-offset)/2);
+    if(t==0) tags[threadIdx.x/32]=2*bin+p;
+    if(row<rows && t%4==0) cache[(t/4)*rows+row]=(int)packed;
+    __syncthreads();
+    if(threadIdx.x<2) {
+        int j=threadIdx.x*2, index=2*blockIdx.x+threadIdx.x;
+        if(index*2<rows) code[index]=tags[j]|(tags[j+1]<<4);
+    }
+}
+extern "C" __global__ void centered(const int* cache, const unsigned char* code,
+                                   const int* x,int* out,int rows) {
+    int row=blockIdx.x*128+threadIdx.x,b=blockIdx.y;
+    int sum=__reduce_add_sync(0xffffffff, (int)((const signed char*)x)[32*b+threadIdx.x%32]);
+    if(row>=rows) return;
+    int tag=(code[row/2]>>(4*(row&1)))&15;
+    int offset=(tag&1)+64*((tag>>1)-3);
+    int y=0;
+    #pragma unroll
+    for(int j=0;j<8;++j) y=__dp4a(cache[j*rows+row],x[8*b+j],y);
+    out[b*rows+row]=2*y+offset*sum;
+}
