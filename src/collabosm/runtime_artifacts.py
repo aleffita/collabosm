@@ -270,7 +270,7 @@ def install_basalt(runtime: dict[str, Any], destination: Path, cache: Path, mirr
         files = {str(p.relative_to(root)): sha256(p) for p in sorted(root.rglob("*")) if p.is_file()}
         (root / ".runtime-receipt.json").write_text(json.dumps({
             "fingerprint": fingerprint(runtime), "files": files,
-            "verification": "archive-and-executable-digest; packaged smoke verified",
+            "verification": "archive-and-executable-digest; " + runtime.get("verification", "unqualified"),
         }, indent=2) + "\n")
         backup = stage / "previous"
         if destination.exists():
