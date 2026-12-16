@@ -135,3 +135,182 @@ def test_fit_dma(latest):
         else:
             assert lease.start == (max if latest else min)(starts)
             assert pre.rings[pre.lane(lease)][-1] == lease
+
+
+def test_integer_route_certificate():
+    import random
+
+    from collabosm.oz_h32.router import stable_routes
+
+    assert stable_routes([[100, 2], [100, 1]], [0, 0], [-1000, 0], [1000, 8], 1) == (0,)
+    assert stable_routes([[100, 2], [100, 1]], [0, 0], [-1000, 0], [1000, 8], 1, [1, 1]) is None
+    rng = random.Random(1404)
+    for _ in range(250):
+        w = [[rng.randrange(-3, 4) for _ in range(3)] for _ in range(5)]
+        b = [rng.randrange(-5, 6) for _ in range(5)]
+        low = [rng.randrange(-3, 1) for _ in range(3)]
+        high = [rng.randrange(3) for _ in range(3)]
+        k = rng.randrange(1, 5)
+        observed = set()
+        for x in product(*(range(floor, h + 1) for floor, h in zip(low, high, strict=True))):
+            scores = [
+                bias + sum(a * c for a, c in zip(row, x, strict=True)) for bias, row in zip(b, w, strict=True)
+            ]
+            observed.add(tuple(sorted(sorted(range(5), key=lambda i: (-scores[i], i))[:k])))
+        assert stable_routes(w, b, low, high, k) == (observed.pop() if len(observed) == 1 else None)
+
+
+def test_two_continuation_optimum():
+    from collabosm.oz_h32.schedule import two_continuations
+
+    pages = range(4)
+    subsets = [{i for i in pages if mask & (1 << i)} for mask in range(16)]
+    for a, b, pre, aa, bb in product(subsets, subsets, [set(), {0, 2}], range(5), range(5)):
+        result = two_continuations(a, b, pre, aa, bb)
+        seen = pre | set(result)
+        assert not set(result) & pre
+        assert len(a - seen) <= aa and len(b - seen) <= bb
+        assert len(result) == min(
+            len(v) for v in subsets if len(a - pre - v) <= aa and len(b - pre - v) <= bb
+        )
+
+
+def test_session_side_load(tmp_path):
+    import contextlib
+    import hashlib
+    import io
+    import shutil
+
+    from collabosm.colab.provisioner import upload_basalt_object
+
+    digest = hashlib.sha256(b"validated").hexdigest()
+    runtime = {"artifacts": [dict(sha256=digest, filename="basalt.tar.gz", size=9)]}
+    prefix = "/content/.cache/collabosm/artifacts"
+    remote = tmp_path / "fresh"
+    dest = remote / "sha256" / digest / "basalt.tar.gz"
+    local = tmp_path / "artifacts" / "sha256" / digest / "basalt.tar.gz"
+
+    class Client:
+        writes = 0
+        corrupt = False
+
+        def exec_code(self, session, code, **kwargs):
+            assert session == "owned"
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                exec(code.replace(prefix, remote.as_posix()), {})
+            return True, output.getvalue()
+
+        def run_cli(self, argv, **kwargs):
+            assert argv[:4] == ["upload", "-s", "owned", str(local)]
+            part = Path(argv[4].replace(prefix, remote.as_posix()))
+            if self.corrupt:
+                part.write_bytes(b"reject_me")
+            else:
+                shutil.copyfile(local, part)
+            self.writes += 1
+            return 0, ""
+
+    client = Client()
+    assert not upload_basalt_object(client, tmp_path, "owned", runtime)
+    local.parent.mkdir(parents=True)
+    local.write_bytes(b"validated")
+    assert upload_basalt_object(client, tmp_path, "owned", runtime)
+    assert not upload_basalt_object(client, tmp_path, "owned", runtime)
+    assert client.writes == 1
+    dest.write_bytes(b"corrupted")
+    client.corrupt = True
+    with pytest.raises(ValueError, match="upload digest"):
+        upload_basalt_object(client, tmp_path, "owned", runtime)
+    assert dest.read_bytes() == b"corrupted"
+    client.corrupt = False
+    assert upload_basalt_object(client, tmp_path, "owned", runtime)
+    assert dest.read_bytes() == b"validated"
+    local.write_bytes(b"corrupted")
+    with pytest.raises(ValueError, match="corrupt local"):
+        upload_basalt_object(client, tmp_path, "owned", runtime)
+
+
+def test_window_cpp(tmp_path):
+    import shutil
+    import subprocess
+
+    if not shutil.which("g++"):
+        pytest.skip("g++ not installed")
+    source = tmp_path / "windows.cpp"
+    source.write_text("""
+#include <cassert>
+#include "windows.hpp"
+int main(){
+ for(int t=1;t<=16;++t)for(int left=1;left<=32;++left)
+ for(int n=0;n<=16;++n)for(int k=0;k<=n*3;++k)
+ for(int o=k;o<=k+n+1;++o){
+   int full=std::min(t,left);
+   int result=oz::window(t,left,false,n,o,k);
+   assert(1<=result && result<=full);
+   assert(oz::window(t,left,true,n,o,k)==full);
+   if(n<3 || (n&7)==7 || o-k<n) assert(result==full);
+   else assert(result==std::min(full,2+(k+n-1)/n));
+ }
+}
+""")
+    exe = tmp_path / "windows"
+    root = Path(__file__).resolve().parents[1]
+    subprocess.run(
+        ["g++", "-O2", "-std=c++17", "-I", str(root / "src/collabosm/oz_h32"), str(source), "-o", str(exe)],
+        check=True,
+    )
+    subprocess.run([str(exe)], check=True)
+
+
+def test_geometry_cli_requires_the_sample_site():
+    from scripts.build_oz_geometry import convert
+
+    public_sample = """static void write_probe() {
+auto path="/tmp/oz-rotated.bin";
+oz_sample::capture<<<1,256,0,(cudaStream_t) stream>>>(q,pools,ids,steps,(int)cap,attn);
+}"""
+    path = convert(public_sample)
+    assert "OZ_CLI_GEOMETRY" in path
+    assert path.index("oz_sample::capture") < path.index("oz_sample::fold::stage")
+    with pytest.raises(ValueError):
+        convert(path)
+    with pytest.raises(ValueError):
+        convert(public_sample.replace("write_probe", "wrong"))
+
+
+@pytest.mark.parametrize("seed", [None, 0, 61416])
+def test_burst_pins_thinking_only_when_requested(monkeypatch, seed):
+    import hashlib
+    import io
+    import json
+
+    from scripts import bench_basalt_slots
+
+    def stream(req, timeout):
+        request = json.loads(req.data)
+        assert request["temperature"] == 0 and request["max_tokens"] == 2
+        if seed is None:
+            assert "seed" not in request and "thinking_temperature" not in request
+        else:
+            assert request["seed"] == seed and request["thinking_temperature"] == 0
+        return io.BytesIO(
+            b'data: {"choices":[{"delta":{"reasoning_content":"a"}}]}\n'
+            b'data: {"choices":[{"delta":{"content":"b"}}]}\n'
+            b'data: {"choices":[],"usage":{"completion_tokens":2}}\n'
+            b"data: [DONE]\n"
+        )
+
+    from itertools import count
+    from types import SimpleNamespace
+
+    # No socket I/O. Both fake completions can fit inside one Windows clock tick.
+    ticks = count()
+    monkeypatch.setattr(bench_basalt_slots, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
+    monkeypatch.setattr(bench_basalt_slots.urllib.request, "urlopen", stream)
+    result = bench_basalt_slots.burst(10, 2, 2, "dummy", seed=seed)
+    assert result.get("seed") == seed
+    assert len(result["requests"]) == 2
+    for r in result["requests"]:
+        assert r["sha256"] == hashlib.sha256(b"ab").hexdigest()
+        assert r["tokens"] == 2

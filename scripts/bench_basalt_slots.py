@@ -17,7 +17,7 @@ def status():
         return json.load(stream)
 
 
-def burst(index, count, size, key, workload="count", base=BASE):
+def burst(index, count, size, key, workload="count", base=BASE, seed=None):
     sync = Barrier(count + 1)
 
     def stream(lane):
@@ -42,6 +42,8 @@ def burst(index, count, size, key, workload="count", base=BASE):
             "stream": True,
             "stream_options": {"include_usage": True},
         }
+        if seed is not None:
+            payload.update(seed=seed, thinking_temperature=0)
         req = urllib.request.Request(
             base + "/v1/chat/completions",
             data=json.dumps(payload).encode(),
@@ -83,6 +85,7 @@ def burst(index, count, size, key, workload="count", base=BASE):
         rows = [r.result() for r in results]
         wall = time.monotonic() - start
     return {
+        **({"seed": seed, "thinking_temperature": 0} if seed is not None else {}),
         "workload": workload,
         "index": index,
         "c": count,
@@ -101,6 +104,7 @@ def main():
     )
     p.add_argument("--sizes", default="1,4,8,16,32,1")
     p.add_argument("--tokens", type=int, default=64)
+    p.add_argument("--seed", type=int, help="Also pin the draft RNG and thinking temperature")
     p.add_argument("--offset", type=int, default=0)
     p.add_argument("--workload", choices=["mixed", "count"], default="count")
     opts = p.parse_args()
@@ -120,6 +124,7 @@ def main():
                 Path("/content/api-key.txt").read_text().strip(),
                 opts.workload,
                 endpoint,
+                opts.seed,
             )
             with trace.open("rb") as f:
                 f.seek(start)
@@ -151,7 +156,10 @@ def main():
             or current["allocation"]["session"] != opts.session
         ):
             raise RuntimeError("unexpected session, stage or concurrency")
-        print(json.dumps(burst(index, n, opts.tokens, current["local_key"], opts.workload)), flush=True)
+        print(
+            json.dumps(burst(index, n, opts.tokens, current["local_key"], opts.workload, seed=opts.seed)),
+            flush=True,
+        )
 
 
 if __name__ == "__main__":
