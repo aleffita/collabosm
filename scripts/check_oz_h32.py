@@ -12,33 +12,11 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from collabosm.oz_h32.compiler import checked, compile_kernel
+
 ROOT = Path(__file__).resolve().parents[1] / "src/collabosm/oz_h32"
 Int, P, U, L, B = c.c_int, c.c_void_p, c.c_uint, c.c_uint64, c.c_char_p
 ref = c.byref
-
-
-def checked(lib, name, *args):
-    status = getattr(lib, name)(*args)
-    if status:
-        raise RuntimeError(f"{name}: {status}")
-
-
-def compile_kernel(lib, src, arch):
-    handle, size = P(), c.c_size_t()
-    checked(lib, "nvrtcCreateProgram", ref(handle), src, b"oz.cu", 0, None, None)
-    try:
-        options = (B * 2)(f"--gpu-architecture={arch}".encode(), b"--std=c++17")
-        if lib.nvrtcCompileProgram(handle, 2, options):
-            checked(lib, "nvrtcGetProgramLogSize", handle, ref(size))
-            log = c.create_string_buffer(size.value)
-            checked(lib, "nvrtcGetProgramLog", handle, log)
-            raise RuntimeError(log.value.decode())
-        checked(lib, "nvrtcGetCUBINSize", handle, ref(size))
-        result = c.create_string_buffer(size.value)
-        checked(lib, "nvrtcGetCUBIN", handle, result)
-        return result
-    finally:
-        checked(lib, "nvrtcDestroyProgram", ref(handle))
 
 
 def fixture(k, batch, blocks=3, rows=3):

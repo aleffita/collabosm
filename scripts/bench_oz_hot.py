@@ -1,82 +1,15 @@
 """L4 hot tile A/B. Run on an isolated CUDA device with the Colab torch image."""
 
-import ctypes as c
-import hashlib
 import json
 import statistics
-import subprocess
-import tempfile
-from pathlib import Path
 
 import numpy as np
 import torch
-from check_oz_h32 import ROOT, Int, P, checked, compile_kernel, ref
+
+from collabosm.oz_h32.device import Device
 
 
-class Hot:
-    def __init__(self, matrix=False):
-        torch.cuda.init()
-        self.stream = P(torch.cuda.current_stream().cuda_stream)
-        nv = c.CDLL("/usr/local/cuda/lib64/libnvrtc.so")
-        self.driver = c.CDLL("libcuda.so.1")
-        src = (ROOT / "hot.cu").read_text().encode()
-        if matrix:
-            src += (ROOT / "matrix.cu").read_text().encode()
-        self.cubin = compile_kernel(nv, src, "sm_89")
-        mod = P()
-        checked(self.driver, "cuModuleLoadData", ref(mod), c.cast(self.cubin, P))
-        self.handles = {}
-        for name in ("prepare", "single", "pair", "prepare_offset", "centered") + (
-            ("project",) if matrix else ()
-        ):
-            fn = P()
-            checked(self.driver, "cuModuleGetFunction", ref(fn), mod, name.encode())
-            self.handles[name] = fn
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / "hot.cubin"
-            path.write_bytes(self.cubin.raw)
-            sass = subprocess.check_output(
-                ["/usr/local/cuda/bin/cuobjdump", "--dump-sass", str(path)], text=True
-            )
-        counts = {f.splitlines()[0].strip(): f.count("IDP.4A") for f in sass.split("Function :")[1:]}
-        import re
-
-        ops = sorted(set(re.findall(r"(?m)^\s*/\*[0-9a-f]+\*/\s+(?:@!?\S+\s+)?([A-Z][A-Z0-9_.]*)", sass)))
-        if not ops or any(
-            re.match(r"^(?:[FDH](?:ADD|MUL|F?MA|SET|MNMX|2|MMA)|MUFU|RRO|I2F|F2|FSEL|FSWZ)", op) for op in ops
-        ):
-            raise ValueError("unexpected FP instructions")
-        self.info = {
-            "opcodes": ops,
-            "source": hashlib.sha256(src).hexdigest(),
-            "cubin": hashlib.sha256(self.cubin.raw).hexdigest(),
-            "static_dp4a": counts,
-        }
-
-    def launcher(self, name, inputs, rows, grid, batch, *extra):
-        args = [*[P(t.data_ptr()) for t in inputs], Int(rows), *(Int(v) for v in extra)]
-        params = (P * len(args))(*(c.addressof(a) for a in args))
-
-        def launch():
-            if args:
-                checked(
-                    self.driver,
-                    "cuLaunchKernel",
-                    self.handles[name],
-                    grid,
-                    batch,
-                    1,
-                    128,
-                    1,
-                    1,
-                    0,
-                    self.stream,
-                    params,
-                    None,
-                )
-
-        return launch
-
+class Hot(Device):
     def check(self, values, measure=False):
         values = np.ascontiguousarray(values.reshape(-1, 32), dtype=np.int8)
         rows = len(values)
@@ -112,6 +45,8 @@ class Hot:
         cq = centered.cpu().numpy().T.copy().view(np.int8).astype(np.int32)
         if nibble.max() > 13 or not np.array_equal(z, 2 * cq + offset[:, None]):
             raise ValueError("invalid centered quotient")
+        embedded = centered.clone()
+        self.launcher("embed", [embedded, offsets], rows, (rows + 127) // 128, 1)()
         stats = {
             "offset_histogram": np.bincount(nibble, minlength=14).tolist(),
             "rows": rows,
@@ -135,6 +70,7 @@ class Hot:
             arms.append(
                 self.launcher("centered", [centered, offsets, acts, out], rows, (rows + 127) // 128, batch)
             )
+            arms.append(self.launcher("embedded", [embedded, acts, out], rows, (rows + 127) // 128, batch))
             for run in arms:
                 out.fill_(-2147483648)
                 run()
@@ -142,9 +78,9 @@ class Hot:
                     raise ValueError("raw mismatch")
             entry = {"matches_per_arm": batch * rows}
             if measure:
-                samples = [[], [], []]
+                samples = [[], [], [], []]
                 for r in range(8):
-                    for j in (r % 3, (r + 1) % 3, (r + 2) % 3):
+                    for j in ((r + i) % 4 for i in range(4)):
                         start, end = (
                             torch.cuda.Event(enable_timing=True),
                             torch.cuda.Event(enable_timing=True),
@@ -158,6 +94,8 @@ class Hot:
                             samples[j].append(round(start.elapsed_time(end) * 1000 / 25, 3))
                 entry.update(
                     pair_us=samples[0],
+                    embedded_us=samples[3],
+                    ratio_embedded=statistics.median(samples[0]) / statistics.median(samples[3]),
                     centered_us=samples[2],
                     ratio_centered=statistics.median(samples[0]) / statistics.median(samples[2]),
                     single_us=samples[1],

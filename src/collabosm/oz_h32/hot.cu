@@ -106,3 +106,31 @@ extern "C" __global__ void centered(const int* cache, const unsigned char* code,
     for(int j=0;j<8;++j) y=__dp4a(cache[j*rows+row],x[8*b+j],y);
     out[b*rows+row]=2*y+offset*sum;
 }
+
+// q_t mod 2 is affine on five bits. The first four low bits are redundant
+// because q[t]^q[t+4]^q[t+8]^q[t+12] is even for each t=0..3.
+extern "C" __global__ void embed(int* cache,const unsigned char* tags,int rows) {
+    int row=128*blockIdx.x+threadIdx.x;
+    if(row>=rows) return;
+    unsigned tag=(tags[row/2]>>(4*(row&1)))&15;
+    cache[row]=(cache[row]&0xfefefefeu)|((tag*0x00204081u)&0x01010101u);
+}
+
+__device__ __forceinline__ int embedded_dot(const int* cache,int row,int rows,
+                                            const int* x,int sum) {
+    unsigned first=cache[row];
+    int tag=((first&0x01010101u)*0x01020408u)>>24;
+    int offset=64*((tag>>1)-3)+(tag&1);
+    int low=cache[rows+row]^cache[2*rows+row]^cache[3*rows+row];
+    int v=(first&0xfefefefeu)|(low&0x01010101u);
+    int y=__dp4a(v,x[0],0);
+    #pragma unroll
+    for(int j=1;j<8;++j) y=__dp4a(cache[j*rows+row],x[j],y);
+    return 2*y+offset*sum;
+}
+
+extern "C" __global__ void embedded(const int* cache,const int* x,int* out,int rows) {
+    int row=blockIdx.x*128+threadIdx.x, b=blockIdx.y;
+    int sum=__reduce_add_sync(0xffffffff,(int)((const signed char*)x)[32*b+threadIdx.x%32]);
+    if(row<rows) out[b*rows+row]=embedded_dot(cache,row,rows,x+b*8,sum);
+}
