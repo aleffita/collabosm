@@ -46,6 +46,56 @@ def session_basalt_build(selection: Path, session: str, manifest: Path) -> str |
     return name
 
 
+def upload_basalt_object(client, state_dir: Path, session: str, runtime: dict) -> bool:
+    """Side-load one opt-in archive into a fresh VM's standard digest cache.
+
+    The caller already matched the user's selection and build fingerprint.
+    An absent host copy leaves the existing VM cache or read-only mirror alone.
+    """
+    from collabosm.runtime_artifacts import valid_object
+
+    obj, = runtime["artifacts"]
+    digest = obj["sha256"]
+    if not re.fullmatch(r"[a-f0-9]{64}", digest) or obj["filename"] != "basalt.tar.gz":
+        raise ValueError("invalid Basalt side-load object")
+    relative = f"sha256/{digest}/basalt.tar.gz"
+    mirror = state_dir / "artifacts"
+    local = mirror / relative
+    if not local.exists():
+        return False
+    if not local.resolve().is_relative_to(mirror.resolve()) or not valid_object(local, obj):
+        raise ValueError("corrupt local Basalt object")
+    remote = "/content/.cache/collabosm/artifacts/" + relative
+    setup = (
+        "from pathlib import Path\nimport hashlib,os\n"
+        f"p=Path({remote!r})\n"
+        "p.parent.mkdir(parents=True, exist_ok=True)\n"
+        "def matches(f):\n"
+        f" if not f.is_file() or f.is_symlink() or f.stat().st_size!={int(obj['size'])}: return False\n"
+        f" with f.open('rb') as stream: return hashlib.file_digest(stream,'sha256').hexdigest()=={digest!r}\n"
+    )
+    ok, status = client.exec_code(
+        session, setup + "print('BASALT_PRESENT' if matches(p) else 'BASALT_MISSING')", timeout=60, refresh=True
+    )
+    if ok and "BASALT_PRESENT" in status.splitlines():
+        return False
+    if not ok or "BASALT_MISSING" not in status.splitlines():
+        raise RuntimeError("Basalt cache probe failed")
+    tmp = remote + "." + os.urandom(8).hex() + ".part"
+    rc, _ = client.run_cli(["upload", "-s", session, str(local), tmp], timeout=300)
+    if rc:
+        raise RuntimeError("Basalt object upload failed")
+    publish = (
+        f"tmp=Path({tmp!r})\n"
+        "if not matches(tmp): raise ValueError('Basalt upload digest mismatch')\n"
+        "os.replace(tmp,p)\nprint('BASALT_READY')"
+    )
+    ok, result = client.exec_code(session, setup + publish, timeout=60, refresh=True)
+    if not ok or "BASALT_READY" not in result.splitlines():
+        raise RuntimeError("Basalt upload verification failed")
+    return True
+
+
 KIT = (
     "api_server.py",
     "bootstrap.sh",
@@ -351,6 +401,20 @@ class ColabProvisioner:
             if build_name:
                 say(f"  opt-in offline runtime {build_name}")
                 vmenv += f"\nexport BASALT_RUNTIME={build_name}\n"
+                runtime_choice = json.loads((default_state_dir() / "use-basalt-local.json").read_text(encoding="utf-8"))
+                if runtime_choice.get("session") != session or list(runtime_choice["runtimes"]) != [build_name]:
+                    raise ValueError("offline runtime selection changed during bootstrap")
+                from collabosm.runtime_artifacts import fingerprint
+                chosen = runtime_choice["runtimes"][build_name]
+                if build_name != "basalt-local-" + fingerprint(chosen):
+                    raise ValueError("offline runtime fingerprint changed")
+                if upload_basalt_object(self.client, default_state_dir(), session, chosen):
+                    say("  loaded archive from verified local mirror")
+                mode = runtime_choice.get("oz_window_mode", 0)
+                if type(mode) is not int or mode not in (0, 1, 2):
+                    raise ValueError("invalid speculative window mode")
+                if mode:
+                    vmenv += f"export OZ_WINDOW_MODE={mode}\n"
             env_file = work / "collabosm_env.sh"
             env_file.write_text(vmenv, encoding="utf-8", newline="\n")
             rc, _ = self.client.run_cli(

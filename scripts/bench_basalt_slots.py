@@ -6,6 +6,7 @@ import json
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from threading import Barrier
 
 BASE = "http://127.0.0.1:3020"
@@ -16,7 +17,7 @@ def status():
         return json.load(stream)
 
 
-def burst(index, count, size, key):
+def burst(index, count, size, key, workload="count", base=BASE):
     sync = Barrier(count + 1)
 
     def stream(lane):
@@ -24,6 +25,15 @@ def burst(index, count, size, key):
             f"{index:04d}-{lane:02d}. Output the first 100 positive integers one per line. "
             "Start with 1. No commentary."
         )
+        if workload == "mixed":
+            x = 100 + index * 7 + lane
+            variants = [
+                f"Find the least prime exceeding {x * x} and explain how you verified it step by step.",
+                f"Write a short dialogue in Portuguese between two sailors navigating {x} miles of ice.",
+                f"Prove that every graph with {x} vertices has two with equal degree. Include edge cases.",
+                f"Provide a careful derivation of the first ten digits of sqrt({x}) by long division.",
+            ]
+            prompt = variants[lane % len(variants)]
         payload = {
             "model": "Qwen4",
             "messages": [{"role": "user", "content": prompt}],
@@ -33,7 +43,7 @@ def burst(index, count, size, key):
             "stream_options": {"include_usage": True},
         }
         req = urllib.request.Request(
-            BASE + "/v1/chat/completions",
+            base + "/v1/chat/completions",
             data=json.dumps(payload).encode(),
             headers={"Content-Type": "application/json", "Authorization": "Bearer " + key},
         )
@@ -73,6 +83,7 @@ def burst(index, count, size, key):
         rows = [r.result() for r in results]
         wall = time.monotonic() - start
     return {
+        "workload": workload,
         "index": index,
         "c": count,
         "seconds": round(wall, 4),
@@ -83,12 +94,56 @@ def burst(index, count, size, key):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--session", required=True)
+    route = p.add_mutually_exclusive_group(required=True)
+    route.add_argument("--session")
+    route.add_argument(
+        "--vm-mode", type=int, choices=(1, 2), help="Owned VM loopback only, verify active policy mode"
+    )
     p.add_argument("--sizes", default="1,4,8,16,32,1")
     p.add_argument("--tokens", type=int, default=64)
     p.add_argument("--offset", type=int, default=0)
+    p.add_argument("--workload", choices=["mixed", "count"], default="count")
     opts = p.parse_args()
     for index, n in enumerate(map(int, opts.sizes.split(",")), opts.offset):
+        if opts.vm_mode:
+            # Run within the selected VM. The normal local service credential
+            # remains in this process and never enters the benchmark output.
+            if not 1 <= n <= 32:
+                raise ValueError("bad batch size")
+            endpoint = "http://127.0.0.1:8090"
+            trace = Path("/content/oz-window.tsv")
+            start = trace.stat().st_size if trace.exists() else 0
+            data = burst(
+                index,
+                n,
+                opts.tokens,
+                Path("/content/api-key.txt").read_text().strip(),
+                opts.workload,
+                endpoint,
+            )
+            with trace.open("rb") as f:
+                f.seek(start)
+                records = [tuple(map(int, line.split())) for line in f]
+            if not records or any(len(r) != 9 or r[0] != opts.vm_mode for r in records):
+                raise ValueError("trace mode mismatch")
+            # An HTTP response can span more than one engine segment, or
+            # include prefill output outside batch_round. Preserve both counts.
+            if not any(r[8] for r in records):
+                raise ValueError("trace without a completed segment")
+            data["windows"] = dict(
+                mode=opts.vm_mode,
+                count=len(records),
+                segment_ends=sum(r[8] for r in records),
+                lone=sum(r[7] for r in records),
+                before=sum(r[3] for r in records),
+                after=sum(r[4] for r in records),
+                accepted=sum(r[5] for r in records),
+                emitted=sum(r[6] for r in records),
+                cuts=sum(r[3] > r[4] for r in records),
+                cuts_nonterminal=sum(r[3] > r[4] and not r[8] for r in records),
+            )
+            print(json.dumps(data), flush=True)
+            continue
         current = status()
         if (
             not 1 <= n <= 32
@@ -96,7 +151,7 @@ def main():
             or current["allocation"]["session"] != opts.session
         ):
             raise RuntimeError("unexpected session, stage or concurrency")
-        print(json.dumps(burst(index, n, opts.tokens, current["local_key"])), flush=True)
+        print(json.dumps(burst(index, n, opts.tokens, current["local_key"], opts.workload)), flush=True)
 
 
 if __name__ == "__main__":
