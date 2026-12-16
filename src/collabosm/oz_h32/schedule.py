@@ -44,24 +44,59 @@ class Prefetch:
         self.serial = 0
         self.ready: set[Lease] = set()
 
+    def resident(self, key: Extent) -> Lease | None:
+        """Return a reservation even while its transfer is pending. Not a read."""
+        return next((x for ring in self.rings for x in ring if x.key == key), None)
+
+    def lane(self, lease: Lease) -> int:
+        for i, ring in enumerate(self.rings):
+            if lease in ring:
+                return i
+        raise ValueError("unknown lease")
+
     def offer(
-        self, key: Extent, ready: int, delta: int, duration: int, p: int = 1, q: int = 1
+        self,
+        key: Extent,
+        ready: int,
+        delta: int,
+        duration: int,
+        p: int = 1,
+        q: int = 1,
+        *,
+        deadline: int | None = None,
+        latest: bool = False,
     ) -> Lease | None:
-        if duration <= 0:
-            raise ValueError("non-positive duration")
+        """Find a transfer fitting a free slot and DMA window. Existing keys get no second reservation."""
+        if duration <= 0 or latest and deadline is None:
+            raise ValueError("invalid window")
         tick = phase(max(ready, ready - delta), delta, p, q)
-        if tick is None:
+        if tick is None or self.resident(key) is not None:
             return None
-        start = tick + delta
-        end = start + duration
-        for ring in self.rings:
-            if len(ring) >= self.slots or any(x.start < end and x.end > start for x in ring):
+        first = tick + delta
+        period = p // gcd(p, q) * q
+        last = None if deadline is None else deadline - duration
+        choices = []
+        for lane, ring in enumerate(self.rings):
+            if len(ring) >= self.slots:
                 continue
-            self.serial += 1
-            lease = Lease(key, start, end, self.serial)
-            ring.append(lease)
-            return lease
-        return None
+            t = first
+            if latest:
+                assert last is not None
+                t = last - (last - first) % period
+            for x in sorted(ring, key=lambda x: x.start, reverse=latest):
+                if x.start < t + duration and x.end > t:
+                    limit = x.start - duration if latest else x.end
+                    t = limit - (limit - first) % period if latest else limit + (first - limit) % period
+            if t >= first and (last is None or t <= last):
+                choices.append((-t if latest else t, lane))
+        if not choices:
+            return None
+        value, lane = min(choices)
+        start = -value if latest else value
+        self.serial += 1
+        lease = Lease(key, start, start + duration, self.serial)
+        self.rings[lane].append(lease)
+        return lease
 
     def completed(self, lease: Lease) -> None:
         if not any(lease in ring for ring in self.rings):

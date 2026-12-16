@@ -2,7 +2,7 @@
 # Managed Basalt-Ada Qwen4 runtime adapter. Sourced by bootstrap/serve.
 set -o pipefail
 
-BASALT_RUNTIME=${BASALT_RUNTIME:-basalt-ada-06fd7ec-sm89-qwen4}
+export BASALT_RUNTIME=${BASALT_RUNTIME:-basalt-ada-06fd7ec-sm89-qwen4}
 BASALT_DIR=${BASALT_DIR:-/content/runtime-basalt-qwen4}
 BASALT_MODEL_FILE=${BASALT_MODEL_FILE:-Qwen4-35B-A3B-Orca-Mix33G-vision-DFlash2.basalt}
 BASALT_MODEL_BYTES=${BASALT_MODEL_BYTES:-35169052635}

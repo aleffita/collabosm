@@ -76,6 +76,23 @@ def test_verified_offline_build(tmp_path):
     mirror = tmp_path / "mirror"
     key, rt = package(stage, mirror, build)
     assert package(stage, mirror, build) == (key, rt)
+    import json
+
+    from collabosm.colab.provisioner import session_basalt_build
+
+    manifest = tmp_path / "runtime-artifacts.json"
+    manifest.write_text(json.dumps(dict(schema_version=1, runtimes={})))
+    choice = tmp_path / "use-basalt-local.json"
+    assert session_basalt_build(choice, "session", manifest) is None
+    choice.write_text(json.dumps(dict(schema_version=1, runtimes={key: rt}, session="session")))
+    with pytest.raises(ValueError):
+        session_basalt_build(choice, "another", manifest)
+    assert session_basalt_build(choice, "session", manifest) == key
+    assert json.loads(manifest.read_text())["runtimes"][key] == rt
+    choice.write_text(json.dumps(dict(schema_version=1, runtimes={"other": rt}, session="session")))
+    with pytest.raises(ValueError):
+        session_basalt_build(choice, "session", manifest)
+
     assert package(stage, mirror, dict(build, patchset_sha256="d" * 64))[0] != key
     for i in range(2):
         dest = tmp_path / f"vm{i}"
@@ -92,3 +109,29 @@ def test_verified_offline_build(tmp_path):
     next(mirror.rglob("*.tar.gz")).write_bytes(b"bad")
     with pytest.raises(ValueError, match="mirror-only"):
         install_basalt(rt, tmp_path / "vm3", tmp_path / "cache3", mirror)
+
+
+@pytest.mark.parametrize("latest", [True, False])
+def test_fit_dma(latest):
+    key = Extent("A", "K3", 39, 71, 7)
+    for p, q, delta in product(range(1, 6), range(1, 6), range(-3, 4)):
+        pre = Prefetch(2, 4)
+        pre.offer(key, 3, 0, 9)
+        assert pre.offer(key, 3, 0, 9) is None
+        pre.offer(replace(key, expert=72), 2, 0, 5)
+        pre.offer(replace(key, expert=73), 16, 0, 9)
+        pre.offer(replace(key, expert=74), 15, 0, 13)
+        starts = [
+            i
+            for i in range(2, 29)
+            if i - delta >= 2
+            and not (i - delta) % p
+            and not i % q
+            and any(all(x.start >= i + 3 or x.end <= i for x in ring) for ring in pre.rings)
+        ]
+        lease = pre.offer(replace(key, epoch=8), 2, delta, 3, p, q, deadline=31, latest=latest)
+        if not starts:
+            assert lease is None
+        else:
+            assert lease.start == (max if latest else min)(starts)
+            assert pre.rings[pre.lane(lease)][-1] == lease

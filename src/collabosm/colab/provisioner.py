@@ -22,6 +22,30 @@ from collabosm.config import PACKAGE_DIR, VM_DIR, default_state_dir, resolve_rec
 from collabosm.lifecycle import EVENT_MARK, load_allocation, save_allocation
 from collabosm.redaction import redact
 
+def session_basalt_build(selection: Path, session: str, manifest: Path) -> str | None:
+    """Explicit, session-bound opt-in to one verified mirror object. No remote URLs."""
+    if not selection.exists():
+        return None
+    from collabosm.runtime_artifacts import fingerprint, load_manifest
+
+    choice = load_manifest(selection)
+    if choice.get("session") != session or len(choice["runtimes"]) != 1:
+        raise ValueError("expected one offline Basalt build for this session")
+    name, runtime = next(iter(choice["runtimes"].items()))
+    if (
+        name != "basalt-local-" + fingerprint(runtime)
+        or runtime["engine"] != "basalt-qwen4"
+        or runtime["executable"] != "bin/basalt"
+        or len(runtime["artifacts"]) != 1
+        or runtime["artifacts"][0].get("url") is not None
+    ):
+        raise ValueError("invalid offline Basalt build")
+    data = load_manifest(manifest)
+    data["runtimes"][name] = runtime
+    manifest.write_text(json.dumps(data), encoding="utf-8")
+    return name
+
+
 KIT = (
     "api_server.py",
     "bootstrap.sh",
@@ -268,6 +292,9 @@ class ColabProvisioner:
             kit_sources = {name: _lf_copy(VM_DIR / name, work) for name in names}
             kit_sources["runtime_artifacts.py"] = _lf_copy(PACKAGE_DIR / "runtime_artifacts.py", work)
             kit_sources["runtime-artifacts.json"] = _lf_copy(PACKAGE_DIR / "data" / "runtime-artifacts.json", work)
+            build_name = None
+            if env.get("ENGINE") == "basalt-qwen4":
+                build_name = session_basalt_build(default_state_dir() / "use-basalt-local.json", session, kit_sources["runtime-artifacts.json"])
             if env.get("ENGINE") == "vllm":
                 kit_sources["vllm-cu132-py312.lock"] = _lf_copy(PACKAGE_DIR / "data" / "vllm-cu132-py312.lock", work)
             if env.get("COLLABOSM_PUBLIC_TUNNEL") == "1":
@@ -321,6 +348,9 @@ class ColabProvisioner:
 
             say(f"bootstrapping (runtime={env['RUNTIME']})")
             vmenv = registry.render_vmenv(reg, rid, environ=env)
+            if build_name:
+                say(f"  opt-in offline runtime {build_name}")
+                vmenv += f"\nexport BASALT_RUNTIME={build_name}\n"
             env_file = work / "collabosm_env.sh"
             env_file.write_text(vmenv, encoding="utf-8", newline="\n")
             rc, _ = self.client.run_cli(
