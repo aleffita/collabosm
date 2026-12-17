@@ -141,7 +141,8 @@ class LedgerStore:
         changed = False
         with self._lock:
             op = self.data.get("open")
-            if op is not None and op.get("endpoint") != endpoint:
+            # Keep the original identity until stale reconciliation compares it.
+            if op is not None and not self.stale and op.get("endpoint") != endpoint:
                 op["endpoint"] = endpoint
                 changed = True
         if changed:
@@ -198,7 +199,9 @@ class LedgerStore:
                 op
                 and self.stale
                 and (
-                    (age_s and float(op["start"]) < now - age_s - 600)
+                    (endpoint and op.get("endpoint") and op["endpoint"] != endpoint)
+                    # A new server can have started long after its VM was allocated.
+                    or (source == "vm_uptime" and age_s and float(op["start"]) < now - age_s - 600)
                     or now - float(op.get("seen", op["start"])) > STALE_GRACE_S
                 )
             )
@@ -212,6 +215,8 @@ class LedgerStore:
             if op:
                 self.stale = False
                 op["seen"] = now
+                if endpoint and not op.get("endpoint"):
+                    op["endpoint"] = endpoint
                 if (
                     op.get("adopted")
                     and op.get("start_from") in ("adoption", "server_uptime")

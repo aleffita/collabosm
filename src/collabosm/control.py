@@ -633,6 +633,12 @@ class ControlPlane:
 
     def _cu_totals(self) -> dict[str, float | None]:
         summary = self.ledger.summary()
+        if self.charge_started and self.ledger.has_open and not self.ledger.stale:
+            # One VM may span several billing segments in a legacy ledger.
+            # Derive the elapsed guard independently, never bill an interval twice.
+            summary["session_hours"] = max(
+                summary["session_hours"], round((time.time() - self.charge_started) / 3600, 3)
+            )
         initial = self.settings.budget_start_balance_cu
         if initial is None:
             return summary
@@ -1412,8 +1418,11 @@ else:
             endpoint=ep,
         )
         with self.lock:
-            if not self.charge_started:
-                self.charge_started = float((self.ledger.open_entry or {}).get("start") or time.time())
+            if token is not None and token != self.epoch:
+                return None
+            opened = float((self.ledger.open_entry or {}).get("start") or time.time())
+            created = self.journal.allocation_started_at(self.session, ep) if ep else None
+            self.charge_started = min(self.charge_started or opened, opened, created or opened)
         return recipe
 
     def _learn_endpoint(self, ep: str | None) -> None:
