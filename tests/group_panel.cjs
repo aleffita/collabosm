@@ -32,7 +32,7 @@ test("Panel tabs never claim the live thread or overwrite the active iframe", as
   const live = await load("/?live="+id);
   const first = live.nodes.conversation.frame;
   assert.ok(first.src.endsWith("#/chat/"+id));
-  for (const name of ["session","history","keys"]) {
+  for (const name of ["session","history","keys","settings"]) {
     const panel = await load("/shell?panel="+name+"&live="+id);
     assert.equal(vm.runInContext("view",panel.app),name);
     assert.equal(panel.nodes.conversation.frame,undefined);

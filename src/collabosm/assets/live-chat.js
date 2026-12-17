@@ -7,6 +7,16 @@ const gwenHuman = () => {
   if (!p?.name || !/^#[0-9a-f]{6}$/i.test(p.color)) p={name:"Pessoa",color:"#FF1493"};
   return {kind:"human",local:true,name:p.name,color:p.color,handle:p.name+"#"+p.color.slice(1,5).toUpperCase()};
 };
+function gwenHistory(messages) {
+  return messages.filter(m=>!m.isSynthetic && ["user","assistant"].includes(m.role) && typeof m.content==="string")
+    .map(m=>{
+      const host=m.role==="assistant", agent=host||gwenIsAgent(m);
+      const who=host?{name:"Gwen",color:gwenColor}:m.collabosmMember||(agent?{name:"Astra",color:"#A78BFA"}:gwenHuman());
+      const text=gwenClean(m).replace(/<think>[\s\S]*?(?:<\/think>|$)/gi,"");
+      return {id:String(m.id),kind:agent?"model":"human",speaker:agent?(who.handle||who.name):who.name,color:who.color,text};
+    }).filter(m=>m.text.trim());
+}
+let gwenColor="#110E3F";
 function gwenIsAgent(msg) {
   return msg.collabosmMember ? msg.collabosmMember.kind !== "human" : /^Astra here[.,] /.test(msg.content || "");
 }
@@ -31,24 +41,34 @@ async function gwenApiMessage(msg) {
 }
 function gwenLabel(node,msg,assistant) {
   const agent=assistant || gwenIsAgent(msg);
-  const who=assistant ? {name:gwenDisplay(msg.model||cr.activeModelId||"Gwen"),color:"#2F6F6F"} :
+  const who=assistant ? {name:gwenDisplay(msg.model||cr.activeModelId||"Gwen"),color:"#110E3F"} :
     msg.collabosmMember || (agent ? {name:"Astra",color:"#A78BFA"} : gwenHuman());
   node.dataset.speaker=String(agent ? who.handle || who.name : who.name).slice(0,48);
+  if(assistant) node.dataset.gwen="true";
   node.dataset.side=agent?"model":"person";
   node.style.setProperty("--speaker-color",/^#[0-9a-f]{6}$/i.test(who.color)?who.color:"#A78BFA");
   node.setAttribute("aria-label",node.dataset.speaker+" · message");
 }
 const groupStyle=document.createElement("style");
 groupStyle.textContent=`
+ [data-gwen] {--speaker-color:var(--gwen-color,#110E3F)!important}
+ [data-gwen][data-speaker]::before {background-color:var(--speaker-color);color:#fff;border:0;padding:3px 12px}
+ html.gwen-portrait [data-gwen][data-speaker]::before {background-image:radial-gradient(circle at 13px 50%,transparent 12px,var(--speaker-color) 13px),url(/guest/assets/avatar.png?v=2);background-position:left center;background-size:100% 100%,26px 26px;background-repeat:no-repeat;padding-left:33px}
+ @supports (color:contrast-color(red)){[data-gwen][data-speaker]::before{color:contrast-color(var(--speaker-color))}}
  [data-speaker]::before {content:attr(data-speaker);font:700 13px/1.55 system-ui,sans-serif;display:block;width:max-content;max-width:100%;padding:2px 11px;border-radius:999px;margin:0 0 7px;align-self:flex-start;color:color-mix(in srgb,var(--speaker-color) 75%,white);background:color-mix(in srgb,var(--speaker-color) 14%,transparent);border:1px solid color-mix(in srgb,var(--speaker-color) 33%,transparent)}
  [data-side=model].chat-message-user {align-items:flex-start!important; width:100%}
  [data-side=model].chat-message-user .chat-message-user-bubble {max-width:100%!important;width:100%;padding:0!important;background:transparent!important;backdrop-filter:none!important;overflow:visible!important;border-radius:0!important;box-shadow:none!important}
  [data-side=model].chat-message-user .markdown-user-content {max-width:100%;white-space:normal}
  [data-side=model].chat-message-user .justify-end {justify-content:flex-start!important}
- [data-side=person]::before {margin-left:auto;align-self:flex-end}
+ [data-side=person][data-speaker]::before {margin-left:auto;align-self:flex-end;color:#fff;background:color-mix(in srgb,var(--speaker-color) 40%,#110e23);border:0;padding:3px 12px}
  [data-side=person] .chat-message-user-bubble {background:color-mix(in srgb,var(--speaker-color) 24%,#151820)!important;color:#fff!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--speaker-color) 42%,transparent)}
 `;
 document.head.append(groupStyle);
+if(typeof Image!=="undefined"){
+  const portrait=new Image();
+  portrait.onload=()=>document.documentElement.classList.add("gwen-portrait");
+  portrait.src="/guest/assets/avatar.png?v=2";
+}
 // Broadcast only a short presence lease. Drafts go to private storage.
 function gwenFloor(doc, room, bus, now = () => performance.now()) {
   const selector = '[data-slot="input-area"] textarea, [data-slot="input-area"] [contenteditable="true"], .chat-screen-form-wrapper textarea, .chat-screen-form-wrapper [contenteditable="true"]';
@@ -93,6 +113,12 @@ function gwenFloor(doc, room, bus, now = () => performance.now()) {
         event.data?.kind !== "collabosm-share") return;
     thread = event.data.id;
     online = false;
+  });
+  window.addEventListener("message",e=>{
+    if(e.origin===location.origin && e.source===parent && e.data?.kind==="gwen-color" && /^#[0-9A-Fa-f]{6}$/.test(e.data.color)){
+      gwenColor=e.data.color;
+      document.documentElement.style.setProperty("--gwen-color",gwenColor);
+    }
   });
   const tab = crypto.randomUUID();
   gwenStreamHeaders = id => thread && (id || gt.activeConversation?.id) === thread &&
@@ -168,7 +194,16 @@ function gwenFloor(doc, room, bus, now = () => performance.now()) {
         body: JSON.stringify({...state, ...result}), cache: "no-store"
       });
       if (!r.ok) return;
-      const {turn, author, context_request, working=[], owner_color} = await r.json();
+      const {turn, author, context_request, working=[], owner_color, history_request, gwen_color} = await r.json();
+      if (gwen_color && gwen_color!==gwenColor && /^#[0-9A-Fa-f]{6}$/.test(gwen_color)){
+        gwenColor=gwen_color;
+        document.documentElement.style.setProperty("--gwen-color",gwenColor);
+      }
+      if(history_request && target===thread && snapshot()?.head===history_request && !snapshot()?.busy){
+        const rows=gwenHistory(gt.activeMessages);
+        await fetch("/control/live/"+target+"/history?tab="+tab+"&head="+encodeURIComponent(history_request),
+           {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(rows)});
+      }
       if(owner_color && /^#[0-9a-f]{6}$/i.test(owner_color) && target===thread && gwenHuman().color===state.owner_color){
         localStorage.setItem("collabosm.profile",JSON.stringify({name:state.owner_name,color:owner_color}));
         parent.postMessage({kind:"gwen-profile-color",thread:target},location.origin);

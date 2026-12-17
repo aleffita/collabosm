@@ -95,6 +95,12 @@ def test_tunnel_isolated_and_watch_only(make_control, monkeypatch):
             assert remote.get(route).status_code == 404
         assert remote.get(guest + "/sync").status_code == 401
         assert "hello" in remote.get(guest + "/sync", headers=spectator).text
+        assert remote.get("/guest/assets/mark.svg").status_code == 200
+        assert remote.get(guest + "/history").status_code == 401
+        path = live + "/history?tab=" + data["tab"] + "&head=a"
+        row = dict(id="a", speaker="Gwen", kind="model", color="#110E3F", text="**hello**")
+        assert c.post(path, json=[row]).status_code == 200
+        assert remote.get(guest + "/history", headers=spectator).json()["messages"] == [row]
         person = {"name": "Bia", "color": "#112233"}
         assert remote.post(guest + "/join", headers=spectator, json=person).status_code == 401
         assert (

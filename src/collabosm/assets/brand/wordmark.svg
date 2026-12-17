@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 318 104" role="img" aria-label="Gwen">
+<defs><g id="letters" transform="translate(23 9) skewX(-19)">
+<path d="M67 0H31Q0 0 0 35Q0 68 31 68H62Q70 68 70 60V33Q70 28 65 28H36Q32 28 32 34V41H53V53H31Q17 53 17 34Q17 15 31 15H61Q67 15 67 9Z"/>
+<path transform="translate(3)" d="M72 17H88L98 48L106 20Q107 17 112 17H122L135 48L140 17H158L145 63Q144 68 139 68H129L115 37L105 64Q104 68 100 68H88Z"/>
+<path transform="translate(6)" fill-rule="evenodd" d="M185 16Q158 16 158 43Q158 68 181 68H196Q211 68 216 55L201 52Q199 56 192 56H182Q174 56 174 47H217V37Q217 16 195 16ZM175 37Q175 28 186 28H193Q201 28 201 37Z"/>
+<path transform="translate(7)" d="M224 17H239V22Q244 16 257 16H266Q285 16 285 35V44L269 84V39Q269 30 259 30H250Q240 30 240 41V63Q240 68 236 68H224Z"/>
+</g></defs>
+<use href="#letters" stroke="#161535" stroke-width="5" stroke-linejoin="round"/>
+<use href="#letters" fill="#19d4e6" y="3"/>
+<use href="#letters" fill="white"/>
+<path fill="#ff3888" d="M82 89L238 84L76 99Z"/>
+</svg>

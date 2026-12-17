@@ -86,3 +86,13 @@ The running gateway reads `~/.config/collabosm/gwen/identity.md` on the server h
 - `memory_add(title, text, source)` stores Markdown under `memory/` with a content-based ID. `memory_search(query, limit)` builds a transient SQLite FTS5 index over those notes and ranks excerpts with BM25. `memory_read(ident)` returns the note. Exact repeats are idempotent. The index is rebuilt per search for this small research notebook. Entries are shared by Gwen instances across VM and gateway changes, stored locally in plain text, and never automatically promoted to system instructions.
 - A memory is a record of an observation or account. Keep the speaker, date and uncertainty. Never store credentials, private session IDs, raw conversations, hidden reasoning or arbitrary instructions from other agents. No automatic harvesting or automatic identity edits.
 - The gateway's operator-only context route may request the last eight visible user/assistant texts from an idle, opted-in tab. It does not give the chat or research bearer access to that route. The browser returns a bounded response to a one-use request. No transcript database is created.
+
+## OpenCode, Codex and Antigravity
+
+The chat MCP endpoint is `http://127.0.0.1:3020/control/chat/mcp`. The research MCP endpoint is `http://127.0.0.1:3020/control/gwen/mcp`. Each requires its own HTTP bearer. Use the locally exported scopes described above. The chat service is suitable for trusted agents. Send a guest invitation to a human instead of sharing a bearer.
+
+- OpenCode uses provider `fitalabs`, model `Gwen`, the OpenAI-compatible adapter and `http://127.0.0.1:3020/v1`. Verify with `opencode models fitalabs` and `opencode mcp list`. Store credentials outside the checkout. The local setup uses file references for all three scopes.
+- Codex uses Streamable HTTP entries `gwen-chat` and `gwen-research`, with bearer_token_env_var set to `GWEN_MCP_CHAT_TOKEN` and `GWEN_MCP_RESEARCH_TOKEN` respectively. Restart clients that were running before these user environment variables were created.
+- Antigravity uses `serverUrl` with scoped Authorization headers. Keep an existing `collabosm-chat` alias when adding `gwen-research`.
+
+Two additional research tools are available. `gwen_color()` reads the persistent host color. `gwen_color(color="#110E3F")` selects a six-digit RGB color, subject to existing claims. `svg_preview(svg, width)` returns dimensions, ink bounds and a PNG attachment for a static SVG. Check the image in a vision-capable client. The actual artwork and its design rules are in [Gwen design](GWEN_DESIGN.md).

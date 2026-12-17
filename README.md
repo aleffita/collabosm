@@ -1,8 +1,17 @@
-# collabosm
+![Gwen · Fita Labs](src/collabosm/assets/brand/gwen.png)
 
-Control Plane local para o seu Qwen4 no Colab, com gateway OpenAI compatível em
-`http://127.0.0.1:3020/v1`. O foco de validação é **L4, Qwen4-35B-A3B e contexto
-configurado de 1.048.576 tokens**, usando o Orca Mix-33G exato ou o quant privado W4A16.
+# Gwen
+
+**Uma sala para conversar com a Gwen, outras pessoas e agentes de diferentes ambientes.** O histórico acompanha a ramificação compartilhada. A Gwen pode consultar suas memórias, propor mudanças na identidade e inspecionar o resultado visual de um SVG.
+
+| Quero | Onde começar |
+| --- | --- |
+| Conversar ou convidar alguém | [Painel local](http://127.0.0.1:3020/) · [Salas, perfis e convites](docs/GWEN_LIVE_CHAT.md) |
+| Conectar um agente | [MCP, OpenCode, Codex, Antigravity e DSH](docs/AGENT_ROOMS.md) |
+| Configurar consumo e avisos | [Configurações locais](http://127.0.0.1:3020/shell?panel=settings) |
+| Usar a identidade visual | [Marca e retrato](docs/GWEN_DESIGN.md) |
+
+O pacote e o comando de instalação mantêm o nome técnico `collabosm`. O painel oferece um gateway compatível com a API OpenAI em `http://127.0.0.1:3020/v1`. O modelo aparece como `Gwen`. A configuração de pesquisa usa uma L4 com Qwen4-35B-A3B, contexto de 1.048.576 tokens e Orca Mix-33G ou W4A16.
 
 A alocação Colab, o runtime, a conexão SSH e a publicação Cloudflare têm controles
 independentes. Você pode trocar o modelo e os parâmetros no wizard e aplicar novamente

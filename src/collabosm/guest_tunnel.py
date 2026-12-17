@@ -26,13 +26,13 @@ class GuestTunnel:
         @self.app.middleware("http")
         async def limited(request: Request, call_next):
             path = request.url.path
-            if path != "/guest":
+            if path != "/guest" and not path.startswith("/guest/assets/"):
                 parts = path.split("/")
                 if (
                     len(parts) != 4
                     or parts[1] != "guest"
                     or parts[2] not in self.rooms
-                    or parts[3] not in ("sync", "join", "send", "typing")
+                    or parts[3] not in ("sync", "join", "send", "typing", "history")
                 ):
                     return Response(status_code=404)
             if request.method == "POST":

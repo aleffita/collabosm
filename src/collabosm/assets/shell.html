@@ -5,17 +5,18 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="color-scheme" content="dark" />
     <title>Gwen · Painel</title>
-    <link rel="icon" type="image/svg+xml" href="/collabosm-icon.svg" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA4MCA4MCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJHd2VuIj4KPHJlY3Qgd2lkdGg9IjgwIiBoZWlnaHQ9IjgwIiByeD0iMTkiIGZpbGw9IiMxNjE1MzUiLz4KPHBhdGggZmlsbD0iI2ZmZmZmZiIgZD0iTTY4IDE0SDQxQzI3IDE0IDE4IDIzIDEyIDM5IDYgNTYgMTIgNjMgMjUgNjNINDlRNTYgNjMgNTkgNTZMNjcgMzZRNjkgMzEgNjMgMzFINDNRMzkgMzEgMzcgMzVMMzQgNDFINTFMNDYgNTJIMjhRMjAgNTIgMjUgMzlRMzAgMjUgNDAgMjVINTlRNjMgMjUgNjUgMjFaIi8+CjxwYXRoIGZpbGw9IiNmZjM4ODgiIGQ9Ik0yMyA2N0w1OCA2NUwyMSA3M1oiLz48cGF0aCBmaWxsPSIjMzJlMWViIiBkPSJNNjAgNTRMNjkgNDRMNjQgNTZINjlMNTQgNjlMNjIgNTZaIi8+Cjwvc3ZnPgo=" />
     <link rel="stylesheet" href="/control.css?v=gwen-3" />
     <script src="/control.js?v=gwen-3" defer></script>
   </head>
   <body>
     <header class="topbar">
-      <div class="brand"><img src="/collabosm-icon.svg" alt="" />Gwen</div>
+      <div class="brand"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA4MCA4MCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJHd2VuIj4KPHJlY3Qgd2lkdGg9IjgwIiBoZWlnaHQ9IjgwIiByeD0iMTkiIGZpbGw9IiMxNjE1MzUiLz4KPHBhdGggZmlsbD0iI2ZmZmZmZiIgZD0iTTY4IDE0SDQxQzI3IDE0IDE4IDIzIDEyIDM5IDYgNTYgMTIgNjMgMjUgNjNINDlRNTYgNjMgNTkgNTZMNjcgMzZRNjkgMzEgNjMgMzFINDNRMzkgMzEgMzcgMzVMMzQgNDFINTFMNDYgNTJIMjhRMjAgNTIgMjUgMzlRMzAgMjUgNDAgMjVINTlRNjMgMjUgNjUgMjFaIi8+CjxwYXRoIGZpbGw9IiNmZjM4ODgiIGQ9Ik0yMyA2N0w1OCA2NUwyMSA3M1oiLz48cGF0aCBmaWxsPSIjMzJlMWViIiBkPSJNNjAgNTRMNjkgNDRMNjQgNTZINjlMNTQgNjlMNjIgNTZaIi8+Cjwvc3ZnPgo=" alt="" /><img class="wordmark" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMTggMTA0IiByb2xlPSJpbWciIGFyaWEtbGFiZWw9Ikd3ZW4iPgo8ZGVmcz48ZyBpZD0ibGV0dGVycyIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjMgOSkgc2tld1goLTE5KSI+CjxwYXRoIGQ9Ik02NyAwSDMxUTAgMCAwIDM1UTAgNjggMzEgNjhINjJRNzAgNjggNzAgNjBWMzNRNzAgMjggNjUgMjhIMzZRMzIgMjggMzIgMzRWNDFINTNWNTNIMzFRMTcgNTMgMTcgMzRRMTcgMTUgMzEgMTVINjFRNjcgMTUgNjcgOVoiLz4KPHBhdGggdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMykiIGQ9Ik03MiAxN0g4OEw5OCA0OEwxMDYgMjBRMTA3IDE3IDExMiAxN0gxMjJMMTM1IDQ4TDE0MCAxN0gxNThMMTQ1IDYzUTE0NCA2OCAxMzkgNjhIMTI5TDExNSAzN0wxMDUgNjRRMTA0IDY4IDEwMCA2OEg4OFoiLz4KPHBhdGggdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNikiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0iTTE4NSAxNlExNTggMTYgMTU4IDQzUTE1OCA2OCAxODEgNjhIMTk2UTIxMSA2OCAyMTYgNTVMMjAxIDUyUTE5OSA1NiAxOTIgNTZIMTgyUTE3NCA1NiAxNzQgNDdIMjE3VjM3UTIxNyAxNiAxOTUgMTZaTTE3NSAzN1ExNzUgMjggMTg2IDI4SDE5M1EyMDEgMjggMjAxIDM3WiIvPgo8cGF0aCB0cmFuc2Zvcm09InRyYW5zbGF0ZSg3KSIgZD0iTTIyNCAxN0gyMzlWMjJRMjQ0IDE2IDI1NyAxNkgyNjZRMjg1IDE2IDI4NSAzNVY0NEwyNjkgODRWMzlRMjY5IDMwIDI1OSAzMEgyNTBRMjQwIDMwIDI0MCA0MVY2M1EyNDAgNjggMjM2IDY4SDIyNFoiLz4KPC9nPjwvZGVmcz4KPHVzZSBocmVmPSIjbGV0dGVycyIgc3Ryb2tlPSIjMTYxNTM1IiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KPHVzZSBocmVmPSIjbGV0dGVycyIgZmlsbD0iIzQwYzVkYSIgeT0iMiIvPgo8dXNlIGhyZWY9IiNsZXR0ZXJzIiBmaWxsPSJ3aGl0ZSIvPgo8cGF0aCBmaWxsPSIjZmYzODg4IiBkPSJNODIgODlMMjM4IDg0TDc2IDk5WiIvPgo8L3N2Zz4K" alt="Gwen" /></div>
       <nav class="topnav" aria-label="Navegação principal">
         <a href="/shell?panel=session" data-nav="setup" class="active">Sessão</a>
         <a href="/shell?panel=history" data-nav="history">Atividade</a>
         <a href="/shell?panel=keys" data-nav="keys">Acesso</a>
+        <a href="/shell?panel=settings" data-nav="settings">Configurações</a>
         <button data-nav="chat">Conversa</button>
         <button id="live-toggle" hidden>Conectar API</button>
         <button id="invite-open" hidden>Convidar</button>
@@ -31,7 +32,7 @@
       Servidor local indisponível. A alocação pode continuar ativa.
       <button class="quiet" data-action="retry">Tentar novamente</button>
     </div>
-    <div id="gwen-live-info" hidden aria-live="polite"><span id="gwen-service"></span><span id="gwen-working"></span></div>
+    <div id="gwen-live-info" hidden aria-live="polite"><span id="gwen-service"></span><span id="gwen-working"></span><button id="dismiss-notice" class="quiet" hidden aria-label="Dispensar aviso">×</button></div>
     <main id="app" class="workspace">
       <div class="empty">Conectando à Gwen…</div>
     </main>
@@ -55,7 +56,7 @@
     </dialog>
     <dialog id="invite-dialog">
       <header><h2>Convidar para a conversa</h2><button id="invite-close" class="quiet">Fechar</button></header>
-      <p>O convidado vê a última troca e acompanha a conversa ao vivo. O histórico completo fica nesta aba.</p>
+      <p>Quem receber o link poderá ler as mensagens anteriores desta ramificação e acompanhar as próximas. Rascunhos e arquivos anexos ficam de fora.</p>
       <div class="invite-options">
         <button class="secondary" id="invite-local">Abrir com outro perfil neste computador</button>
         <button class="primary" id="invite-cloud">Gerar links pela Cloudflare</button>

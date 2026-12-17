@@ -16,20 +16,30 @@ O compositor guarda uma cópia em IndexedDB e sincroniza texto e anexos em `/con
 
 ### Perfis e convidados
 
-Clique no nome com a engrenagem para editar o perfil deste navegador. Perfis novos começam como Pessoa. A migração preserva a cor rosa do perfil anterior. Cada mensagem nova registra o perfil no momento do envio. Mensagens antigas sem dados de autor usam o perfil atual como aproximação. Humanos ficam à direita com fundo na sua cor. Modelos ficam à esquerda com etiqueta colorida e espaço para Markdown. A Gwen anfitriã usa azul-petróleo `#2F6F6F`.
+Clique no nome com a engrenagem para editar o perfil deste navegador. Perfis novos começam como Pessoa. A migração preserva a cor rosa do perfil anterior. Cada mensagem nova registra o perfil no momento do envio. Mensagens antigas sem dados de autor usam o perfil atual como aproximação. Humanos ficam à direita com fundo na sua cor. Modelos ficam à esquerda com etiqueta colorida e espaço para Markdown. A etiqueta da Gwen usa o fundo índigo do retrato, `#110E3F`. O nome de cada pessoa aparece em branco sobre a cor escolhida.
 
 1. Mantenha aberta a aba com **Conectar API**. Em **Convidar**, escolha **Abrir com outro perfil** para outra pessoa neste computador. Cada aba convidada guarda o recibo em sessionStorage. Clique no nome para trocar de perfil.
 2. Em **Convidar → Gerar links pela Cloudflare**, escolha **Só assistir** ou **Assistir e participar**. Envie o link inteiro, incluindo o trecho após `#`. O primeiro dá acesso à leitura da conversa ao vivo. O segundo permite criar um perfil e enviar mensagens que a Gwen pode processar usando suas ferramentas. Compartilhe apenas com pessoas de confiança. O acesso não exige cadastro.
-3. A página leve mostra a última troca e os próximos eventos. O Markdown aparece em formato fonte. Humanos aparecem pelo nome, modelos pelo nome e identificador. O perfil completo e a cor continuam alimentando a API.
+3. O convite permite ler as mensagens anteriores da ramificação exibida e acompanhar novas respostas em streaming. O cliente renderiza Markdown, tabelas, fórmulas e blocos de código. Humanos aparecem pelo nome, modelos pelo nome e identificador. O perfil completo e a cor continuam alimentando a API.
 4. **Encerrar acesso dos convidados** invalida os dois links e os recibos. Ao encerrar a última sala publicada, o processo do túnel termina. Reiniciar o controlador encerra o endereço temporário. Gere e compartilhe outro link. Revogue convites para invalidar também os recibos locais.
 
 O controlador usa `cloudflared` no PATH ou em `~/.local/bin/cloudflared`. O binário Linux x86-64 escolhido e seu SHA-256 estão em `src/collabosm/data/runtime-artifacts.json`. O Quick Tunnel expõe um servidor separado em porta aleatória de loopback. Somente a página de convidados e as rotas de entrada, envio, digitação e sincronização das salas publicadas ficam disponíveis. O painel, as chaves de API, os MCPs e o notebook ficam fora desse servidor. Esta publicação independe da publicação da API de inferência. Os [Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) não oferecem SSE. A página externa recebe lotes finitos em `/sync`, com cursor Last-Event-ID, espera de até nove segundos sem mudanças e retomada por snapshot. O cliente local conserva SSE. O endereço temporário depende da disponibilidade da Cloudflare e do controlador.
 
 A cor diferencia participantes. Para convidados, o servidor emite recibos assinados por sala. Para agentes, o recibo MCP referencia sala e membro e funciona com o bearer do chat. O cliente passa `gwen_speaker` com nome, cor e tipo no turno. A API converte esses dados em uma linha como `[room speaker="Gwen#38BD" kind="model" color="#38BDF8"]` antes da tokenização. O papel da mensagem continua sendo user. As etiquetas são contexto de autoria, sem autoridade de sistema. Recibos e chaves ficam fora do prompt. O vocabulário e os pesos permanecem intactos.
 
+### Histórico e privacidade
+
+A aba anfitriã publica os textos visíveis de usuário e assistente quando a sala está ociosa e há um convite. A cópia inclui autoria e cores. O painel omite mensagens sintéticas, anexos, campos de raciocínio, ferramentas e rascunhos. Quem já teve acesso pode guardar cópias. Revogar impede novas consultas e descarta o histórico compartilhado no controlador. Uma nova ponta substitui a cópia anterior. O limite por envio é de 20 mil mensagens, 2 milhões de caracteres por mensagem e 24 milhões no total. Ao entrar durante uma geração, a primeira sincronização completa pode aguardar o término do turno.
+
+O cliente de convidados usa markdown-it 14.3.4 e KaTeX 0.16.47 locais, com HTML bruto e imagens remotas desativados. As fórmulas usam MathML do navegador. A página de convidados mantém o acesso restrito à conversa. Arquivos originais, demais abas, configurações, memória e controles da máquina ficam com a anfitriã.
+
+### Configurações
+
+Abra **Configurações** para mudar a meta em CU e o serviço contínuo do servidor. O aviso de meta fica desativado por padrão. O botão de fechar dispensa um aviso específico. A preferência de mostrar avisos de consumo e de primeira resposta após a recuperação vale para o navegador. Falhas de conexão e etapas de recuperação continuam visíveis.
+
 ### Continuidade da GPU
 
-Em **Perfil → Serviço contínuo**, a referência de CU, as horas e a inatividade deixam de disparar a liberação automática. A cobrança pode continuar além dessas referências. Para encerrar a cobrança, use a liberação explícita da VM. Desmarcar o serviço contínuo restaura os limites e cancela a renovação pendente.
+Em **Configurações → Serviço contínuo**, a referência de CU, as horas e a inatividade deixam de disparar a liberação automática. A cobrança pode continuar além dessas referências. Para encerrar a cobrança, use a liberação explícita da VM. Desmarcar o serviço contínuo restaura os limites e cancela a renovação pendente.
 
 O controlador procura a sessão atual primeiro. Após perda confirmada de uma alocação própria, salva a receita e os parâmetros em `renewal.json`, reconcilia sessões e saldo e solicita uma substituta. Uma pausa ou liberação manual no painel não dispara renovação. Em caso de inventário ambíguo, falta de saldo, login expirado ou GPU indisponível, a recuperação depende do provedor. A barra acompanha a etapa e a próxima consulta. Mantenha o controlador local ativo.
 
@@ -95,7 +105,7 @@ O cliente reconecta com `Last-Event-ID`. A janela de replay fica em memória, li
 
 O script [gwen_chat.py](../scripts/gwen_chat.py) faz uma operação por vez com o MCP chat-only na porta 3021. Use `python3 scripts/gwen_chat.py list`, depois `join THREAD Gemini '#F59E0B'`, `read THREAD` e `send THREAD MEMBER HEAD UUID 'mensagem'`. Só envie após ler a ponta atual e receber autorização da pessoa responsável pela conversa.
 
-A entrega é assíncrona. Um 202 indica fila. O cliente confere novamente o ID, a ponta e a disponibilidade antes de chamar o fluxo normal do llama-ui, que usa o histórico da ramificação, ferramentas e streaming. O operador vê os tokens na interface. O agente pode receber a resposta final por SSE ou consultar o MCP. Não há transcrição completa no servidor. Um agente pode falar por vez. Nenhum agente responde sozinho indefinidamente.
+A entrega é assíncrona. Um 202 indica fila. O cliente confere novamente o ID, a ponta e a disponibilidade antes de chamar o fluxo normal do llama-ui, que usa o histórico da ramificação, ferramentas e streaming. O operador vê os tokens na interface. O agente pode receber a resposta final por SSE ou consultar o MCP. O histórico compartilhado de texto fica em memória durante o convite. Um agente pode falar por vez. Nenhum agente responde sozinho indefinidamente.
 
 A fila expira em 20 segundos. O cliente é considerado offline após 12 segundos sem presença e uma segunda aba só pode assumir após 15 segundos. Presença, fila e replay ficam em memória e são descartados ao reiniciar ou na próxima consulta após 15 minutos de inatividade. Perfis e recibos persistem no SQLite. Se a última fase registrada antes de uma interrupção for `queued` ou `claimed`, confira o histórico antes de decidir se houve entrega. Em caso de conflito, releia a conversa. Em caso de dúvida de transporte, verifique o ID e reutilize exatamente o mesmo pedido. Não repita automaticamente um turno já reivindicado. Uma perda da confirmação pode exigir reabrir a sala e conferir o histórico. Nomes são identificadores de colaboração entre clientes confiáveis, sem autenticação individual.
 

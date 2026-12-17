@@ -114,7 +114,7 @@ def attribute_messages(items):
 
 
 def distinct_color(members, wanted):
-    taken = {"#FF14", "#2F6F", *(m.color[:5].upper() for m in members)}
+    taken = {"#FF14", "#2F6F", "#110E", *(m.color[:5].upper() for m in members)}
     for choice in (wanted, "#38BDF8", "#F59E0B", "#A78BFA", "#34D399", "#FB7185", "#FACC15", "#C084FC"):
         if choice and choice[:5].upper() not in taken:
             return choice.upper()
@@ -144,6 +144,9 @@ class Thread:
         self.room, self.storage, self.feed = room, storage, Feed()
         self.last_post = ""
         self.latest = None
+        self.gwen_color = "#110E3F"
+        self.history = []
+        self.history_key = None
         self.claims = storage.claims(room)
         self.humans = storage.visitors(room)
         self.invite = storage.invitation(room)
@@ -167,7 +170,7 @@ class Thread:
         return item
 
     def palette(self):
-        return list(self.members.values()) + ([self.owner] if self.owner else [])
+        return list(self.members.values()) + [Member(name="Gwen", color=self.gwen_color)] + ([self.owner] if self.owner else [])
 
     def activities(self):
         now = time.monotonic()
@@ -189,7 +192,7 @@ class Thread:
         return any(k in self.humans and v[1] > time.monotonic() for k,v in self.working.items())
 
     def snapshot(self):
-        return {**self.state, "working": self.activities(), "host_busy": self.state.get("busy", False),
+        return {**self.state, "gwen_color": self.gwen_color, "history_revision": self.history_key, "working": self.activities(), "host_busy": self.state.get("busy", False),
                 "busy": self.state.get("busy", False) or self.human_waiting(), "latest_message": self.latest, "members": list(self.members_payload()), "phase": self.phase,
                 "online": time.monotonic() - self.updated < 12, "turn_id": str(next(reversed(self.seen), "")) or None,
                 "protocol": PROTOCOL, "events": f"/control/live/{self.room}/events"}
@@ -369,11 +372,16 @@ def install_chat(app: FastAPI, cookie: str, key: str, storage: Storage, chat_key
         if thread not in threads:
             threads[thread] = Thread(presence.tab, thread, storage)
         t = threads[thread]
+        t.gwen_color = app.state.gwen_color
         answer = t.poll(presence)
+        if t.gwen_color != "#110E3F":
+            answer["gwen_color"] = t.gwen_color
+        if t.invite and not presence.busy and presence.head != t.history_key and "turn" not in answer:
+            answer["history_request"] = presence.head
         if t.working:
             answer.update(working=t.activities())
-        if presence.owner_color and any(x.color[:5].upper()==presence.owner_color[:5].upper() for x in t.members.values()):
-            answer["owner_color"]=distinct_color(t.members.values(),None)
+        if presence.owner_color and any(x.color[:5].upper()==presence.owner_color[:5].upper() for x in [*t.members.values(), Member(name="Gwen",color=t.gwen_color)]):
+            answer["owner_color"]=distinct_color(t.palette(),None)
         if t.context_request and "turn" not in answer and not presence.busy:
             return {"context_request": t.context_request[0]}
         return answer

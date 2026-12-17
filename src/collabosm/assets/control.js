@@ -3,7 +3,7 @@ const uiRevision = document.querySelector?.('meta[name="collabosm-ui"]')?.conten
 let needsReload = false;
 const panelParams = new URLSearchParams(location.search);
 const panelView = panelParams.get("panel");
-const initialPanel = ["session", "history", "keys"].includes(panelView) ? panelView : null;
+const initialPanel = ["session", "history", "keys", "settings"].includes(panelView) ? panelView : null;
 const resumeRoom = /^[a-f0-9-]{36}$/i.test(panelParams.get("room")) ? panelParams.get("room") : null;
 const liveId = !initialPanel && location.pathname === "/" ? panelParams.get("live") : null;
 let sharedThread = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(liveId) ? liveId : null;
@@ -641,6 +641,7 @@ function render() {
     }
     return;
   }
+  if(view==="settings"){if(!$("preferences"))app.innerHTML=settingsPage();return;}
   app.innerHTML =
     view === "history"
       ? activityPage()
@@ -675,6 +676,7 @@ async function refresh(force = false) {
       r.served_id = display(r.served_id);
     }
     state = next;
+    if(next.gwen_color)chatFrame()?.postMessage({kind:"gwen-color",color:next.gwen_color},location.origin);
     if (uiRevision && next.ui_revision && uiRevision !== next.ui_revision && !busy &&
         !next.active_requests && !document.querySelector("dialog[open]") &&
         !["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)) {
@@ -810,6 +812,19 @@ document.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-action]");
   if (!button || busy) return;
   const action = button.dataset.action;
+  if(action==="profile-open"){$("chat-profile").click();return;}
+  if(action==="save-prefs"){
+    const amount=Number($("pref-cu").value),continuous=$("pref-continuous").checked;
+    if(!Number.isFinite(amount)||amount<=0){toast("Escolha uma meta positiva.");return;}
+    const notice=$("pref-notice").checked, prefill=$("pref-prefill").checked;
+    const changed=amount!==state.budget_cu||continuous!==state.continuous;
+    if(changed && !continuous && state.allocation && !confirm("Os limites voltam a valer e a VM pode ser liberada. Continuar?"))return;
+    if(changed && !(await post("/control/preferences",{budget_cu:amount,continuous}))?.ok)return;
+    localStorage.setItem("gwen.showBudget",notice?"on":"off");
+    localStorage.setItem("gwen.prefill",prefill?"on":"off");
+    localStorage.removeItem("gwen.noticeClosed");
+    await refresh(true);toast("Configurações salvas.");return;
+  }
   if (action === "model") {
     if (cfg.model !== button.dataset.value) chooseModel(button.dataset.value);
     render();
@@ -1177,6 +1192,21 @@ if (identityDialog) {
   $("gwen-panel").onclick=()=>{identityDialog.showModal();void view("identity");};
 }
 let workers=[],workersDeadline=0;
+function settingsPage() {
+  const check=(id,value)=>`<input id="${id}" class="switch" type="checkbox" ${value?"checked":""}>`;
+  return `<section id="preferences" class="surface"><div class="eyebrow">GWEN · CONFIGURAÇÕES</div>
+    <h1>Sessão e avisos</h1>
+    <p class="intro">Consumo registrado de ${num(state.cu_used,2)} CU nesta rodada.</p>
+    <div class="settings">
+    ${setting("Meta em CU","Em serviço contínuo, a meta ajuda a acompanhar o consumo.",`<input id="pref-cu" aria-label="Meta em CU" class="field number" type="number" min="0.01" step="0.01" value="${state.budget_cu}">`)}
+    ${setting("Avisar ao atingir a meta","Mostra um aviso dispensável neste navegador.",check("pref-notice",showBudget()))}
+    ${setting("Avisar sobre a primeira resposta","Explica a demora do primeiro processamento após recuperar a GPU.",check("pref-prefill",localStorage.getItem("gwen.prefill")!=="off"))}
+    ${setting("Serviço contínuo","Mantém a cobrança além da meta e recupera a sessão após perda da VM. Desligar restaura os limites e pode liberar a GPU.",check("pref-continuous",state.continuous))}
+    ${setting("Perfil de conversa","Ajuste seu nome e sua cor.",'<button class="secondary" data-action="profile-open">Editar perfil</button>')}
+    </div><footer class="actions"><button class="primary" data-action="save-prefs">Salvar configurações</button></footer>
+    </section>`;
+}
+function showBudget(){return localStorage.getItem("gwen.showBudget")==="on";}
 function renderRoomBar(){
   const service=$("gwen-service"),work=$("gwen-working"),bar=$("gwen-live-info");
   if(!service || !work || !bar || !state || !document.body)return;
@@ -1191,10 +1221,18 @@ function renderRoomBar(){
       " · Seu chat continua aqui.";
   }else if(state.continuous && state.stage==="ready" && state.link?.ok===false)
     message="Reconectando ao runtime · Conferindo a VM antes de pedir outra.";
-  else if(state.restored_at && Date.now()/1000-state.restored_at < 240)
+  else if(localStorage.getItem("gwen.prefill")!=="off" && state.restored_at && Date.now()/1000-state.restored_at < 240)
     message="Gwen disponível · A primeira resposta pode levar mais tempo para processar o histórico.";
-  else if(state.continuous && state.cu_left===0)
+  else if(showBudget() && state.continuous && state.cu_left===0)
     message="Referência de CU alcançada · Serviço contínuo ativo. A cobrança continua.";
+  const close=$("dismiss-notice");
+  const dismissible=message && !state.renewal && (message.startsWith("Referência")||message.startsWith("Gwen disponível"));
+  const key=message+":"+state.budget_cu+":"+(state.restored_at||state.allocation?.session);
+  if(dismissible && localStorage.getItem("gwen.noticeClosed")===key)message="";
+  if(close){
+    close.hidden=!dismissible||!message;
+    close.onclick=()=>{localStorage.setItem("gwen.noticeClosed",key);renderRoomBar();};
+  }
   service.textContent=message;
   if(Date.now()>workersDeadline || view!=="chat" || sharedThread!==visibleThread)workers=[];
   work.replaceChildren();
@@ -1287,7 +1325,7 @@ if (profileDialog) {
     if(!/^[\p{L}\p{N}][\p{L}\p{N} _.-]{0,31}$/u.test(name)){
       note.textContent="Escolha um nome de até 32 caracteres com letras ou números.";return;
     }
-    if(color.slice(0,5).toUpperCase()==="#2F6F"){note.textContent="Essa cor identifica a Gwen. Escolha outra.";return;}
+    if(color.slice(0,5).toUpperCase()===(state.gwen_color||"#110E3F").slice(0,5)){note.textContent="Essa cor identifica a Gwen. Escolha outra.";return;}
     const continuous=$("profile-continuous").checked;
     if(continuous!==!!state?.continuous){
       const result=await post("/control/preferences",{continuous});

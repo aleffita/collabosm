@@ -423,7 +423,19 @@ def create_app(
     cfg = settings or control.settings
     commands = VMCommands(control)
     notebook = Notebook()
-    research = research_mcp(commands, notebook)
+    def appearance(color):
+        rooms = list(app.state.chat_rooms.values())
+        if color and any(m.color[:5].upper()==color[:5].upper() for t in rooms for m in t.palette()):
+            raise ValueError("This color is already taken")
+        chosen = notebook.color(color)
+        app.state.gwen_color = chosen
+        for t in rooms:
+            if chosen != t.gwen_color:
+                t.gwen_color = chosen
+                t.feed.emit("color", {"gwen_color":chosen})
+        return chosen
+
+    research = research_mcp(commands, notebook, appearance)
     tools_app = research.streamable_http_app(stateless_http=True)
     tools_app.mount("/legacy", research.sse_app())
 
@@ -439,6 +451,7 @@ def create_app(
                 instance.state.upstream = None
 
     app = FastAPI(title="Gwen", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app.state.gwen_color = notebook.color()
     app.state.control = control
     app.state.settings = cfg
     # A controller reload must not sign out open tabs. Use a separate
@@ -592,6 +605,7 @@ def create_app(
     def control_status(request: Request) -> JSONResponse:
         status = control.status()
         status["display_model"] = _display_model(status.get("live_model"))
+        status["gwen_color"] = app.state.gwen_color
         status["ui_revision"] = manifest()["ui"]
         response = JSONResponse(status, headers={"Cache-Control": "no-store"})
         if request.headers.get("sec-fetch-site") == "same-origin":
@@ -905,7 +919,10 @@ def create_app(
                                 payload["model"] = model
                             attribute_messages(payload.get("input" if path.endswith("/responses") else "messages"))
                             if _is_qwen4(payload.get("model")) or (model and (status.get("runtime_configuration") or {}).get("ENGINE") == "basalt-qwen4"):
-                                apply_identity(payload, path.endswith("/responses"), notebook.identity()["identity"])
+                                identity = notebook.identity()["identity"]
+                                for phrase in ("petrol blue #2F6F6F", "indigo #110E3F"):
+                                    identity = identity.replace(phrase, "current chat color " + app.state.gwen_color)
+                                apply_identity(payload, path.endswith("/responses"), identity)
                             control.note_outgoing_model(payload.get("model"))
                             runtime = status.get("runtime_configuration") or {}
                             tools = payload.get("tools")

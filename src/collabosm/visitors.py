@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import hmac
 import json
+import re
 import secrets
 import time
 from uuid import UUID, uuid4
@@ -16,6 +17,14 @@ from pydantic import BaseModel, Field
 
 from collabosm.config import ASSETS_DIR
 from collabosm.guest_tunnel import GuestTunnel
+
+
+class PublicMessage(BaseModel):
+    id: str = Field(min_length=1, max_length=128)
+    speaker: str = Field(max_length=48)
+    kind: str = Field(pattern="^(model|human)$")
+    color: str = Field(pattern="^#[0-9A-Fa-f]{6}$")
+    text: str = Field(max_length=2_000_000)
 
 
 class Post(BaseModel):
@@ -67,6 +76,8 @@ def visitors(app, storage, threads, guard):
         if t:
             t.invite = token
             if revoke:
+                t.history = []
+                t.history_key = None
                 t.feed.signal.set()
                 t.feed.emit("closed_invitation", {})
         if revoke:
@@ -87,6 +98,47 @@ def visitors(app, storage, threads, guard):
             "watch": f"{base}/guest#{thread}/{signature(token, 'watch')}/watch",
             "join": f"{base}/guest#{thread}/{token}/join",
         }
+
+    @public.get("/guest/assets/{name}")
+    async def asset(name: str):
+        if name in {"avatar.png", "mark.svg", "wordmark.svg", "gwen.png"}:
+            path = ASSETS_DIR / "brand" / name
+        elif name in {"markdown-it.min.js", "katex.min.js", "render.js"}:
+            path = ASSETS_DIR / "guest" / name
+        else:
+            raise HTTPException(404)
+        return FileResponse(path)
+
+    @app.post("/control/live/{thread}/history")
+    async def publish_history(
+        thread: UUID, tab: UUID, request: Request, head: str, rows: list[PublicMessage]
+    ):
+        guard(request, True)
+        t = room(thread)
+        if not t.invite or t.tab != tab or t.state.get("head") != head or t.state.get("busy"):
+            raise HTTPException(409, "Branch changed")
+        if len(rows) > 20000 or sum(len(m.text) for m in rows) > 24_000_000:
+            raise HTTPException(413)
+        t.history = [
+            {**m.model_dump(), "text": re.sub(r"<think>.*?(?:</think>|$)", "", m.text, flags=re.S | re.I)}
+            for m in rows
+        ]
+        t.history_key = head
+        t.feed.emit("history", {"revision": head})
+        return {"count": len(t.history)}
+
+    @public.get("/guest/{thread}/history")
+    async def history(thread: UUID, request: Request):
+        t = room(thread)
+        if not t.invite or not secrets.compare_digest(
+            bearer(request).encode(), signature(t.invite, "watch").encode()
+        ):
+            participant(thread, request)
+        return Response(
+            json.dumps({"revision": t.history_key, "messages": t.history}, ensure_ascii=False),
+            media_type="application/json",
+            headers={"Cache-Control": "no-store"},
+        )
 
     @public.get("/guest")
     def page():
