@@ -8,9 +8,10 @@ import shlex
 from typing import Literal
 
 from mcp.server import MCPServer
-from mcp_types import ToolAnnotations
+from mcp_types import ImageContent, TextContent, ToolAnnotations
 
 from collabosm.config import VM_DIR
+from collabosm.gwen_visual import preview
 
 DIAGNOSTICS = {
     "gpu": "nvidia-smi --query-gpu=name,memory.total,memory.used,utilization.gpu --format=csv,noheader",
@@ -33,7 +34,7 @@ async def execute(commands, command):
     raise TimeoutError("VM probe timed out")
 
 
-def research_mcp(commands, notebook):
+def research_mcp(commands, notebook, appearance=None):
     sdk = MCPServer("CollabOSM Gwen", version="0.1.0", instructions=(
         "Inspect the current Colab VM and the on-disk Basalt artifact. Report observations "
         "separately from hypotheses. File samples cannot prove which kernels are running."))
@@ -79,5 +80,18 @@ def research_mcp(commands, notebook):
     async def memory_read(ident: str) -> dict:
         """Read one original Markdown note using its memory_search id."""
         return await asyncio.to_thread(notebook.read, ident)
+
+    @sdk.tool(annotations=read, structured_output=False)
+    async def svg_preview(svg: str, width: int = 512):
+        """Render static SVG to a PNG image for visual inspection. Try both 512 and 32 px. No external resources."""
+        result = await asyncio.to_thread(preview, svg, width)
+        data = result.pop("png")
+        return [TextContent(type="text",text=json.dumps(result)),
+                ImageContent(type="image",mimeType="image/png",data=data)]
+
+    @sdk.tool()
+    async def gwen_color(color: str | None = None) -> dict:
+        """Read Gwen's own chat color. Pass #RRGGBB to persist a freely chosen new host color across sessions."""
+        return {"color": (appearance or notebook.color)(color)}
 
     return sdk

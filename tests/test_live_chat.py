@@ -53,5 +53,5 @@ def test_research_tools(make_control):
             data = next(line[6:] for line in response.text.splitlines() if line.startswith("data: "))
             assert {t["name"] for t in json.loads(data)["result"]["tools"]} == {
                 "vm_diagnostic", "inspect_weight", "memory_search", "memory_read", "memory_add",
-                "identity_read", "identity_propose"}
+                "identity_read", "identity_propose", "svg_preview", "gwen_color"}
             assert cp.local_key not in response.text
