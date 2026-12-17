@@ -141,10 +141,15 @@ def test_grid_library(tmp_path):
             assert p == gain and np.array_equal(words, y)
     outside = Grid(library, headroom=True)
     limit = (2**63 - 1) // (9 * 64 * 265408)
+    # A single impulse gives nonzero Walsh coefficients of magnitude 90.
+    # For exact reconstruction 9*q*gain = 10*m*90 with |q| <= m, so gain >= 100.
+    # Random tiles alone need not exercise headroom for both K2 and K3.
+    tiles = np.vstack((np.zeros((1, 128), dtype=np.int64), w[3:]))
+    tiles[0, 0] = 90
     for k in (2, 3):
-        q, peak = outside(w[3:], k)
-        assert (peak > np.max(abs(exact.walsh(w[3:])), axis=1)).any()
-        for row, words, gain in zip(exact.walsh(w[3:]), q, peak, strict=True):
+        q, peak = outside(tiles, k)
+        assert peak[0] >= 100
+        for row, words, gain in zip(exact.walsh(tiles), q, peak, strict=True):
             y, p = exact.optimal(row, (3**k - 1) // 2, peak_limit=limit)
             assert p == gain and np.array_equal(words, y)
     with pytest.raises(OverflowError):
