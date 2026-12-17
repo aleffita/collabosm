@@ -1,0 +1,251 @@
+[
+  {
+    "opcodes": [
+      "ATOMG.E.EXCH.STRONG.GPU",
+      "BAR.SYNC.DEFER_BLOCKING",
+      "BRA",
+      "BRA.DIV",
+      "BSSY",
+      "BSYNC",
+      "CALL.REL.NOINC",
+      "CS2R",
+      "EXIT",
+      "IADD3",
+      "IADD3.X",
+      "IDP.4A.S8.S8",
+      "IMAD",
+      "IMAD.IADD",
+      "IMAD.MOV",
+      "IMAD.MOV.U32",
+      "IMAD.SHL.U32",
+      "IMAD.U32",
+      "IMAD.WIDE",
+      "IMAD.WIDE.U32",
+      "IMAD.WIDE.U32.X",
+      "IMAD.X",
+      "IMNMX",
+      "ISETP.GE.AND",
+      "ISETP.GE.AND.EX",
+      "ISETP.GE.OR",
+      "ISETP.GE.U32.AND",
+      "ISETP.GE.U32.AND.EX",
+      "ISETP.GT.AND",
+      "ISETP.GT.AND.EX",
+      "ISETP.GT.U32.AND",
+      "ISETP.LT.AND",
+      "ISETP.LT.U32.AND",
+      "ISETP.LT.U32.AND.EX",
+      "ISETP.NE.AND",
+      "ISETP.NE.U32.AND",
+      "LDG.E",
+      "LDG.E.64",
+      "LDG.E.S8",
+      "LDG.E.U8",
+      "LDS",
+      "LDS.64",
+      "LEA",
+      "LEA.HI",
+      "LEA.HI.X",
+      "LEA.HI.X.SX32",
+      "LOP3.LUT",
+      "MOV",
+      "NOP",
+      "POPC",
+      "PRMT",
+      "R2P",
+      "REDUX.MAX.S32",
+      "REDUX.SUM.S32",
+      "RET.REL.NODEC",
+      "S2R",
+      "SEL",
+      "SHF.L.U32",
+      "SHF.L.U64.HI",
+      "SHF.R.S32.HI",
+      "SHF.R.S64",
+      "SHF.R.U32.HI",
+      "SHF.R.U64",
+      "SHFL.BFLY",
+      "SHFL.DOWN",
+      "SHFL.IDX",
+      "STG.E",
+      "STG.E.64",
+      "STG.E.U8",
+      "STS",
+      "STS.64",
+      "UIADD3",
+      "ULDC",
+      "ULDC.64",
+      "WARPSYNC"
+    ],
+    "source": "9e8e7152dd06063d46bc734131c91db79e00e511c5113e98610c1c06a0f985b3",
+    "cubin": "5ffaf40cc657c8ea549c2a219f760e19005d0db8b58a00ac5228e6aa24340dc5",
+    "static_dp4a": {
+      "swiglu": 0,
+      "project_embedded": 8,
+      "project": 8,
+      "embedded": 8,
+      "embed": 0,
+      "centered": 8,
+      "prepare_offset": 0,
+      "single": 8,
+      "pair": 16,
+      "prepare": 0
+    }
+  },
+  {
+    "layer": 0,
+    "expert": 71,
+    "sha256": "47ae599c57e095d9f88dae06810b03c9e7abcc3450264311405125bb0a24a50e",
+    "before": {
+      "matches": 16384,
+      "batch_invariant": true,
+      "snr_db": 20.020782615509095,
+      "cos": 0.9951252245924993
+    },
+    "after": {
+      "matches": 16384,
+      "batch_invariant": true,
+      "snr_db": 20.893185701064496,
+      "cos": 0.9959279924159307
+    },
+    "gate_up_down": [
+      {
+        "blocks": 8192,
+        "peak_max": 15576722,
+        "larger_than_original": 7633,
+        "headroom": true,
+        "improved": 8192,
+        "matches_oracle": 32,
+        "gain_db": 0.4823651558026598,
+        "grid_s": 0.8724729639998259,
+        "sha256": "968454880b205f0231cf850667ee1c0e8ec490df3bf4c2d3e3fa8c0dc878c104"
+      },
+      {
+        "blocks": 8192,
+        "peak_max": 16358906,
+        "larger_than_original": 7612,
+        "headroom": true,
+        "improved": 8191,
+        "matches_oracle": 32,
+        "gain_db": 0.472794122079377,
+        "grid_s": 0.8715311280002425,
+        "sha256": "4775566bfb40e706a9af8335163a2ec38680a0986334d9be869a8c62df731d7e"
+      },
+      {
+        "blocks": 8192,
+        "peak_max": 16748061,
+        "larger_than_original": 7615,
+        "headroom": true,
+        "improved": 8192,
+        "matches_oracle": 32,
+        "gain_db": 0.5264219983854483,
+        "grid_s": 0.8415617219998239,
+        "sha256": "7e236f807499e42eb579ed2608eedb948dfaa25046b6eeddb0cf18b099b787cb"
+      }
+    ]
+  },
+  {
+    "layer": 20,
+    "expert": 71,
+    "sha256": "9ba9978e02d00e49baf90e62943401fb3c3345cc03c625c12177422781bad9b3",
+    "before": {
+      "matches": 16384,
+      "batch_invariant": true,
+      "snr_db": 18.88339129896677,
+      "cos": 0.9936086610634771
+    },
+    "after": {
+      "matches": 16384,
+      "batch_invariant": true,
+      "snr_db": 19.449194904507753,
+      "cos": 0.9943130609978865
+    },
+    "gate_up_down": [
+      {
+        "blocks": 8192,
+        "peak_max": 13904423,
+        "larger_than_original": 7596,
+        "headroom": true,
+        "improved": 8192,
+        "matches_oracle": 32,
+        "gain_db": 0.47390703614245766,
+        "grid_s": 0.872024591999434,
+        "sha256": "aa1c560017ff1e5a1023566a64436a91627cb1283720c2bd583ed78ae5a2db83"
+      },
+      {
+        "blocks": 8192,
+        "peak_max": 14705786,
+        "larger_than_original": 7606,
+        "headroom": true,
+        "improved": 8192,
+        "matches_oracle": 32,
+        "gain_db": 0.47653021928934947,
+        "grid_s": 0.8728216489998886,
+        "sha256": "d6b8b3901412155973000bfc8e81f4fd4a73f78b3216f76ac1a47abc0783b50f"
+      },
+      {
+        "blocks": 8192,
+        "peak_max": 16214680,
+        "larger_than_original": 7581,
+        "headroom": true,
+        "improved": 8192,
+        "matches_oracle": 32,
+        "gain_db": 0.5154162437362891,
+        "grid_s": 0.8406797589996131,
+        "sha256": "d86cb4671661b9ccf5e49a9a82e1ce9121a1ae0b9f727c88bb84c060370140b2"
+      }
+    ]
+  },
+  {
+    "layer": 39,
+    "expert": 71,
+    "sha256": "f902a382e2415160f3a2f9beccc5b9b74180df6ad2c3486af55712d11a982d5a",
+    "before": {
+      "matches": 16384,
+      "batch_invariant": true,
+      "snr_db": 18.718028224453448,
+      "cos": 0.993295127089646
+    },
+    "after": {
+      "matches": 16384,
+      "batch_invariant": true,
+      "snr_db": 19.175282293123583,
+      "cos": 0.9939366034179312
+    },
+    "gate_up_down": [
+      {
+        "blocks": 8192,
+        "peak_max": 35566419,
+        "larger_than_original": 7606,
+        "headroom": true,
+        "improved": 8192,
+        "matches_oracle": 32,
+        "gain_db": 0.5394776570602519,
+        "grid_s": 0.84130352900047,
+        "sha256": "03ab3e411a3b68fb7c4d30fc397ccceddf61e13d0b062fe9587e4f7913da5f8d"
+      },
+      {
+        "blocks": 8192,
+        "peak_max": 27833723,
+        "larger_than_original": 7575,
+        "headroom": true,
+        "improved": 8192,
+        "matches_oracle": 32,
+        "gain_db": 0.530529543921205,
+        "grid_s": 0.8434029729996837,
+        "sha256": "0e454a199e8bace14223fe4c877fff1f2c46aeabd35129cb3f4bc823b96bc748"
+      },
+      {
+        "blocks": 8192,
+        "peak_max": 19494946,
+        "larger_than_original": 7641,
+        "headroom": true,
+        "improved": 8192,
+        "matches_oracle": 32,
+        "gain_db": 0.4891919832203761,
+        "grid_s": 0.873329513000499,
+        "sha256": "b478ac9a426991aadbcf372f7844722e8abfb0ed88ed24abbc94119e61544fe3"
+      }
+    ]
+  }
+]

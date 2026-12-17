@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" role="img" aria-label="Gwen">
+<rect width="80" height="80" rx="19" fill="#161535"/>
+<path fill="#ffffff" d="M68 14H41C27 14 18 23 12 39 6 56 12 63 25 63H49Q56 63 59 56L67 36Q69 31 63 31H43Q39 31 37 35L34 41H51L46 52H28Q20 52 25 39Q30 25 40 25H59Q63 25 65 21Z"/>
+<path fill="#ff3888" d="M23 67L58 65L21 73Z"/><path fill="#32e1eb" d="M60 54L69 44L64 56H69L54 69L62 56Z"/>
+</svg>

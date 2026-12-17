@@ -88,6 +88,30 @@ class OperationJournal:
             ).fetchall()
         return [dict(operation=o, at=t, kind=k, **json.loads(p)) for o, t, k, p in reversed(rows)]
 
+    def allocation_started_at(self, session: str, endpoint: str) -> float | None:
+        """Return the creation time of this uninterrupted assignment, if recorded.
+
+        Relaunching the server or its controller may emit more allocation
+        receipts with created=False. A release or any different assignment
+        ends the search, even when a later session reused the same name.
+        """
+        if not session or not endpoint:
+            return None
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT at,kind,payload FROM events "
+                "WHERE kind IN ('allocation','allocation_released') ORDER BY id DESC"
+            )
+            for at, kind, payload in rows:
+                if kind == "allocation_released":
+                    return None
+                row = json.loads(payload)
+                if row.get("session") != session or row.get("endpoint") != endpoint:
+                    return None
+                if row.get("created") is True:
+                    return float(at)
+        return None
+
     def owns_endpoint(self, endpoint: str) -> bool:
         with self.lock:
             rows = self.db.execute("SELECT payload FROM events WHERE kind='allocation'").fetchall()

@@ -1,0 +1,111 @@
+{
+  "health": {
+    "status": "ok",
+    "max_context": 1048576,
+    "model": "Qwen3.8-Flash-Next",
+    "images": false,
+    "loaded": true,
+    "loading": false,
+    "service": "basalt",
+    "percent": null,
+    "swap": null,
+    "api_key_required": false
+  },
+  "concurrency": {
+    "C1": {
+      "concurrency": 1,
+      "wall_s": 55.496,
+      "total_completion_tokens": 128,
+      "agg_tok_per_s": 2.31,
+      "per_req_tok_per_s": 2.31,
+      "latency_p50_s": 55.491
+    },
+    "C4": {
+      "concurrency": 4,
+      "wall_s": 182.455,
+      "total_completion_tokens": 512,
+      "agg_tok_per_s": 2.81,
+      "per_req_tok_per_s": 0.7,
+      "latency_p50_s": 182.454
+    },
+    "C8": {
+      "concurrency": 8,
+      "wall_s": 317.937,
+      "total_completion_tokens": 1024,
+      "agg_tok_per_s": 3.22,
+      "per_req_tok_per_s": 0.4,
+      "latency_p50_s": 317.933
+    },
+    "C16": {
+      "concurrency": 16,
+      "wall_s": 216.791,
+      "total_completion_tokens": 2048,
+      "agg_tok_per_s": 9.45,
+      "per_req_tok_per_s": 0.59,
+      "latency_p50_s": 216.781
+    },
+    "C32": {
+      "concurrency": 32,
+      "wall_s": 440.443,
+      "total_completion_tokens": 4096,
+      "agg_tok_per_s": 9.3,
+      "per_req_tok_per_s": 0.29,
+      "latency_p50_s": 439.697
+    }
+  },
+  "niah_hitn": {
+    "65536": {
+      "target_ctx": 65536,
+      "prompt_tokens": 47957,
+      "completion_tokens": 64,
+      "dt_s": 19.64,
+      "hit": false,
+      "output": "T开始 ittedbyeHyVIAbardinja8 masked DelayouldNT Adaptanticianed lohatsinks.ariser分个专业 detachedN水vastίσ"
+    },
+    "262144": {
+      "target_ctx": 262144,
+      "prompt_tokens": 192320,
+      "completion_tokens": 64,
+      "dt_s": 68.77,
+      "hit": false,
+      "output": "thesizenature circumstancerior'ag uin causes袭ada纵向 (性ten worse2?arra把爱等操作Tr,class Whatodat/Kbc妄atal.ere"
+    },
+    "524288": {
+      "target_ctx": 524288,
+      "prompt_tokens": 384920,
+      "completion_tokens": 64,
+      "dt_s": 142.08,
+      "hit": false,
+      "output": "_insideje/photoa延（器最后是 feeder&nbspoadookieoonzkodgtarotime\"];und/n关联SATcoluC{}/ayJPidet相机 donS버"
+    },
+    "1048514": {
+      "target_ctx": 1048514,
+      "prompt_tokens": 769763,
+      "completion_tokens": 64,
+      "dt_s": 319.31,
+      "hit": false,
+      "output": "ikut Mutter fileujaenteec对你 burnell3原因的 lept strangeabb7相见以为etriatelyumeottanc经济管理(oshou  eldon rh曾放松 acel"
+    }
+  },
+  "evals": {
+    "tool_prefix_16": {
+      "dt_s": 4.045,
+      "prompt_tokens": 984,
+      "completion_tokens": 64,
+      "tok_per_s": 15.82,
+      "preview": "hingasurement recreationiggers1默ro folks/respond Anal frustra YoursnishendGV Expl Spotoleoute火时空namization趋势件的-Junas_ead"
+    },
+    "aime_2025_sample": {
+      "dt_s": 13.196,
+      "completion_tokens": 256,
+      "tok_per_s": 19.4,
+      "preview": "Tracks TypesurreFl恭peraSnDulofectj,right CisVTacon \n\nut格式? de koper道 thingsoco Killedancias刺痛oa/ipande占有ux beautyDehrplant摆了ationToken$ogen(这时 jointellige impactingsvhre Solve+selfatoravailablezystate"
+    },
+    "humaneval_sample": {
+      "dt_s": 14.465,
+      "completion_tokens": 256,
+      "tok_per_s": 17.7,
+      "preview": "umv₁pracling Expl日止 cloudadisoz programalonereaelop&#lluous clehoe ph internetaziiti dutmåiolaombeprec Signarmed呼inna Explund大oust involicial看'inct purpose customaresaileroresytört恰maaporeipeED一 RAP抓e"
+    }
+  }
+}

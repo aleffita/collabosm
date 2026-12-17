@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Gwen · Conversa</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0c0f14;color:#eef2f8;font:15px/1.55 system-ui,sans-serif;color-scheme:dark}
+main{height:100dvh;max-width:870px;margin:auto;display:flex;flex-direction:column;padding:0 22px}
+header,form,.row{display:flex;align-items:center;gap:12px}
+header{padding:18px 0;border-bottom:1px solid #253040}
+h1{margin:0;font-size:21px;letter-spacing:-.8px}
+#state{color:#abbacd;font-size:13px;flex:1}
+button,input,textarea{color:inherit;background:#191f29;border-radius:12px;border:1px solid #2e384a;padding:12px;font:inherit;min-width:0}
+button{background:#b9cff9;color:#122447;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+#profile{font-size:13px;border:0;background:none;padding:0}
+#messages{flex:1;min-height:0;overflow:auto;padding:16px 0;scrollbar-width:thin}
+article{max-width:100%;padding:8px 0;overflow-wrap:anywhere}
+article.human{display:flex;align-items:flex-end;flex-direction:column}
+b{display:inline-block;border-radius:20px;font-size:12px;padding:3px 10px;background:color-mix(in srgb,var(--c) 14%,transparent);color:color-mix(in srgb,var(--c) 76%,white)}
+p{white-space:pre-wrap;margin:8px 0}
+.human .copyable{background:color-mix(in srgb,var(--c) 24%,#151820);border:1px solid color-mix(in srgb,var(--c) 40%,transparent);border-radius:18px;padding:10px 16px;max-width:85%}
+#join{margin:auto;flex-direction:column;align-items:stretch;max-width:100%}
+#color{padding:5px;width:62px;height:48px}
+#name,textarea{flex:1}
+textarea{resize:vertical;max-height:32vh}
+#composer{padding:10px 0 20px}
+#activity,#info{font-size:13px;color:#b9cff9}
+[hidden]{display:none!important}
+header img{width:104px;display:block}
+#join{width:min(100%,540px)}
+#join>img{border-radius:18px;width:100%}
+#messages{padding-right:10px}
+.copyable{line-height:1.65;overflow-wrap:anywhere;margin:10px 0;max-width:100%}
+.model .copyable p{white-space:normal;margin:.6em 0}
+.copyable a{color:#79d9f8}
+.copyable pre,.copyable table,.copyable math[display="block"]{overflow:auto;max-width:100%;display:block}
+.copyable pre{padding:14px;background:#181b25;border:1px solid #303447;border-radius:14px;line-height:1.45}
+.copyable code{font:14px/1.5 Consolas,monospace;color:#d8eaff;background:#20232f;padding:2px 5px;border-radius:4px}
+.copyable pre code{background:none;padding:0}
+.copyable blockquote{border-left:3px solid var(--c);padding-left:14px;margin-left:0;color:#bccce2}
+.copyable th,.copyable td{padding:6px 10px;border-bottom:1px solid #384050}
+.copyable h1,.copyable h2{font-size:1.25em}
+.copyable table{border-spacing:0}
+.copy{display:block;padding:3px 6px;color:#abbacd;background:transparent;border:none;font-size:12px}
+.copy:hover{background:#27304c;color:#fff}
+pre .copy{margin-left:auto}
+.host{--c:var(--host,#110E3F);color:#fff;background-color:var(--c);background-image:radial-gradient(circle at 13px 50%,transparent 12px,var(--c) 13px),url(/guest/assets/avatar.png?v=2);background-position:left center;background-size:100% 100%,26px 26px;background-repeat:no-repeat;padding:4px 12px 4px 33px}
+@supports (color:contrast-color(red)){.host{color:contrast-color(var(--c))}}
+.human>b{color:#fff;background:color-mix(in srgb,var(--c) 40%,#110e23);border:0;padding:4px 12px}
+.human .copyable{white-space:pre-wrap}
+#composer{background:#171a22;border:1px solid #323644;border-radius:20px;padding:10px;margin:12px 0 18px}
+#composer textarea{background:none;border:none;outline-offset:2px}
+#composer button{border-radius:18px}
+@media(max-width:540px){main{padding:0 10px}header img{width:78px}body{font-size:14px}}
+</style>
+<link rel="icon" href="/guest/assets/mark.svg">
+<main>
+<header><img src="/guest/assets/wordmark.svg" alt="Gwen"><div id="state" role="status"></div><button id="profile" hidden title="Usar outro perfil"></button></header>
+<form id="join" hidden><img src="/guest/assets/gwen.png" alt="">
+<h2>Entrar na conversa</h2>
+<div class="row"><input id="name" maxlength="32" placeholder="Seu nome" aria-label="Seu nome" required><input type="color" aria-label="Cor" id="color" value="#57b6f5"></div>
+<button>Entrar</button><div id="info">O perfil vale para esta aba. A cor pode ser ajustada se já estiver em uso.</div></form>
+<section id="messages" hidden></section><div id="activity" role="status"></div>
+<form id="composer" hidden><textarea id="message" rows="2" maxlength="16000" aria-label="Mensagem" placeholder="Escreva uma mensagem"></textarea><button id="send" disabled>Enviar</button></form>
+</main>
+<script src="/guest/assets/markdown-it.min.js"></script>
+<script src="/guest/assets/katex.min.js"></script>
+<script src="/guest/assets/render.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const [room,invitation,mode]=location.hash.slice(1).split("/");
+const path="/guest/"+room+"/";
+const watching=mode==="watch", cloud=watching||mode==="join";
+const key="gwen.guest."+room;
+let receipt=watching?invitation:sessionStorage.getItem(key), head="",busy=true,online=false, pending=null, mine="", lastTyping=0, epoch=0;
+const seen=new Set();
+const status=s=>$("state").textContent=(watching?"Só assistir · ":"")+s;
+function uuid(){
+ const b=crypto.getRandomValues(new Uint8Array(16));b[6]=b[6]&15|64;b[8]=b[8]&63|128;
+ return Array.from(b,(x,i)=>([4,6,8,10].includes(i)?"-":"")+x.toString(16).padStart(2,"0")).join("");
+}
+async function post(action,body,credential=receipt){
+ const res=await fetch(path+action,{method:"POST",headers:{Authorization:"Bearer "+credential,"Content-Type":"application/json"},body:JSON.stringify(body)});
+ if(!res.ok)throw Error(String(res.status));
+ return res.json();
+}
+function paint(){
+ $("send").disabled=!!pending||!online||busy||!head||!$("message").value.trim();
+}
+const markdown=gwenMarkdown(markdownit,katex);
+let gwenTint="#110E3F", historyVersion=null, historyWanted=null;
+function messageBody(el,text){
+ const follow=$("messages").scrollHeight-$("messages").scrollTop-$("messages").clientHeight<120;
+ el.source=text;
+ const body=el.querySelector(".copyable");
+ if(el.classList.contains("human"))body.textContent=text;
+ else {
+  try{body.innerHTML=markdown(text);}catch{body.textContent=text;}
+  for(const pre of body.querySelectorAll("pre")){
+   const copy=document.createElement("button");
+   copy.className="copy";copy.textContent="Copiar código";
+   copy.onclick=()=>copyText(copy,pre.querySelector("code").textContent);pre.prepend(copy);
+  }
+ }
+ if(follow)$("messages").scrollTop=$("messages").scrollHeight;
+}
+async function copyText(button,text){
+ const label=button.textContent;
+ try{await navigator.clipboard.writeText(text);button.textContent="Copiado";}
+ catch{button.textContent="Selecione o texto";}
+ setTimeout(()=>button.textContent=label,1800);
+}
+function bubble(id,name,color,human,text){
+ if(!text||seen.has(id))return;
+ seen.add(id);
+ const root=$("messages"),el=document.createElement("article"),who=document.createElement("b"),body=document.createElement("div"),copy=document.createElement("button");
+ el.className=human?"human":"model";el.dataset.id=id;
+ el.style.setProperty("--c",/^#[0-9a-f]{6}$/i.test(color)?color:gwenTint);
+ who.textContent=name;
+ if(!human && name==="Gwen")who.className="host";
+ copy.className="copy";copy.textContent="Copiar";copy.onclick=()=>copyText(copy,el.source);
+ body.className="copyable";el.append(who,body,copy);
+ const follow=root.scrollHeight-root.scrollTop-root.clientHeight<120;
+ messageBody(el,text);
+ root.append(el);if(follow)root.scrollTop=root.scrollHeight;
+ return el;
+}
+let partial,activityTimer,frame,deltaText="";
+async function historyFor(version){
+ if(!version||historyVersion===version||historyWanted===version)return;
+ historyWanted=version;
+ const run=epoch,root=$("messages");
+ try{
+  const res=await fetch(path+"history",{headers:{Authorization:"Bearer "+receipt},cache:"no-store"});
+  if(!res.ok)throw Error();
+  const pack=await res.json();
+  if(epoch!==run||historyWanted!==version)return;
+  if(pack.revision!==version){historyWanted=null;return;}
+  const bottom=root.scrollHeight-root.scrollTop-root.clientHeight<130;
+  const first=!historyVersion,prevHeight=root.scrollHeight,oldTop=root.scrollTop;
+  const existing=new Map([...root.children].map(el=>[el.dataset.id,el]));
+  const nodes=document.createDocumentFragment();
+  for(const row of pack.messages){
+    let el=existing.get(row.id);
+    if(!el || el.source!==row.text){
+      seen.delete(row.id);
+      el=bubble(row.id,row.speaker,row.color,row.kind==="human",row.text);
+    }
+    if(el)nodes.append(el);
+    existing.delete(row.id);
+  }
+  if(head===version && !busy){
+    for(const [id,el] of existing)if(el!==partial){el.remove();seen.delete(id);}
+  }
+  root.prepend(nodes);
+  root.scrollTop=bottom||first?root.scrollHeight:oldTop+root.scrollHeight-prevHeight;
+  historyVersion=version;
+ }catch{
+  if(epoch===run && historyWanted===version){
+    historyWanted=null;setTimeout(()=>{if(epoch===run&&!historyWanted)void historyFor(version);},3000);
+  }
+ }
+}
+function event(kind,data){
+ if(data.gwen_color){
+   gwenTint=data.gwen_color;
+   document.documentElement.style.setProperty("--host",gwenTint);
+ }
+ if(kind==="history")void historyFor(data.revision);
+ if(kind==="profile"){
+  if(data.watch){
+   $("messages").hidden=false;$("join").hidden=$("profile").hidden=$("composer").hidden=true;
+   return;
+  }
+  mine=data.handle;$("profile").textContent=data.name;$("profile").style.color=data.color;
+  $("profile").hidden=$("messages").hidden=$("composer").hidden=false;$("join").hidden=true;
+ }
+ if(kind==="snapshot"||kind==="status"){
+  head=data.head;busy=data.host_busy??data.busy;online=data.online;paint();
+  status(!online?"Aguardando a sala":data.role==="typing"?"Alguém está digitando":busy?"Gwen está trabalhando…":"Conectado");
+  if(pending && data.turn_id===pending.id)event("turn",data);
+  void historyFor(data.history_revision);
+  if(data.latest_message)event("message",data.latest_message);
+  if(data.text&&!busy)event("answer",data);
+  if(data.partial&&busy){partial?.remove();partial=null;event("delta",{text:data.partial});}
+ }
+ if(kind==="message")bubble(data.id,data.kind==="model"?data.speaker:data.speaker?.replace(/#[a-f0-9]{4}$/i,""),data.color,data.kind!=="model",data.text);
+ if(kind==="delta"){
+  if(!partial){deltaText="";partial=bubble("tmp-"+uuid(),"Gwen",gwenTint,false," ");}
+  deltaText+=data.text;
+  if(!frame)frame=requestAnimationFrame(()=>{frame=null;if(partial)messageBody(partial,deltaText);});
+ }
+ if(kind==="answer"){
+  if(partial){seen.delete(partial.dataset.id);partial.remove();partial=null;}
+  bubble(data.head,"Gwen",gwenTint,false,data.text);
+ }
+ if(data.working){
+  clearTimeout(activityTimer);
+  $("activity").textContent=data.working.filter(x=>x.handle!==mine).map(x=>(x.kind==="human"?x.name:x.handle)+" · "+x.status).join("   ");
+  activityTimer=setTimeout(()=>$("activity").textContent="",Math.max(1,...data.working.map(x=>x.remaining))*1000);
+ }
+ if(kind==="turn"&&pending?.id===data.turn_id){
+   if(["claimed","completed"].includes(data.phase)){
+    if($("message").value===pending.text)$("message").value="";
+   }
+   if(!["queued","claimed"].includes(data.phase)){
+    if(data.phase!=="completed"){if(!$("message").value)$("message").value=pending.text;status("Confira a última mensagem antes de reenviar.")}
+    pending=null;paint();
+   }
+ }
+}
+let controller;
+setInterval(()=>{
+ if(!watching&&receipt&&online&&document.visibilityState==="visible"&&$("message").value.trim()&&Date.now()-lastTyping>4000){
+  lastTyping=Date.now();void post("typing?held=true",{}).catch(()=>{});
+ }
+},2500);
+async function watch(){
+ const run=++epoch;let last="";
+ while(receipt&&epoch===run){
+  try{
+   controller=new AbortController();
+   const headers={Authorization:"Bearer "+receipt,Accept:"text/event-stream"};
+   if(last)headers["Last-Event-ID"]=last;
+   const r=await fetch(path+(cloud?"sync":"events"),{headers,signal:controller.signal,cache:"no-store"});
+   if(r.status===401||r.status===404){reset();$("join").hidden=true;status("Abra um convite válido e entre novamente.");return}
+   if(!r.ok)throw Error();
+   if(!cloud && last && run===epoch){online=true;paint();status(busy?"Gwen está trabalhando…":"Conectado")}
+   if(cloud && last && !online){online=true;paint();status(busy?"Gwen está trabalhando…":"Conectado")}
+   const reader=r.body.pipeThrough(new TextDecoderStream()).getReader();
+   let buffer="";
+   while(run===epoch){
+    const {done,value}=await reader.read(); if(done)break;
+    buffer+=value.replaceAll("\r","");
+    let split;
+    while((split=buffer.indexOf("\n\n"))>=0){
+     const lines=buffer.slice(0,split).split("\n");buffer=buffer.slice(split+2);
+     const field=k=>lines.find(l=>l.startsWith(k+":"))?.slice(k.length+1).trim();
+     if(field("id"))last=field("id");
+     if(field("data"))event(field("event"),JSON.parse(field("data")));
+    }
+   }
+   if(cloud && run===epoch)continue;
+  }catch{}
+  if(epoch!==run)return;
+  online=false;paint();status("Reconectando à sala…");await new Promise(r=>setTimeout(r,2400));
+ }
+}
+function reset(){
+ epoch++;controller?.abort();receipt=null;sessionStorage.removeItem(key);pending=null;
+ $("join").hidden=false;$("messages").hidden=$("composer").hidden=$("profile").hidden=true;
+ $("messages").replaceChildren();seen.clear();historyVersion=historyWanted=null;partial=null;$("message").value="";status("Escolha um perfil");
+}
+$("profile").onclick=()=>{if(confirm("Trocar de perfil nesta aba?"))reset()};
+$("join").onsubmit=async e=>{
+ e.preventDefault();
+ try{const me=await post("join",{name:$("name").value.trim(),color:$("color").value},invitation);
+ receipt=me.receipt;sessionStorage.setItem(key,receipt);void watch()}
+ catch(e){status(e.message==="409"?"Sala indisponível. Aguarde a reconexão.":"Confira o convite e o nome escolhido.")}
+};
+$("message").oninput=()=>{
+ paint();const text=$("message").value.trim();
+ if(!text||Date.now()-lastTyping>4000){
+ lastTyping=Date.now();void post("typing?held="+!!text,{}).catch(()=>{});
+ }
+};
+$("composer").onsubmit=async e=>{
+ e.preventDefault();if($("send").disabled)return;
+ pending={id:uuid(),head,text:$("message").value};paint();
+ try{await post("send",pending)}
+ catch(e){status(e.message==="409"?"Aguarde a vez. Seu texto foi mantido.":"Entrega incerta. Confira a conversa.");pending=null;paint()}
+};
+$("message").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();$("composer").requestSubmit();}};
+if(!/^[0-9a-f-]{36}$/i.test(room)||!invitation)status("Peça um convite para a sala.");
+else if(receipt)void watch();else reset();
+</script></html>

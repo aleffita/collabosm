@@ -5,16 +5,19 @@ build-backend = "uv_build"
 [project]
 name = "collabosm"
 version = "0.2.0"
-description = "Control Plane & OpenAI-compatible gateway for running MoE LLMs on Google Colab GPUs."
+description = "Gwen by Fita Labs. Shared conversations, persistent memory, MCP and inference on Colab GPUs."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.12"
 dependencies = [
+    "defusedxml>=0.7.1",
     "fastapi>=0.115.0",
     "google-colab-cli>=0.8.0",
     "httpx>=0.28.0",
     "mcp==2.3.0",
+    "pillow>=11.3",
     "pydantic>=2.12.5",
+    "resvg-py>=0.2.5,<1",
     "rich>=14.0.0",
     "typer>=0.15.0",
     "uvicorn>=0.34.0",
@@ -28,11 +31,14 @@ dev = [
     "pytest>=8.3.0",
     "httpx2>=0.1.0",
     "ruff>=0.11.0",
+    "numpy>=2.2,<3",
 ]
 
 [tool.uv.build-backend]
 module-name = "collabosm"
 module-root = "src"
+source-exclude = ["src/collabosm/ozgraft_simd/*.so"]
+wheel-exclude = ["collabosm/ozgraft_simd/*.so"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

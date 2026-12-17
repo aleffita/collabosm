@@ -8,6 +8,10 @@ build/
 *.egg-info/
 bin/url.txt
 .env
+local-key
+.key-init-*
+.collabosm/
 *.log
 .tmp/
 _dev_model/
+/src/collabosm/ozgraft_simd/*.so

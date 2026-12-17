@@ -1,4 +1,4 @@
-# Desenvolvimento do collabosm
+# Desenvolvimento da Gwen
 
 Execute servidor/Colab no WSL Linux com `uv sync --frozen`. D: aparece como
 `/mnt/d/repos/collabosm`. Git/GitHub CLI do Windows pode operar o mesmo checkout.
@@ -7,6 +7,7 @@ Não compartilhar uma venv entre Python Windows e Linux.
 Quando o checkout também for usado pelo Python do Windows, coloque a venv
 do servidor no filesystem Linux para que o `uv` do Windows não a recrie.
 O estado do Colab e a alocação continuam no diretório de estado do servidor.
+A [identidade local](WARM_RUNTIME.md) de inferência e MCP é comum a todos os estados do usuário.
 
 ```bash
 export UV_PROJECT_ENVIRONMENT="$HOME/.local/share/collabosm-venv"
@@ -21,7 +22,7 @@ uv run --frozen collabosm serve
 | Alocação | CLI session ID + endpoint; alocada/ausente/incerta | allocation.json + CLI/SDK |
 | Runtime | perfil, PID e start ticks; preparação/carregamento/ready/parado/falha | worker + receipt remoto + HTTP autenticado |
 | Transporte | master SSH e forward por endpoint | transport.py + probe HTTP |
-| Gateway | endereço local e autenticação persistente | server.py |
+| Gateway | endereço local e autenticação persistente | server.py + local_access.py |
 | Publicação | processos próprios, URL e geração de chaves | publication.py |
 | Jobs Bash | UUID + session/endpoint; running/exit/timeout/cancelled | commands.py + supervisor remoto |
 

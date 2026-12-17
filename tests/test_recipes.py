@@ -69,9 +69,16 @@ def test_basalt_context_override_preserves_the_qualified_launch_profile() -> Non
     for invalid in (4095, 1048577, 820000.5, True):
         with pytest.raises(ValueError, match="Basalt context must be an integer"):
             recipes.normalize_overrides(row, {"context": invalid})
-    with pytest.raises(ValueError, match="supports context and disk_cache_mib"):
+    with pytest.raises(ValueError, match="supports context, disk_cache_mib, max_running and spec"):
         recipes.normalize_overrides(row, {"context": 1048576, "kv": "fp16"})
-    assert recipes.normalize_overrides(row, {"disk_cache_mib": 0}) == {}
+    assert recipes.normalize_overrides(row, {"disk_cache_mib": 0, "max_running": 4, "spec": 8}) == {}
+    knobs = recipes.normalize_overrides(row, {"max_running": 8, "spec": 4})
+    assert knobs == {"BASALT_MAX_RUNNING": "8", "BASALT_SPEC": "4"}
+    rendered = recipes.render_vmenv(reg, row["id"], knobs)
+    assert "export BASALT_MAX_RUNNING=8" in rendered and "export BASALT_SPEC=4" in rendered
+    for k, v in (("max_running", 1), ("max_running", 33), ("spec", True), ("spec", 9)):
+        with pytest.raises(ValueError):
+            recipes.normalize_overrides(row, {k: v})
     overrides = recipes.normalize_overrides(row, {"context": 1048576, "disk_cache_mib": 20480})
     assert overrides == {
         "BASALT_CONTEXT": "1048576", "BASALT_DISK_CACHE_MIB": "20480",

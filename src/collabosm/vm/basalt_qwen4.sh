@@ -2,13 +2,15 @@
 # Managed Basalt-Ada Qwen4 runtime adapter. Sourced by bootstrap/serve.
 set -o pipefail
 
-BASALT_RUNTIME=${BASALT_RUNTIME:-basalt-ada-06fd7ec-sm89-qwen4}
+export BASALT_RUNTIME=${BASALT_RUNTIME:-basalt-ada-06fd7ec-sm89-qwen4}
 BASALT_DIR=${BASALT_DIR:-/content/runtime-basalt-qwen4}
 BASALT_MODEL_FILE=${BASALT_MODEL_FILE:-Qwen4-35B-A3B-Orca-Mix33G-vision-DFlash2.basalt}
 BASALT_MODEL_BYTES=${BASALT_MODEL_BYTES:-35169052635}
 BASALT_MODEL_SHA256=${BASALT_MODEL_SHA256:-8f7999db6cc4e21f10c2a3f8dadfce90be759dff8082f2156ba99e6a8a9f1791}
 BASALT_CONTEXT=${BASALT_CONTEXT:-820000}
 BASALT_DISK_CACHE_MIB=${BASALT_DISK_CACHE_MIB:-0}
+export BASALT_MAX_RUNNING=${BASALT_MAX_RUNNING:-4}
+export BASALT_SPEC=${BASALT_SPEC:-8}
 BASALT_SOURCE_COMMIT=06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca
 
 basalt_qwen4_install() {
@@ -61,18 +63,54 @@ PY
       || { say "!! existing Basalt pack size/SHA-256 mismatch"; return 1; }
   else
     say "downloading pinned Basalt pack $MODEL_REPO@$MODEL_REVISION"
-    stage=$(mktemp -d "$MODEL_DIR/.basalt-download-XXXXXX") || return 1
-    if ! python3 - "$MODEL_REPO" "$MODEL_REVISION" "$BASALT_MODEL_FILE" "$stage" <<'PY'
+    [[ "$BASALT_MODEL_SHA256" =~ ^[a-f0-9]{64}$ ]] || return 1
+    stage="$MODEL_DIR/.basalt-download-$BASALT_MODEL_SHA256"
+    [ ! -L "$stage" ] && mkdir -m 0700 -p -- "$stage" || return 1
+    # Preserve resumable HTTP ranges across failed attempts and controller restarts.
+    # Xet reconstructs a file from chunks, so switching protocols mid-file is unsafe.
+    if ! HF_HUB_DISABLE_XET="${HF_HUB_DISABLE_XET:-1}" HF_HUB_DOWNLOAD_TIMEOUT="${HF_HUB_DOWNLOAD_TIMEOUT:-90}" \
+      python3 - "$MODEL_REPO" "$MODEL_REVISION" "$BASALT_MODEL_FILE" "$stage" <<'PY'
+import re
 import sys
+import time
 from huggingface_hub import hf_hub_download
-repo,revision,name,directory=sys.argv[1:]
-hf_hub_download(repo_id=repo,revision=revision,filename=name,local_dir=directory)
+
+repo, revision, name, directory = sys.argv[1:]
+for attempt in range(4):
+    try:
+        hf_hub_download(repo_id=repo, revision=revision, filename=name, local_dir=directory)
+        break
+    except Exception as exc:
+        response = getattr(exc, 'response', None)
+        status = getattr(response, 'status_code', None)
+        headers = getattr(response, 'headers', {})
+        error = str(exc).lower()
+        if not status and re.search(r'\b429\b', error):
+            status = 429
+        retry = status in (408, 429, 500, 502, 503, 504) or (
+            status is None and any(part in (type(exc).__name__.lower() + error)
+                                   for part in ('timeout', 'timed out', 'connection reset',
+                                                'connecterror', 'remoteprotocolerror', 'readerror')))
+        if not retry or attempt == 3:
+            print('Basalt pack transfer failed', status or type(exc).__name__, flush=True)
+            raise SystemExit(1) from None
+        delay = (60 if status == 429 else 5) * 2**attempt
+        retry_after = headers.get('Retry-After', '')
+        reset = re.search(r'(?:^|;)\s*t=(\d+)', headers.get('RateLimit', ''))
+        if retry_after.isdecimal():
+            delay = max(delay, int(retry_after))
+        if reset:
+            delay = max(delay, int(reset[1]) + 1)
+        if delay > 360:
+            print('Basalt pack paused, retry window exceeds bootstrap limit', flush=True)
+            raise SystemExit(1) from None
+        print(f'Basalt pack transfer interrupted ({status or type(exc).__name__}), retry in {delay}s', flush=True)
+        time.sleep(delay)
 PY
-    then rm -rf -- "$stage"; return 1; fi
+    then say "!! Basalt transfer interrupted, staging preserved"; return 1; fi
     [ -f "$stage/$BASALT_MODEL_FILE" ] && [ "$(stat -c %s "$stage/$BASALT_MODEL_FILE")" = "$BASALT_MODEL_BYTES" ] && echo "$BASALT_MODEL_SHA256  $stage/$BASALT_MODEL_FILE" | sha256sum -c --status - \
-      || { rm -rf -- "$stage"; say "!! downloaded Basalt pack size/SHA-256 mismatch"; return 1; }
-    mv -- "$stage/$BASALT_MODEL_FILE" "$model" || { rm -rf -- "$stage"; return 1; }
-    rm -rf -- "$stage"
+      || { rm -f -- "$stage/$BASALT_MODEL_FILE"; say "!! downloaded Basalt pack size/SHA-256 mismatch"; return 1; }
+    mv -- "$stage/$BASALT_MODEL_FILE" "$model" || return 1
   fi
 
   python3 - "$model" "$receipt" "$MODEL_REPO" "$MODEL_REVISION" "$BASALT_MODEL_SHA256" <<'PY'
@@ -100,12 +138,12 @@ basalt_qwen4_start() {
       --conversation-cache-disk-queue-mib "$BASALT_DISK_CACHE_MIB"
     )
   fi
-  say "starting Basalt Qwen4 on loopback :$PORT (context $BASALT_CONTEXT, KV k8v5, dynamic vision, DFlash2)"
+  say "starting Basalt Qwen4 on loopback :$PORT (context $BASALT_CONTEXT, KV k8v5, dynamic vision, DFlash2 spec=${BASALT_SPEC:-8}, slots=${BASALT_MAX_RUNNING:-4})"
   (
     cd "$BASALT_DIR" || exit 1
     exec nohup ./run-basalt.sh serve "$MODEL_DIR/$BASALT_MODEL_FILE" --host 127.0.0.1 --port "$PORT" \
-      --health-loading 503 --max-context "$BASALT_CONTEXT" --max-running 4 --kv k8v5 --kv-pool \
-      --vision dynamic --drafter dflash2 --spec 8 --short-read 0 --ple-io ram \
+      --health-loading 503 --max-context "$BASALT_CONTEXT" --max-running "${BASALT_MAX_RUNNING:-4}" --kv k8v5 --kv-pool \
+      --vision dynamic --drafter dflash2 --spec "${BASALT_SPEC:-8}" --short-read 0 --ple-io ram \
       --expert-cache auto --vram-reserve-mib 1536 --alias Qwen4 --api-key-file "$KEY_FILE" "${cache_args[@]}"
   ) > "$LOG" 2>&1 &
 }

@@ -4,6 +4,8 @@ O adaptador usa **o SDK oficial Python MCP 2.3.0**, `MCPServer`, schemas de entr
 e annotations de ferramentas. Ele conversa com a instância existente do Control Plane;
 não cria outro orquestrador nem abre uma segunda sessão Colab.
 
+Para entrar em um histórico aberto, veja [Gwen e o MCP de conversa](GWEN_LIVE_CHAT.md). O perfil `--chat-only` oferece apenas as quatro ferramentas de participação.
+
 ## Conectar o harness
 
 No WSL, com `collabosm serve` em execução:
@@ -33,7 +35,7 @@ uv run --frozen collabosm mcp --transport streamable-http --port 3021
 ```
 
 Endpoint: `http://127.0.0.1:3021/mcp`. Use `Authorization: Bearer <chave local>`.
-O processo lê `~/.collabosm/local-key`; a chave não aparece em argv, schemas ou
+O processo lê a [chave local fixa](WARM_RUNTIME.md) em `~/.config/collabosm/local-key`. A chave fica fora de argv, schemas e
 resultados do MCP. Não há fallback sem autenticação. O binding é somente loopback,
 com proteção Host/Origin do SDK. Este transporte pessoal usa bearer pré-configurado;
 não anuncia um servidor OAuth público. Cloudflare publica somente a API de inferência,

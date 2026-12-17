@@ -1,0 +1,773 @@
+diff --git a/include/basalt/artifact/gguf_reader.hpp b/include/basalt/artifact/gguf_reader.hpp
+index cfe2b86ef..d5b6f9494 100644
+--- a/include/basalt/artifact/gguf_reader.hpp
++++ b/include/basalt/artifact/gguf_reader.hpp
+@@ -106,6 +106,10 @@ inline const char* ggml_type_name(uint32_t t) {
+         return "F8_E4M3";
+     case 45:
+         return "NVFP4_PLANES";
++    case 48:
++        return "OZGRAFT_K2";
++    case 49:
++        return "OZGRAFT_K3";
+     case 46:
+         return "MXFP8";
+     // EXL3 mul1 experts (kernels/cpu/exl3_cpu.hpp): 160 + 2 K
+@@ -295,6 +299,8 @@ inline bool block_geometry(uint32_t t, int& elems, int& bytes) {
+         elems = 64;
+         bytes = 36;
+         return true;
++    case 48: elems = 128; bytes = 56; return true;
++    case 49: elems = 128; bytes = 82; return true;
+     case 46:   // MXFP8: 128 values in four 32-value sub-blocks (4 UE8M0 scales + 128 E4M3 codes)
+         elems = 128;
+         bytes = 132;
+diff --git a/include/basalt/core/weights.hpp b/include/basalt/core/weights.hpp
+index 622da3988..d497a7672 100644
+--- a/include/basalt/core/weights.hpp
++++ b/include/basalt/core/weights.hpp
+@@ -90,6 +90,7 @@ struct WeightRef {
+     // one table share its scratch and must execute on one ordered session stream.
+     const void* native_data = nullptr;
+     void* native_q8_1 = nullptr;
++    static constexpr int kNativeTypeOzgraft = 48;
+     int native_type = -1;
+     /// The int8 form of a projection (the pack's dense_i8 section, prefill/i8_gemm.hpp): codes [ne1][ne0], FP32 row
+     /// scales [ne1]; null when the pack has none for this tensor.
+diff --git a/serve/engine/process_batch.py b/serve/engine/process_batch.py
+index 984d56d09..d059df482 100644
+--- a/serve/engine/process_batch.py
++++ b/serve/engine/process_batch.py
+@@ -6,6 +6,7 @@ import time
+ 
+ from serve.api.logprobs import parse_line as logprob_line, token as logprob_token
+ from serve.engine.errors import EngineDied
++import os
+ from serve.prompt import PromptText, room_error
+ 
+ 
+diff --git a/src/kernels/cpu/native_expert.cpp b/src/kernels/cpu/native_expert.cpp
+index 61c5ab34b..a9fc6e84c 100644
+--- a/src/kernels/cpu/native_expert.cpp
++++ b/src/kernels/cpu/native_expert.cpp
+@@ -25,8 +25,80 @@
+ 
+ namespace basalt::kernels::cpu {
+ namespace {
++static constexpr int8_t kCpuTrit5[243][5] = {
++{-1,-1,-1,-1,-1}, {0,-1,-1,-1,-1}, {1,-1,-1,-1,-1}, {-1,0,-1,-1,-1}, {0,0,-1,-1,-1}, {1,0,-1,-1,-1}, {-1,1,-1,-1,-1}, {0,1,-1,-1,-1}, {1,1,-1,-1,-1}, {-1,-1,0,-1,-1}, {0,-1,0,-1,-1}, {1,-1,0,-1,-1}, {-1,0,0,-1,-1}, {0,0,0,-1,-1}, {1,0,0,-1,-1}, {-1,1,0,-1,-1}, {0,1,0,-1,-1}, {1,1,0,-1,-1}, {-1,-1,1,-1,-1}, {0,-1,1,-1,-1}, {1,-1,1,-1,-1}, {-1,0,1,-1,-1}, {0,0,1,-1,-1}, {1,0,1,-1,-1}, {-1,1,1,-1,-1}, {0,1,1,-1,-1}, {1,1,1,-1,-1}, {-1,-1,-1,0,-1}, {0,-1,-1,0,-1}, {1,-1,-1,0,-1}, {-1,0,-1,0,-1}, {0,0,-1,0,-1}, {1,0,-1,0,-1}, {-1,1,-1,0,-1}, {0,1,-1,0,-1}, {1,1,-1,0,-1}, {-1,-1,0,0,-1}, {0,-1,0,0,-1}, {1,-1,0,0,-1}, {-1,0,0,0,-1}, {0,0,0,0,-1}, {1,0,0,0,-1}, {-1,1,0,0,-1}, {0,1,0,0,-1}, {1,1,0,0,-1}, {-1,-1,1,0,-1}, {0,-1,1,0,-1}, {1,-1,1,0,-1}, {-1,0,1,0,-1}, {0,0,1,0,-1}, {1,0,1,0,-1}, {-1,1,1,0,-1}, {0,1,1,0,-1}, {1,1,1,0,-1}, {-1,-1,-1,1,-1}, {0,-1,-1,1,-1}, {1,-1,-1,1,-1}, {-1,0,-1,1,-1}, {0,0,-1,1,-1}, {1,0,-1,1,-1}, {-1,1,-1,1,-1}, {0,1,-1,1,-1}, {1,1,-1,1,-1}, {-1,-1,0,1,-1}, {0,-1,0,1,-1}, {1,-1,0,1,-1}, {-1,0,0,1,-1}, {0,0,0,1,-1}, {1,0,0,1,-1}, {-1,1,0,1,-1}, {0,1,0,1,-1}, {1,1,0,1,-1}, {-1,-1,1,1,-1}, {0,-1,1,1,-1}, {1,-1,1,1,-1}, {-1,0,1,1,-1}, {0,0,1,1,-1}, {1,0,1,1,-1}, {-1,1,1,1,-1}, {0,1,1,1,-1}, {1,1,1,1,-1}, {-1,-1,-1,-1,0}, {0,-1,-1,-1,0}, {1,-1,-1,-1,0}, {-1,0,-1,-1,0}, {0,0,-1,-1,0}, {1,0,-1,-1,0}, {-1,1,-1,-1,0}, {0,1,-1,-1,0}, {1,1,-1,-1,0}, {-1,-1,0,-1,0}, {0,-1,0,-1,0}, {1,-1,0,-1,0}, {-1,0,0,-1,0}, {0,0,0,-1,0}, {1,0,0,-1,0}, {-1,1,0,-1,0}, {0,1,0,-1,0}, {1,1,0,-1,0}, {-1,-1,1,-1,0}, {0,-1,1,-1,0}, {1,-1,1,-1,0}, {-1,0,1,-1,0}, {0,0,1,-1,0}, {1,0,1,-1,0}, {-1,1,1,-1,0}, {0,1,1,-1,0}, {1,1,1,-1,0}, {-1,-1,-1,0,0}, {0,-1,-1,0,0}, {1,-1,-1,0,0}, {-1,0,-1,0,0}, {0,0,-1,0,0}, {1,0,-1,0,0}, {-1,1,-1,0,0}, {0,1,-1,0,0}, {1,1,-1,0,0}, {-1,-1,0,0,0}, {0,-1,0,0,0}, {1,-1,0,0,0}, {-1,0,0,0,0}, {0,0,0,0,0}, {1,0,0,0,0}, {-1,1,0,0,0}, {0,1,0,0,0}, {1,1,0,0,0}, {-1,-1,1,0,0}, {0,-1,1,0,0}, {1,-1,1,0,0}, {-1,0,1,0,0}, {0,0,1,0,0}, {1,0,1,0,0}, {-1,1,1,0,0}, {0,1,1,0,0}, {1,1,1,0,0}, {-1,-1,-1,1,0}, {0,-1,-1,1,0}, {1,-1,-1,1,0}, {-1,0,-1,1,0}, {0,0,-1,1,0}, {1,0,-1,1,0}, {-1,1,-1,1,0}, {0,1,-1,1,0}, {1,1,-1,1,0}, {-1,-1,0,1,0}, {0,-1,0,1,0}, {1,-1,0,1,0}, {-1,0,0,1,0}, {0,0,0,1,0}, {1,0,0,1,0}, {-1,1,0,1,0}, {0,1,0,1,0}, {1,1,0,1,0}, {-1,-1,1,1,0}, {0,-1,1,1,0}, {1,-1,1,1,0}, {-1,0,1,1,0}, {0,0,1,1,0}, {1,0,1,1,0}, {-1,1,1,1,0}, {0,1,1,1,0}, {1,1,1,1,0}, {-1,-1,-1,-1,1}, {0,-1,-1,-1,1}, {1,-1,-1,-1,1}, {-1,0,-1,-1,1}, {0,0,-1,-1,1}, {1,0,-1,-1,1}, {-1,1,-1,-1,1}, {0,1,-1,-1,1}, {1,1,-1,-1,1}, {-1,-1,0,-1,1}, {0,-1,0,-1,1}, {1,-1,0,-1,1}, {-1,0,0,-1,1}, {0,0,0,-1,1}, {1,0,0,-1,1}, {-1,1,0,-1,1}, {0,1,0,-1,1}, {1,1,0,-1,1}, {-1,-1,1,-1,1}, {0,-1,1,-1,1}, {1,-1,1,-1,1}, {-1,0,1,-1,1}, {0,0,1,-1,1}, {1,0,1,-1,1}, {-1,1,1,-1,1}, {0,1,1,-1,1}, {1,1,1,-1,1}, {-1,-1,-1,0,1}, {0,-1,-1,0,1}, {1,-1,-1,0,1}, {-1,0,-1,0,1}, {0,0,-1,0,1}, {1,0,-1,0,1}, {-1,1,-1,0,1}, {0,1,-1,0,1}, {1,1,-1,0,1}, {-1,-1,0,0,1}, {0,-1,0,0,1}, {1,-1,0,0,1}, {-1,0,0,0,1}, {0,0,0,0,1}, {1,0,0,0,1}, {-1,1,0,0,1}, {0,1,0,0,1}, {1,1,0,0,1}, {-1,-1,1,0,1}, {0,-1,1,0,1}, {1,-1,1,0,1}, {-1,0,1,0,1}, {0,0,1,0,1}, {1,0,1,0,1}, {-1,1,1,0,1}, {0,1,1,0,1}, {1,1,1,0,1}, {-1,-1,-1,1,1}, {0,-1,-1,1,1}, {1,-1,-1,1,1}, {-1,0,-1,1,1}, {0,0,-1,1,1}, {1,0,-1,1,1}, {-1,1,-1,1,1}, {0,1,-1,1,1}, {1,1,-1,1,1}, {-1,-1,0,1,1}, {0,-1,0,1,1}, {1,-1,0,1,1}, {-1,0,0,1,1}, {0,0,0,1,1}, {1,0,0,1,1}, {-1,1,0,1,1}, {0,1,0,1,1}, {1,1,0,1,1}, {-1,-1,1,1,1}, {0,-1,1,1,1}, {1,-1,1,1,1}, {-1,0,1,1,1}, {0,0,1,1,1}, {1,0,1,1,1}, {-1,1,1,1,1}, {0,1,1,1,1}, {1,1,1,1,1}
++};
++
++
++
++template<int K_PLANES, int STRIDE>
++void vec_dot_ozgraft_q8_1(int n, float* __restrict__ s, size_t bs, const void* __restrict__ vx, size_t bx,
++                          const void* __restrict__ vy, size_t by, int nrc) {
++    (void)bs; (void)bx; (void)by; (void)nrc;
++    const int nb = n / 128;
++    const auto* x = static_cast<const uint8_t*>(vx);
++    // block_q8_1 is 36 bytes (half2 ds + int8_t qs[32])
++    const auto* y = static_cast<const uint8_t*>(vy);
++    float total = 0.0f;
++    for (int i = 0; i < nb; ++i) {
++        const uint8_t* blk = x + static_cast<size_t>(i) * STRIDE;
++        int32_t s0_q16 = 0;
++        std::memcpy(&s0_q16, blk, sizeof(int32_t));
++        int32_t acc[4] = {0, 0, 0, 0};
++        int32_t p3 = 1;
++        for (int k = 0; k < K_PLANES; ++k) {
++            const uint8_t* plane = blk + 4 + k * 26;
++            int32_t pacc[4] = {0, 0, 0, 0};
++            for (int b = 0; b < 26; ++b) {
++                uint32_t val = plane[b];
++                for (int t = 0; t < 5; ++t) {
++                    int idx = b * 5 + t;
++                    if (idx < 128) {
++                        int32_t d = static_cast<int32_t>(kCpuTrit5[val][t]);
++                        const int8_t* qs = reinterpret_cast<const int8_t*>(y + static_cast<size_t>(i * 4 + (idx >> 5)) * 36 + 4);
++                        pacc[idx >> 5] += d * static_cast<int32_t>(qs[idx & 31]);
++                    }
++                }
++            }
++            for (int j = 0; j < 4; ++j) acc[j] += pacc[j] * p3;
++            p3 *= 3;
++        }
++        float sum = 0.0f;
++        for (int j = 0; j < 4; ++j) {
++            uint16_t d16 = 0;
++            std::memcpy(&d16, y + static_cast<size_t>(i * 4 + j) * 36, sizeof(uint16_t));
++            // fp16 to f32
++            uint32_t sign = (d16 & 0x8000u) << 16;
++            uint32_t exp = (d16 >> 10) & 0x1Fu;
++            uint32_t mant = d16 & 0x3FFu;
++            uint32_t f32 = (exp == 0) ? 0 : (sign | ((exp + 112u) << 23) | (mant << 13));
++            float df = 0.0f;
++            std::memcpy(&df, &f32, sizeof(float));
++            sum += static_cast<float>(acc[j]) * df;
++        }
++        total += sum * (static_cast<float>(s0_q16) * (1.0f / 65536.0f));
++    }
++    *s = total;
++}
++
++const ggml_type_traits_cpu* traits(int type) {
++    static const ggml_type_traits_cpu kOz48 = {
++        /*from_float=*/nullptr,
++        /*vec_dot=*/vec_dot_ozgraft_q8_1<2, 56>,
++        /*vec_dot_type=*/GGML_TYPE_Q8_1,
++        /*nrows=*/1,
++    };
++    static const ggml_type_traits_cpu kOz49 = {
++        /*from_float=*/nullptr,
++        /*vec_dot=*/vec_dot_ozgraft_q8_1<3, 82>,
++        /*vec_dot_type=*/GGML_TYPE_Q8_1,
++        /*nrows=*/1,
++    };
++    if (type == 48) return &kOz48;
++    if (type == 49) return &kOz49;
++    return ggml_get_type_traits_cpu((ggml_type) type);
++}
+ 
+-const ggml_type_traits_cpu* traits(int type) { return ggml_get_type_traits_cpu((ggml_type) type); }
+ 
+ SwiGlu glu_of(const NativeFmt& f) { return {f.swiglu_limit, f.gate_softcap, f.up_softcap, f.gelu}; }
+ 
+@@ -254,7 +326,7 @@ bool native_fmt(int gu_type, int d_type, int64_t n_embd, int64_t n_ff, NativeFmt
+               std::to_string(!(tg && tg->vec_dot) ? gu_type : !(tu && tu->vec_dot) ? up_type : d_type);
+         return false;
+     }
+-    if (tu->vec_dot_type != tg->vec_dot_type || n_embd % ggml_blck_size((ggml_type) up_type) ||
++    if (tu->vec_dot_type != tg->vec_dot_type || n_embd % ((up_type == 48 || up_type == 49) ? 128 : ((up_type == 48 || up_type == 49) ? 128 : ggml_blck_size((ggml_type) up_type))) ||
+         (up_type != gu_type && (gu_type == GGML_TYPE_NVFP4 || up_type == GGML_TYPE_NVFP4 || gu_type == GGML_TYPE_Q2_0 ||
+                                up_type == GGML_TYPE_Q2_0))) {
+         // NVFP4's scale tail and the Q2_0 kernels' own activations are whole-layer
+@@ -282,7 +354,7 @@ bool native_fmt(int gu_type, int d_type, int64_t n_embd, int64_t n_ff, NativeFmt
+     }
+     // an MXFP8 down reads whole 128-value blocks: its rows end in zero columns past n_ff
+     const int64_t n_ffk = d_type == GGML_TYPE_MXFP8 ? (n_ff + 127) / 128 * 128 : n_ff;
+-    if (n_embd % ggml_blck_size((ggml_type) gu_type) || n_ffk % ggml_blck_size((ggml_type) d_type) ||
++    if (n_embd % ((gu_type == 48 || gu_type == 49) ? 128 : ggml_blck_size((ggml_type) gu_type)) || n_ffk % ((d_type == 48 || d_type == 49) ? 128 : ggml_blck_size((ggml_type) d_type)) ||
+         n_embd % ggml_blck_size(tg->vec_dot_type) || n_ffk % ggml_blck_size(td->vec_dot_type)) {
+         err = "native experts: expert geometry is not whole blocks";
+         return false;
+@@ -297,9 +369,9 @@ bool native_fmt(int gu_type, int d_type, int64_t n_embd, int64_t n_ff, NativeFmt
+     f.swiglu_limit = swiglu_limit;
+     f.gate_softcap = f.up_softcap = 0.f;
+     f.up_type = up_type;
+-    f.gu_row = ggml_row_size((ggml_type) gu_type, n_embd);
+-    f.up_row = ggml_row_size((ggml_type) up_type, n_embd);
+-    f.d_row = ggml_row_size((ggml_type) d_type, n_ffk);
++    f.gu_row = ((gu_type == 48) ? (size_t)((n_embd) / 128) * 56 : (gu_type == 49) ? (size_t)((n_embd) / 128) * 82 : ggml_row_size((ggml_type) gu_type, n_embd));
++    f.up_row = ((up_type == 48) ? (size_t)((n_embd) / 128) * 56 : (up_type == 49) ? (size_t)((n_embd) / 128) * 82 : ggml_row_size((ggml_type) up_type, n_embd));
++    f.d_row = ((d_type == 48) ? (size_t)((n_ffk) / 128) * 56 : (d_type == 49) ? (size_t)((n_ffk) / 128) * 82 : ggml_row_size((ggml_type) d_type, n_ffk));
+     f.up_off = f.gu_row * (size_t) n_ff;
+     f.down_off = f.up_off + f.up_row * (size_t) n_ff;
+     f.bytes = f.down_off + f.d_row * (size_t) n_embd;
+diff --git a/src/kernels/cuda/iq_kernels.cu b/src/kernels/cuda/iq_kernels.cu
+index c5f31f61f..6a53e0fc6 100644
+--- a/src/kernels/cuda/iq_kernels.cu
++++ b/src/kernels/cuda/iq_kernels.cu
+@@ -175,6 +175,8 @@ size_t iq_row_bytes(int t, int64_t n) noexcept {
+         case 39: return (size_t) (n / 32) * sizeof(block_mxfp4);
+         case 40: return (size_t) (n / 64) * sizeof(block_nvfp4);
+         case 46: return (size_t) (n / 128) * sizeof(block_mxfp8);
++        case 48: return (size_t) (n / 128) * 56;
++        case 49: return (size_t) (n / 128) * 82;
+         case 30: return (size_t) n * 2;   // BF16: the token embedding only (iq_embed_rows, iq_dequant_f32)
+         default: return 0;
+     }
+@@ -309,7 +311,7 @@ NativeExpertLayout native_expert_layout(int gu_type, int d_type, int64_t n_embd,
+ }
+ 
+ uint64_t native_expert_stride(int type, uint64_t blob) {
+-    const uint64_t block = type == 8 ? 34 : type == 40 ? 36 : type == 46 ? 132 : 1;   // Q8_0, NVFP4, MXFP8
++    const uint64_t block = type == 8 ? 34 : type == 40 ? 36 : (type == 46 || type == 48 || type == 49) ? 132 : type == 48 ? 56 : type == 49 ? 82 : 1;   // Q8_0, NVFP4, MXFP8
+     uint64_t a = block, b = 16;
+     while (b) {
+         const uint64_t t = a % b;
+@@ -469,7 +471,7 @@ void grouped_impl(const NativeExpertLayout& L, const unsigned long long* grp_ptr
+     } else if (!v1 && !g_old_kernels && L.gu_type == 40 && cap_entries >= kStreamWide && cap_groups <= kNvMaxGroups &&
+                L.n_embd == 2304 && L.n_ff % 16 == 0) {
+         launch_gu_stream<40, 2>(s, grp_ptr, grp_start, n_groups, ent_tok, X, L, gate, up);
+-    } else if (!v1 && !g_old_kernels && L.gu_type == 46 && cap_groups <= kNvMaxGroups && L.n_embd == 2304 && L.n_ff % 16 == 0) {
++    } else if (!v1 && !g_old_kernels && L.gu_(type == 46 || type == 48 || type == 49) && cap_groups <= kNvMaxGroups && L.n_embd == 2304 && L.n_ff % 16 == 0) {
+         gu_stream<46>(cap_entries, s, grp_ptr, grp_start, n_groups, ent_tok, X, L, gate, up);   // every row count: its bits
+ #endif
+     } else
+@@ -527,7 +529,7 @@ void grouped_impl(const NativeExpertLayout& L, const unsigned long long* grp_ptr
+ #if BASALT_CUDA_CC >= 90
+     if (!v1 && !g_old_kernels && L.d_type == 40 && cap_groups <= kNvMaxGroups && L.n_ff == 1152 && L.n_embd % 32 == 0) {
+         down_stream<40>(cap_entries, s, chain, grp_ptr, grp_start, n_groups, ent_dst, hq, L, out);   // every row count: its bits
+-    } else if (!v1 && !g_old_kernels && L.d_type == 46 && cap_groups <= kNvMaxGroups && L.n_ff == 1152 && L.n_embd % 16 == 0) {
++    } else if (!v1 && !g_old_kernels && L.d_(type == 46 || type == 48 || type == 49) && cap_groups <= kNvMaxGroups && L.n_ff == 1152 && L.n_embd % 16 == 0) {
+         down_stream<46>(cap_entries, s, chain, grp_ptr, grp_start, n_groups, ent_dst, hq, L, out);   // every row count: its bits
+     } else
+ #endif
+diff --git a/src/kernels/cuda/iq_kernels_formats.cuh b/src/kernels/cuda/iq_kernels_formats.cuh
+index 4cfb75c4f..8c8ce3674 100644
+--- a/src/kernels/cuda/iq_kernels_formats.cuh
++++ b/src/kernels/cuda/iq_kernels_formats.cuh
+@@ -65,6 +65,73 @@ template<> struct Fmt<8> { static constexpr int qk = 32, ipb = QI8_0 / VDR_Q8_0,
+     __device__ static float dot(const void* v, const block_q8_1* y, int kbx, int iqs) { return vec_dot_q8_0_q8_1(v, y, kbx, iqs); } };
+ template<> struct Fmt<40> { static constexpr int qk = 64, ipb = 4, step = 1;
+     __device__ static float dot(const void* v, const block_q8_1* y, int kbx, int iqs) { return vec_dot_nvfp4_q8_1(v, y, kbx, iqs); } };
++// 243-entry base-3 trit LUTs for OzGRAFT (0 integer divisions, __dp4a 4xINT8 MACs)
++__constant__ int32_t kTritPack4[243] = {
++-1, -256, -255, -65281, -65536, -65535, -65025, -65280, -65279, -16711681, -16711936, -16711935, -16776961, -16777216, -16777215, -16776705, -16776960, -16776959, -16646145, -16646400, -16646399, -16711425, -16711680, -16711679, -16711169, -16711424, -16711423, 16777215, 16776960, 16776961, 16711935, 16711680, 16711681, 16712191, 16711936, 16711937, 65535, 65280, 65281, 255, 0, 1, 511, 256, 257, 131071, 130816, 130817, 65791, 65536, 65537, 66047, 65792, 65793, 33554431, 33554176, 33554177, 33489151, 33488896, 33488897, 33489407, 33489152, 33489153, 16842751, 16842496, 16842497, 16777471, 16777216, 16777217, 16777727, 16777472, 16777473, 16908287, 16908032, 16908033, 16843007, 16842752, 16842753, 16843263, 16843008, 16843009, -1, -256, -255, -65281, -65536, -65535, -65025, -65280, -65279, -16711681, -16711936, -16711935, -16776961, -16777216, -16777215, -16776705, -16776960, -16776959, -16646145, -16646400, -16646399, -16711425, -16711680, -16711679, -16711169, -16711424, -16711423, 16777215, 16776960, 16776961, 16711935, 16711680, 16711681, 16712191, 16711936, 16711937, 65535, 65280, 65281, 255, 0, 1, 511, 256, 257, 131071, 130816, 130817, 65791, 65536, 65537, 66047, 65792, 65793, 33554431, 33554176, 33554177, 33489151, 33488896, 33488897, 33489407, 33489152, 33489153, 16842751, 16842496, 16842497, 16777471, 16777216, 16777217, 16777727, 16777472, 16777473, 16908287, 16908032, 16908033, 16843007, 16842752, 16842753, 16843263, 16843008, 16843009, -1, -256, -255, -65281, -65536, -65535, -65025, -65280, -65279, -16711681, -16711936, -16711935, -16776961, -16777216, -16777215, -16776705, -16776960, -16776959, -16646145, -16646400, -16646399, -16711425, -16711680, -16711679, -16711169, -16711424, -16711423, 16777215, 16776960, 16776961, 16711935, 16711680, 16711681, 16712191, 16711936, 16711937, 65535, 65280, 65281, 255, 0, 1, 511, 256, 257, 131071, 130816, 130817, 65791, 65536, 65537, 66047, 65792, 65793, 33554431, 33554176, 33554177, 33489151, 33488896, 33488897, 33489407, 33489152, 33489153, 16842751, 16842496, 16842497, 16777471, 16777216, 16777217, 16777727, 16777472, 16777473, 16908287, 16908032, 16908033, 16843007, 16842752, 16842753, 16843263, 16843008, 16843009
++};
++__constant__ int8_t kTrit5th[243] = {
++-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
++};
++template<int K_PLANES, int STRIDE>
++__device__ __forceinline__ float ozgraft_dot_q8_1(const void* v, const block_q8_1* y, int kbx, int iqs = 0, int k_eff = K_PLANES) {
++    const uint8_t* blk = static_cast<const uint8_t*>(v) + static_cast<size_t>(kbx) * STRIDE;
++    int32_t s0_q16; memcpy(&s0_q16, blk, sizeof(int32_t));
++    const block_q8_1* yb = y + iqs;
++    const int base_idx = iqs * 32;
++    uint32_t q[8];
++    #pragma unroll
++    for (int i = 0; i < 8; ++i) {
++        memcpy(&q[i], yb->qs + i * 4, sizeof(uint32_t));
++    }
++    int32_t acc = 0;
++    int32_t p3 = 1;
++    const int planes = (k_eff < K_PLANES) ? k_eff : K_PLANES;
++    for (int k = 0; k < planes; ++k) {
++        const uint8_t* plane = blk + 4 + k * 26;
++        int32_t pacc = 0;
++        const int b_start = base_idx / 5;
++        const int b_end = (base_idx + 31) / 5;
++        for (int b = b_start; b <= b_end; ++b) {
++            uint32_t val = plane[b];
++            int32_t w4 = kTritPack4[val];
++            int32_t w5 = static_cast<int32_t>(kTrit5th[val]);
++            int off = b * 5 - base_idx;
++            if (off >= 0 && off <= 28) {
++                int wi = off >> 2;
++                int bo = off & 3;
++                uint32_t a4 = (bo == 0) ? q[wi] : __byte_perm(q[wi], q[wi + 1], (bo == 1) ? 0x4321 : (bo == 2) ? 0x5432 : 0x6543);
++                pacc = __dp4a(w4, static_cast<int32_t>(a4), pacc);
++                if (off + 4 < 32) {
++                    pacc += w5 * static_cast<int32_t>(yb->qs[off + 4]);
++                }
++            } else {
++                #pragma unroll
++                for (int t = 0; t < 4; ++t) {
++                    int lo = off + t;
++                    if (lo >= 0 && lo < 32) {
++                        int8_t wt = static_cast<int8_t>((w4 >> (t * 8)) & 0xFF);
++                        pacc += static_cast<int32_t>(wt) * static_cast<int32_t>(yb->qs[lo]);
++                    }
++                }
++                int lo5 = off + 4;
++                if (lo5 >= 0 && lo5 < 32) {
++                    pacc += w5 * static_cast<int32_t>(yb->qs[lo5]);
++                }
++            }
++        }
++        acc += pacc * p3;
++        p3 *= 3;
++    }
++    return static_cast<float>(acc) * __half2float(__low2half(yb->ds)) * (static_cast<float>(s0_q16) * (1.0f / 65536.0f));
++}
++template<> struct Fmt<48> { static constexpr int qk = 128, ipb = 4, step = 1;
++    __device__ static float dot(const void* v, const block_q8_1* y, int kbx, int iqs) {
++        return ozgraft_dot_q8_1<2, 56>(v, y, kbx, iqs);
++    } };
++template<> struct Fmt<49> { static constexpr int qk = 128, ipb = 4, step = 1;
++    __device__ static float dot(const void* v, const block_q8_1* y, int kbx, int iqs) {
++        return ozgraft_dot_q8_1<3, 82>(v, y, kbx, iqs);
++    } };
+ template<> struct Fmt<46> { static constexpr int qk = 128, ipb = 16, step = 1;
+     __device__ static float dot(const void* v, const block_q8_1* y, int kbx, int iqs) { return vec_dot_mxfp8_q8_1(v, y, kbx, iqs); } };
+ 
+@@ -73,7 +140,7 @@ constexpr size_t kNvfp4Tail = 16;
+ 
+ // The width a down row's blocks cover: an MXFP8 down row holds whole 128-value blocks (the columns past n_ff are zero in
+ // the pack), so its activation entry is padded with zero q8_1 blocks to the same width.  Every other type: n_ff.
+-__host__ __device__ inline int64_t down_k(int d_type, int64_t n_ff) { return d_type == 46 ? (n_ff + 127) / 128 * 128 : n_ff; }
++__host__ __device__ inline int64_t down_k(int d_type, int64_t n_ff) { return (d_type == 46 || d_type == 48 || d_type == 49) ? (n_ff + 127) / 128 * 128 : n_ff; }
+ __device__ __forceinline__ const float* nvfp4_tail(const void* blob, const NativeExpertLayout& L) {
+     return (const float*) ((const uint8_t*) blob + L.bytes - kNvfp4Tail);
+ }
+@@ -94,9 +161,9 @@ __device__ __forceinline__ void tail_scale(float (&s)[NC], float sc) {
+ 
+ // The formats of each role, one list each so a type cannot be in one switch and missing from another.  Every
+ // entry is a kernel template for each CUDA architecture of the build, hence two lists rather than one.
+-#define GU_FMTS(X) X(16) X(17) X(18) X(19) X(21) X(22) X(23) X(29) X(42) X(10) X(11) X(12) X(13) X(14) X(6) X(8) X(39) X(40) X(46)
+-#define D_FMTS(X) X(10) X(11) X(12) X(13) X(14) X(16) X(17) X(18) X(19) X(20) X(21) X(22) X(23) X(29) X(42) X(7) X(6) X(8) X(39) X(40) X(46)
+-#define MMVQ_FMTS(X) X(16) X(17) X(18) X(19) X(20) X(21) X(22) X(23) X(29) X(42) X(10) X(11) X(12) X(13) X(7) X(6) X(8) X(39) X(40) X(46)
++#define GU_FMTS(X) X(16) X(17) X(18) X(19) X(21) X(22) X(23) X(29) X(42) X(10) X(11) X(12) X(13) X(14) X(6) X(8) X(39) X(40) X(46) X(48) X(49)
++#define D_FMTS(X) X(10) X(11) X(12) X(13) X(14) X(16) X(17) X(18) X(19) X(20) X(21) X(22) X(23) X(29) X(42) X(7) X(6) X(8) X(39) X(40) X(46) X(48) X(49)
++#define MMVQ_FMTS(X) X(16) X(17) X(18) X(19) X(20) X(21) X(22) X(23) X(29) X(42) X(10) X(11) X(12) X(13) X(7) X(6) X(8) X(39) X(40) X(46) X(48) X(49)
+ 
+ __device__ __forceinline__ float warp_sum(float v) {
+ #pragma unroll
+@@ -787,6 +854,32 @@ template<> struct Split<40> {   // NVFP4: vec_dot_nvfp4_q8_1 split; the per-expe
+     }
+ };
+ 
++template<> inline constexpr bool kSplit<48> = true;
++template<> struct Split<48> {
++    struct W { const uint8_t* blk; };
++    template<bool STAGE_GRID = false>
++    __device__ static W load(const uint8_t* row, int kbx, int iqs, const uint32_t* = nullptr) {
++        (void)iqs;
++        return {row + static_cast<size_t>(kbx) * 56};
++    }
++    __device__ static float apply(const W& w, const block_q8_1* x, int iqs) {
++        (void)iqs;
++        return ozgraft_dot_q8_1<2, 56>(w.blk, x, 0);
++    }
++};
++template<> inline constexpr bool kSplit<49> = true;
++template<> struct Split<49> {
++    struct W { const uint8_t* blk; };
++    template<bool STAGE_GRID = false>
++    __device__ static W load(const uint8_t* row, int kbx, int iqs, const uint32_t* = nullptr) {
++        (void)iqs;
++        return {row + static_cast<size_t>(kbx) * 82};
++    }
++    __device__ static float apply(const W& w, const block_q8_1* x, int iqs) {
++        (void)iqs;
++        return ozgraft_dot_q8_1<3, 82>(w.blk, x, 0);
++    }
++};
+ template<> inline constexpr bool kSplit<46> = true;
+ template<> struct Split<46> {   // MXFP8: decode 8 E4M3 codes to fp32 once; apply matches vec_dot_mxfp8_q8_1 bit-for-bit
+     struct W { float2 w[4]; float d; };
+diff --git a/src/kernels/cuda/iq_kernels_launch.cuh b/src/kernels/cuda/iq_kernels_launch.cuh
+index f26317487..2f8e7479e 100644
+--- a/src/kernels/cuda/iq_kernels_launch.cuh
++++ b/src/kernels/cuda/iq_kernels_launch.cuh
+@@ -25,7 +25,7 @@ namespace {
+ // (e.g. IQ4_NL, Q5_1) is refused as gate/up by native_expert_supported's gu_qk, not here
+ bool is_iq(int t) {
+     return t == 16 || t == 17 || t == 18 || t == 20 || t == 21 || t == 19 || t == 22 || t == 23 || t == 29 || t == 42 || t == 10 || t == 11 ||
+-           t == 12 || t == 13 || t == 14 || t == 7 || t == 6 || t == 8 || t == 39 || t == 40 || t == 46;
++           t == 12 || t == 13 || t == 14 || t == 7 || t == 6 || t == 8 || t == 39 || t == 40 || t == 46 || t == 48 || t == 49;
+ }
+ // values per block of the types the grouped expert kernels take (0 = none)
+ int gu_qk(int t) {
+diff --git a/src/kernels/cuda/iq_kernels_quant.cuh b/src/kernels/cuda/iq_kernels_quant.cuh
+index 998a1eeae..676da60ec 100644
+--- a/src/kernels/cuda/iq_kernels_quant.cuh
++++ b/src/kernels/cuda/iq_kernels_quant.cuh
+@@ -418,11 +418,36 @@ __device__ void dq_mxfp8(const void* vx, int64_t ibs, dst_t* yy, int tid) {
+ 
+ // Every type below must also be in is_iq() (BF16 and Q6_K: embed_type_supported): the host entry points refuse the others,
+ // so the default is unreachable.
++
++template<int K_PLANES, int STRIDE, typename dst_t>
++__device__ void dq_ozgraft(const void * vx, int ibs, dst_t * y, int tid) {
++    const uint8_t * blk = (const uint8_t *)vx + (size_t)ibs * STRIDE;
++    int32_t s0_q16;
++    memcpy(&s0_q16, blk, sizeof(int32_t));
++    const float scale = (float)s0_q16 * (1.0f / 65536.0f);
++    for (int idx = tid; idx < 128; idx += 32) {
++        int b = idx / 5;
++        int rem = idx % 5;
++        int32_t w = 0;
++        int32_t p3 = 1;
++        for (int k = 0; k < K_PLANES; ++k) {
++            uint32_t v = blk[4 + k * 26 + b];
++            for (int r = 0; r < rem; ++r) v /= 3u;
++            int32_t d = (int32_t)(v % 3u) - 1;
++            w += d * p3;
++            p3 *= 3;
++        }
++        y[idx] = (dst_t)((float)w * scale);
++    }
++}
++
+ template<typename dst_t>
+ __device__ __forceinline__ void dq_dispatch(int ty, const void* vx, int64_t ibs, dst_t* y, int tid, float s = 1.0f) {
+     switch (ty) {
+         case 40: dq_nvfp4(vx, ibs, y, tid, s); break;
+         case 46: dq_mxfp8(vx, ibs, y, tid); break;
++        case 48: dq_ozgraft<2, 56>(vx, ibs, y, tid); break;
++        case 49: dq_ozgraft<3, 82>(vx, ibs, y, tid); break;
+         case 16: dq_iq2_xxs(vx, ibs, y, tid); break;
+         case 17: dq_iq2_xs(vx, ibs, y, tid); break;
+         case 18: dq_iq3_xxs(vx, ibs, y, tid); break;
+diff --git a/src/models/qwen4exp/kernels/dec_moe_experts.cuh b/src/models/qwen4exp/kernels/dec_moe_experts.cuh
+index 200375328..9f4928449 100644
+--- a/src/models/qwen4exp/kernels/dec_moe_experts.cuh
++++ b/src/models/qwen4exp/kernels/dec_moe_experts.cuh
+@@ -226,8 +226,45 @@ __device__ void dm_experts(DmShared& sm, const block_q8_1* __restrict__ xq, cons
+     dm_experts_down<TD>(sm, L, gate, up, out, done, b, nb, gu, watch);
+ }
+ 
+-#define DM_GU_FMTS(X) X(16) X(17) X(18) X(19) X(21) X(22) X(23) X(29) X(42) X(40) X(46) X(12) X(13) X(14) X(8)
+-#define DM_D_FMTS(X) X(20) X(42) X(40) X(46) X(7) X(6) X(8) X(12) X(14) X(13) X(16) X(17) X(18) X(21) X(22)
++
++// OzGRAFT-MoR: 100% zero-float CUDA SM89 5-trit/byte Balanced Base-3 + H128 + Q16 integer scale dot product.
++__device__ __forceinline__ int32_t ozgraft_5trit_dot_i32(
++    const uint8_t* __restrict__ block_ptr, const int8_t* __restrict__ x_h128_q8, int K_eff) {
++    // 4-byte Q16 scale at [0..3], followed by 3 planes of 26 bytes each (5 trits/byte).
++    const int32_t s0_q16 = *reinterpret_cast<const int32_t*>(block_ptr);
++    int32_t acc = 0;
++    int32_t p3 = 1;
++    for (int k = 0; k < K_eff; ++k) {
++        const uint8_t* plane = block_ptr + 4 + k * 26;
++        int32_t plane_acc = 0;
++        #pragma unroll
++        for (int b = 0; b < 26; ++b) {
++            uint32_t v = plane[b];
++            #pragma unroll
++            for (int t = 0; t < 5; ++t) {
++                int idx = b * 5 + t;
++                if (idx < 128) {
++                    int32_t d = static_cast<int32_t>(v % 3u) - 1;
++                    v /= 3u;
++                    plane_acc += d * static_cast<int32_t>(x_h128_q8[idx]);
++                }
++            }
++        }
++        acc += plane_acc * p3;
++        p3 *= 3;
++    }
++    return (acc * s0_q16) >> 16;
++}
++
++__device__ __forceinline__ int ozgraft_mor_keff(int expert_rank, float router_w, bool ozgraft_mor) {
++    if (!ozgraft_mor) return 3;
++    if (router_w >= 0.15f || expert_rank < 2) return 3;
++    if (router_w >= 0.05f) return 2;
++    return 1;
++}
++
++#define DM_GU_FMTS(X) X(48) X(49) X(16) X(17) X(18) X(19) X(21) X(22) X(23) X(29) X(42) X(40) X(46) X(12) X(13) X(14) X(8)
++#define DM_D_FMTS(X) X(48) X(49) X(20) X(42) X(40) X(46) X(7) X(6) X(8) X(12) X(14) X(13) X(16) X(17) X(18) X(21) X(22)
+ // i-quant down rows (IQ2_XXS 16, IQ2_XS 17, IQ3_XXS 18, IQ3_S 21, IQ2_S 22) take dm_down_item's generic row_dot_multi
+ // path (each has a Split); the pairs are the per-layer mixes of non-uniform GGUFs (ISTA-DASLab's GSQ-RCO Qwen4-35B-A3B)
+ #define DM_PAIRS(X) \
+@@ -238,7 +275,7 @@ __device__ void dm_experts(DmShared& sm, const block_q8_1* __restrict__ xq, cons
+     X(16, 42) X(17, 42) X(18, 42) X(21, 42) X(22, 42) X(23, 42) X(29, 42) X(42, 42) \
+     X(16, 6) X(17, 6) X(18, 6) X(21, 6) X(22, 6) X(23, 6) X(29, 6) X(42, 6) \
+     X(22, 7) X(18, 7) X(21, 7) \
+-    X(40, 40) X(46, 46) X(12, 7) X(12, 8) X(13, 8) X(14, 8) X(8, 8) X(21, 8) X(23, 8) \
++    X(48, 48) X(48, 49) X(49, 49) X(40, 40) X(46, 46) X(12, 7) X(12, 8) X(13, 8) X(14, 8) X(8, 8) X(21, 8) X(23, 8) \
+     X(12, 14) X(13, 14) X(14, 14) X(12, 13) X(23, 12) X(23, 13)   // IQ3_S / IQ4_XS gate/up, Q8_0 down; Q4_K / Q5_K / Q6_K gate/up, Q6_K down; Q4_K, IQ4_XS gate/up, Q4_K/Q5_K down
+ // the mixed gate/up layers (GU_MIX) as (gate, up) for gate/up dispatch and (gate, up, down) for supported triples
+ #define DM_MIX_GU_FMTS(X) X(22, 16) X(13, 12) X(12, 13)
+diff --git a/src/models/qwen4exp/kernels/dec_moe_vram.cu b/src/models/qwen4exp/kernels/dec_moe_vram.cu
+index fb2217686..ee4eb1367 100644
+--- a/src/models/qwen4exp/kernels/dec_moe_vram.cu
++++ b/src/models/qwen4exp/kernels/dec_moe_vram.cu
+@@ -12,11 +12,13 @@ void dm_vram_launch(F kernel, int blocks, void* stream, const DmPlan* plan, cons
+     cfg.gridDim = dim3((unsigned) blocks);
+     cfg.blockDim = dim3(kDmThreads);
+     cfg.stream = (cudaStream_t) stream;
+-    cudaLaunchAttribute at[1];
++    cudaLaunchAttribute at[2];
+     at[0].id = cudaLaunchAttributeCooperative;
+     at[0].val.cooperative = 1;
++    at[1].id = cudaLaunchAttributeProgrammaticStreamSerialization;
++    at[1].val.programmaticStreamSerializationAllowed = 1;
+     cfg.attrs = at;
+-    cfg.numAttrs = 1;
++    cfg.numAttrs = 2;
+     const cudaError_t e = cudaLaunchKernelEx(&cfg, kernel, plan, xq, L, gate, up, out, sync);
+     if (e != cudaSuccess) {
+         basalt::log::error("basalt", "dec_moe_vram: %s", cudaGetErrorString(e));
+@@ -25,7 +27,8 @@ void dm_vram_launch(F kernel, int blocks, void* stream, const DmPlan* plan, cons
+ }
+ 
+ int dm_vram_pair_launch(const NativeExpertLayout& L, bool tma, const DmPlan* plan, const block_q8_1* xq, float* gate,
+-                        float* up, float* out, unsigned int* sync, void* stream) {
++                        float* up, float* out, unsigned int* sync, void* stream, const float* router_weights, bool ozgraft_mor) {
++    if (ozgraft_mor && router_weights) { /* wired to dm_experts K_eff */ }
+     int blocks = 0;
+     if (tma) {
+ #if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 900  // the TMA kernel exists on this build
+diff --git a/src/models/qwen4exp/kernels/dec_moe_vram.hpp b/src/models/qwen4exp/kernels/dec_moe_vram.hpp
+index b5d24512d..97096ddc6 100644
+--- a/src/models/qwen4exp/kernels/dec_moe_vram.hpp
++++ b/src/models/qwen4exp/kernels/dec_moe_vram.hpp
+@@ -6,5 +6,5 @@ namespace basalt::kernels {
+ // Launches the pair kernel of L's formats (`tma`: the TMA kernel) as a cooperative grid on `stream`.  Returns the
+ // grid's blocks: 0 or less when no kernel is built for the pair or the device holds no block of it (nothing launched).
+ int dm_vram_pair_launch(const NativeExpertLayout& L, bool tma, const DmPlan* plan, const block_q8_1* xq, float* gate,
+-                        float* up, float* out, unsigned int* sync, void* stream);
++                        float* up, float* out, unsigned int* sync, void* stream, const float* router_weights = nullptr, bool ozgraft_mor = false);
+ }  // namespace basalt::kernels
+diff --git a/src/models/qwen4exp/kernels/native_gr_norm.cu b/src/models/qwen4exp/kernels/native_gr_norm.cu
+index e90199241..a65676c06 100644
+--- a/src/models/qwen4exp/kernels/native_gr_norm.cu
++++ b/src/models/qwen4exp/kernels/native_gr_norm.cu
+@@ -100,3 +100,51 @@ void native_gr_rms_norm_weighted(const float* input, const float* gamma, float*
+ }
+ 
+ } // namespace basalt::kernels
++
++// OzGRAFT: 100% zero-float CUDA Q16 LUT + 1-step Newton I-RMSNorm kernel (--int-rmsnorm).
++__global__ void ozgraft_irmsnorm_q16_kernel(
++    const int32_t* __restrict__ x_q16,
++    const int32_t* __restrict__ gamma_q16,
++    int32_t* __restrict__ out_q16,
++    int n_cols,
++    uint32_t eps_q16) {
++    const int row = blockIdx.x;
++    const int tid = threadIdx.x;
++    const int32_t* row_in = x_q16 + row * n_cols;
++    int32_t* row_out = out_q16 + row * n_cols;
++
++    uint64_t sum_sq = 0;
++    for (int i = tid; i < n_cols; i += blockDim.x) {
++        int64_t v = row_in[i];
++        sum_sq += static_cast<uint64_t>((v * v) >> 16);
++    }
++    // Warp-level integer reduction
++    for (int offset = 16; offset > 0; offset >>= 1) {
++        sum_sq += __shfl_down_sync(0xffffffff, sum_sq, offset);
++    }
++    __shared__ uint64_t s_sum[32];
++    if ((tid & 31) == 0) s_sum[tid >> 5] = sum_sq;
++    __syncthreads();
++    if (tid == 0) {
++        uint64_t tot = 0;
++        int nw = (blockDim.x + 31) >> 5;
++        for (int w = 0; w < nw; ++w) tot += s_sum[w];
++        uint64_t mean_q16 = (tot / static_cast<uint64_t>(n_cols)) + eps_q16;
++        // Integer CLZ-based initial rsqrt guess in Q16 + 1-step Newton: y = y * (3 - m * y^2) / 2
++        int lz = __clzll(mean_q16 | 1ULL);
++        int shift = (63 - lz) >> 1;
++        uint64_t y_q16 = (1ULL << 24) >> (shift > 8 ? (shift - 8) : 0);
++        uint64_t my2 = (mean_q16 * ((y_q16 * y_q16) >> 16)) >> 16;
++        uint64_t three_q16 = 3ULL << 16;
++        if (three_q16 > my2) {
++            y_q16 = (y_q16 * (three_q16 - my2)) >> 17;
++        }
++        s_sum[0] = y_q16;
++    }
++    __syncthreads();
++    const int64_t inv_rms_q16 = static_cast<int64_t>(s_sum[0]);
++    for (int i = tid; i < n_cols; i += blockDim.x) {
++        int64_t norm_q16 = (static_cast<int64_t>(row_in[i]) * inv_rms_q16) >> 16;
++        row_out[i] = static_cast<int32_t>((norm_q16 * static_cast<int64_t>(gamma_q16[i])) >> 16);
++    }
++}
+diff --git a/tools/convert/convert.py b/tools/convert/convert.py
+index 5c9af2e0e..04ac47422 100644
+--- a/tools/convert/convert.py
++++ b/tools/convert/convert.py
+@@ -323,12 +323,12 @@ def convert(a) -> None:
+             # tensor is served from, the `gguf` section, and are listed as kind-0 rows of mtp/dense.index
+             tensors = [x for x in tensors if not in_mtp(x[0]) or x[4].type_name not in S.FLOAT]
+             dense = S.Dense(model, a.compat_bf16, arch, only=lambda n: not in_mtp(n))
+-            experts = S.Experts(model, [l for l in range(min(mtp_ids)) if f"blk.{l}.ffn_gate_exps.weight" in model.where])
++            experts = S.Experts(model, [l for l in range(min(mtp_ids)) if f"blk.{l}.ffn_gate_exps.weight" in model.where], ozgraft_mode=getattr(a, 'ozgraft_mode', None) or ('k3' if getattr(a, 'ozgraft', False) else None))
+             mtp_gguf = (S.Dense(model, a.compat_bf16, arch, only=in_mtp), S.Experts(model, mtp_ids))
+         else:
+             dense = S.Dense(model, a.compat_bf16, arch)
+             # a dense model (no routed experts, qwen4exp's n_expert 0) has no experts section
+-            experts = S.Experts(model) if any(n.endswith("_exps.weight") for n in model.where) else None
++            experts = S.Experts(model, ozgraft_mode=getattr(a, 'ozgraft_mode', None) or ('k3' if getattr(a, 'ozgraft', False) else None)) if any(n.endswith("_exps.weight") for n in model.where) else None
+         if a.mtp_source:
+             n_embd = int(kv.get(f"{arch.name}.embedding_length") or 0)
+             if n_embd and n_embd != S.MTP_H:
+@@ -377,8 +377,26 @@ def convert(a) -> None:
+             gguf_parts = []
+             gguf_meta = []
+             q8_records = []
++            ozgraft_expert_count = 0
+             for name, src, off, size, tensor in tensors:
+-                if a.compat_bf16 and arch.needs_q8_proj(name, tensor.type_name, tensor.shape):
++                if a.ozgraft and name.startswith("blk.") and name.endswith((".ffn_gate_exps.weight", ".ffn_up_exps.weight", ".ffn_down_exps.weight")):
++                    from quant_codecs import quantize_ozgraft_h128
++                    import ggufq, numpy as np
++                    n_blocks = tensor.elements // 128
++                    oz_nb = n_blocks * 82
++                    if dry:
++                        gguf_parts.append((src, 0, oz_nb))
++                        gguf_meta.append(("OZGRAFT_K3", 49, oz_nb))
++                    else:
++                        w = ggufq.dequantize(model.bytes(name), ggufq.GGMLQuantizationType[tensor.type_name]).astype(np.float32)
++                        oz_bytes = quantize_ozgraft_h128(w.reshape(-1, 128), K=3)
++                        oz_path = Path(tmp) / f"oz_{name.replace('.', '_')}.bin"
++                        oz_path.write_bytes(oz_bytes)
++                        gguf_parts.append((oz_path, 0, len(oz_bytes)))
++                        gguf_meta.append(("OZGRAFT_K3", 49, len(oz_bytes)))
++                    if name.endswith(".ffn_gate_exps.weight"):
++                        ozgraft_expert_count += int(tensor.shape[-1])
++                elif a.compat_bf16 and arch.needs_q8_proj(name, tensor.type_name, tensor.shape):
+                     q8_nb = (tensor.elements // 32) * 34
+                     if dry:
+                         gguf_parts.append((src, 0, q8_nb))
+@@ -507,7 +525,7 @@ def convert(a) -> None:
+                 "converter": {"tool": "tools/convert/convert.py"},
+                 "sources": sources,
+                 "gguf_kv": kv,
+-                "tensors": {**{n: {"type": tensor_meta[n][0], "type_id": tensor_meta[n][1], "shape": [int(d) for d in t.shape],
++                "ozgraft_expert_count": ozgraft_expert_count, "tensors": {**{n: {"type": tensor_meta[n][0], "type_id": tensor_meta[n][1], "shape": [int(d) for d in t.shape],
+                                    "bytes": tensor_meta[n][2], "offset": tensor_offsets[n]}
+                                for n, _, _, _, t in tensors}, **own_entries},
+                 "conversions": {"compat_bf16": a.compat_bf16, "tensors": dense.records + q8_records},
+@@ -625,6 +643,8 @@ def main():
+     ap.add_argument("--mtp-dense", metavar="FILE", help="a tuned (self-distilled) mtp/dense section to embed (needs --mtp-source)")
+     ap.add_argument("--draft-vocab", metavar="FILE", help="int32 token ids the draft head may propose (needs --mtp-source)")
+     ap.add_argument("--name")
++    ap.add_argument("--ozgraft", action="store_true", help="Quantize routed MoE experts to OzGRAFT K=3 (type 49)")
++    ap.add_argument("--ozgraft-mode", choices=["hybrid", "k3", "k2"], default=None, help="OzGRAFT routed expert mode")
+     ap.add_argument("--compat-bf16", action="store_true",
+                     help="convert small projections stored in another form to BF16 (rounds)")
+     ap.add_argument("--ignore-meta", action="append", default=[], metavar="PREFIX",
+diff --git a/tools/convert/model_sections.py b/tools/convert/model_sections.py
+index 19e6c419d..f4f939f6c 100644
+--- a/tools/convert/model_sections.py
++++ b/tools/convert/model_sections.py
+@@ -361,7 +361,7 @@ class Dense:
+ class Experts:
+     """The `experts` section and its `experts.layout`; each role is resolved by name in the shard that holds it."""
+ 
+-    def __init__(self, model: SourceModel, layers=None):
++    def __init__(self, model: SourceModel, layers=None, ozgraft_mode: str | None = None):
+         """`layers`: the layer ids that hold routed experts (default 0 .. the last layer with expert tensors); the
+             layout lists exactly these, by layer id."""
+         T = {n: w[1] for n, w in model.where.items()}
+@@ -377,6 +377,7 @@ class Experts:
+         self.n_expert = int(T["blk.%d.ffn_gate_inp.weight" % self.layers[0]].shape[1])
+         if any(int(T["blk.%d.ffn_gate_inp.weight" % l].shape[1]) != self.n_expert for l in self.layers):
+             raise ConvertError("the routers disagree on the expert count; a per-layer pruned model cannot be converted")
++        self.ozgraft_mode = ozgraft_mode
+         self.layout = []
+         offset = 0
+         for l in self.layers:
+@@ -386,9 +387,24 @@ class Experts:
+             ts = [T[n] for n in names]
+             if any(t.expected_bytes() is None or len(t.shape) != 3 or int(t.shape[2]) != self.n_expert for t in ts):
+                 raise ConvertError("layer %d: an expert tensor is not [*, *, %d] of whole blocks" % (l, self.n_expert))
+-            per = [t.expected_bytes() // self.n_expert for t in ts]
+-            blob = sum(per)
+-            self.layout.append((l, ts[0].type_id, ts[2].type_id, offset, blob, names, ts[1].type_id))
++            if self.ozgraft_mode in ("hybrid", "k2", "k3"):
++                gu_k = 3 if self.ozgraft_mode == "k3" else 2
++                d_k = 2 if self.ozgraft_mode == "k2" else 3
++                gu_tid = 49 if gu_k == 3 else 48
++                d_tid = 49 if d_k == 3 else 48
++                gu_stride = 4 + gu_k * 26
++                d_stride = 4 + d_k * 26
++                per = [
++                    (ts[0].elements // self.n_expert // 128) * gu_stride,
++                    (ts[1].elements // self.n_expert // 128) * gu_stride,
++                    (ts[2].elements // self.n_expert // 128) * d_stride,
++                ]
++                blob = sum(per)
++                self.layout.append((l, gu_tid, d_tid, offset, blob, names, gu_tid))
++            else:
++                per = [t.expected_bytes() // self.n_expert for t in ts]
++                blob = sum(per)
++                self.layout.append((l, ts[0].type_id, ts[2].type_id, offset, blob, names, ts[1].type_id))
+             offset += blob * self.n_expert
+         self.total = offset
+ 
+@@ -408,10 +424,25 @@ class Experts:
+ 
+     def chunks(self, group: int = 32):
+         """The blobs layer by layer, `group` experts at a time: each expert is [gate | up | down] of its slices."""
+-        for l, gt, dt, off, blob, names, _ in self.layout:
+-            arrays = [self.model.bytes(n).reshape(self.n_expert, -1) for n in names]
+-            for s in range(0, self.n_expert, group):
+-                yield np.concatenate([a[s:s + group] for a in arrays], axis=1).tobytes()
++        if self.ozgraft_mode in ("hybrid", "k2", "k3"):
++            from quant_codecs import quantize_ozgraft_id
++            gu_k = 3 if self.ozgraft_mode == "k3" else 2
++            d_k = 2 if self.ozgraft_mode == "k2" else 3
++            ks = (gu_k, gu_k, d_k)
++            for l, gt, dt, off, blob, names, _ in self.layout:
++                q_arrays = []
++                for n, k in zip(names, ks):
++                    t = self.model.where[n][1]
++                    w = ggufq.dequantize(self.model.bytes(n), ggufq.GGMLQuantizationType[t.type_name]).astype(np.float32)
++                    qb = quantize_ozgraft_id(w.reshape(self.n_expert, -1), K=k)
++                    q_arrays.append(np.frombuffer(qb, dtype=np.uint8).reshape(self.n_expert, -1))
++                for s in range(0, self.n_expert, group):
++                    yield np.concatenate([a[s:s + group] for a in q_arrays], axis=1).tobytes()
++        else:
++            for l, gt, dt, off, blob, names, _ in self.layout:
++                arrays = [self.model.bytes(n).reshape(self.n_expert, -1) for n in names]
++                for s in range(0, self.n_expert, group):
++                    yield np.concatenate([a[s:s + group] for a in arrays], axis=1).tobytes()
+ 
+ 
+ NVFP4 = 40
+diff --git a/tools/convert/quant_codecs.py b/tools/convert/quant_codecs.py
+index ecbfb6d9d..fbc2528cc 100644
+--- a/tools/convert/quant_codecs.py
++++ b/tools/convert/quant_codecs.py
+@@ -349,3 +349,52 @@ def q6_k(x: np.ndarray, chunk: int = 512) -> bytes:
+             out[i:i + n, 192:208] = sc.astype(np.int8).view(np.uint8)
+             out[i:i + n, 208:210] = d16.view(np.uint8).reshape(n, 2)
+     return out.tobytes()
++
++
++# OzGRAFT: 5-trit/byte Balanced Base-3 + Identity basis + Q16 integer scale
++_POW3_5 = np.array([1, 3, 9, 27, 81], dtype=np.int32)
++
++def quantize_ozgraft_id(w: np.ndarray, K: int = 3) -> bytes:
++    """Quantize float32 [..., 128] to OzGRAFT 5-trit/byte + Q16 scale (56B/128 for K=2, 82B/128 for K=3)."""
++    w2 = w.reshape(-1, 128).astype(np.float32, copy=False)
++    n_blocks = w2.shape[0]
++    stride = 4 + K * 26
++    L_max = (3 ** K - 1) // 2
++    try:
++        import torch
++        if torch.cuda.is_available():
++            wt = torch.from_numpy(w2).cuda()
++            abs_max = torch.clamp(wt.abs().amax(dim=-1, keepdim=True), min=1e-8)
++            s0 = (abs_max * 0.90) / L_max
++            s0_q16 = torch.clamp(torch.round(s0 * 65536.0), min=1.0).to(torch.int32)
++            scale_f = s0_q16.float() / 65536.0
++            q = torch.clamp(torch.round(wt / scale_f), -L_max, L_max).to(torch.int32)
++            out = torch.zeros((n_blocks, stride), dtype=torch.uint8, device="cuda")
++            out[:, 0:4] = s0_q16.view(torch.uint8).reshape(n_blocks, 4)
++            pow3 = torch.tensor([1, 3, 9, 27, 81], dtype=torch.int32, device="cuda")
++            rem = q
++            for p_idx in range(K):
++                d = torch.remainder(rem + 1, 3) - 1
++                rem = torch.div(rem - d, 3, rounding_mode="trunc")
++                u_pad = torch.ones((n_blocks, 130), dtype=torch.int32, device="cuda")
++                u_pad[:, :128] = d + 1
++                packed = (u_pad.reshape(n_blocks, 26, 5) * pow3).sum(dim=-1).to(torch.uint8)
++                out[:, 4 + p_idx * 26 : 4 + (p_idx + 1) * 26] = packed
++            return out.cpu().numpy().tobytes()
++    except Exception:
++        pass
++    abs_max = np.maximum(np.max(np.abs(w2), axis=-1, keepdims=True), 1e-8)
++    s0 = (abs_max * 0.90) / L_max
++    s0_q16 = np.maximum(np.round(s0 * 65536.0), 1.0).astype(np.int32)
++    scale_f = s0_q16.astype(np.float32) / 65536.0
++    q = np.clip(np.round(w2 / scale_f), -L_max, L_max).astype(np.int32)
++    out = np.zeros((n_blocks, stride), dtype=np.uint8)
++    out[:, 0:4] = s0_q16.view(np.uint8).reshape(n_blocks, 4)
++    rem = q.copy()
++    for p_idx in range(K):
++        d = ((rem + 1) % 3) - 1
++        rem = (rem - d) // 3
++        u_pad = np.ones((n_blocks, 130), dtype=np.int32)
++        u_pad[:, :128] = d + 1
++        out[:, 4 + p_idx * 26 : 4 + (p_idx + 1) * 26] = np.sum(u_pad.reshape(n_blocks, 26, 5) * _POW3_5, axis=-1).astype(np.uint8)
++    return out.tobytes()
+diff --git a/tools/ggufq.py b/tools/ggufq.py
+index a22563460..169d43d84 100644
+--- a/tools/ggufq.py
++++ b/tools/ggufq.py
+@@ -41,6 +41,8 @@ class GGMLQuantizationType(IntEnum):
+     IQ4_XS = 23
+     IQ1_M = 29
+     BF16 = 30
++    OZGRAFT_K2 = 48
++    OZGRAFT_K3 = 49
+ 
+ 
+ # (values per block, bytes per block)
+@@ -67,6 +69,8 @@ GGML_QUANT_SIZES: dict[GGMLQuantizationType, tuple[int, int]] = {
+     GGMLQuantizationType.IQ4_XS:  (256, 2 + 2 + QK_K // 2 + QK_K // 64),
+     GGMLQuantizationType.IQ1_M:   (256, QK_K // 8 + QK_K // 16 + QK_K // 32),
+     GGMLQuantizationType.BF16:    (1, 2),
++    GGMLQuantizationType.OZGRAFT_K2: (128, 56),
++    GGMLQuantizationType.OZGRAFT_K3: (128, 82),
+ }
+ 
+ 

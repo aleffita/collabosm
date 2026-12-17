@@ -22,6 +22,81 @@ from collabosm.config import PACKAGE_DIR, VM_DIR, default_state_dir, resolve_rec
 from collabosm.lifecycle import EVENT_MARK, load_allocation, save_allocation
 from collabosm.redaction import redact
 
+
+def session_basalt_build(selection: Path, session: str, manifest: Path) -> str | None:
+    """Explicit, session-bound opt-in to one verified mirror object. No remote URLs."""
+    if not selection.exists():
+        return None
+    from collabosm.runtime_artifacts import fingerprint, load_manifest
+
+    choice = load_manifest(selection)
+    if choice.get("session") != session or len(choice["runtimes"]) != 1:
+        raise ValueError("expected one offline Basalt build for this session")
+    name, runtime = next(iter(choice["runtimes"].items()))
+    if (
+        name != "basalt-local-" + fingerprint(runtime)
+        or runtime["engine"] != "basalt-qwen4"
+        or runtime["executable"] != "bin/basalt"
+        or len(runtime["artifacts"]) != 1
+        or runtime["artifacts"][0].get("url") is not None
+    ):
+        raise ValueError("invalid offline Basalt build")
+    data = load_manifest(manifest)
+    data["runtimes"][name] = runtime
+    manifest.write_text(json.dumps(data), encoding="utf-8")
+    return name
+
+
+def upload_basalt_object(client, state_dir: Path, session: str, runtime: dict) -> bool:
+    """Side-load one opt-in archive into a fresh VM's standard digest cache.
+
+    The caller already matched the user's selection and build fingerprint.
+    An absent host copy leaves the existing VM cache or read-only mirror alone.
+    """
+    from collabosm.runtime_artifacts import valid_object
+
+    obj, = runtime["artifacts"]
+    digest = obj["sha256"]
+    if not re.fullmatch(r"[a-f0-9]{64}", digest) or obj["filename"] != "basalt.tar.gz":
+        raise ValueError("invalid Basalt side-load object")
+    relative = f"sha256/{digest}/basalt.tar.gz"
+    mirror = state_dir / "artifacts"
+    local = mirror / relative
+    if not local.exists():
+        return False
+    if not local.resolve().is_relative_to(mirror.resolve()) or not valid_object(local, obj):
+        raise ValueError("corrupt local Basalt object")
+    remote = "/content/.cache/collabosm/artifacts/" + relative
+    setup = (
+        "from pathlib import Path\nimport hashlib,os\n"
+        f"p=Path({remote!r})\n"
+        "p.parent.mkdir(parents=True, exist_ok=True)\n"
+        "def matches(f):\n"
+        f" if not f.is_file() or f.is_symlink() or f.stat().st_size!={int(obj['size'])}: return False\n"
+        f" with f.open('rb') as stream: return hashlib.file_digest(stream,'sha256').hexdigest()=={digest!r}\n"
+    )
+    ok, status = client.exec_code(
+        session, setup + "print('BASALT_PRESENT' if matches(p) else 'BASALT_MISSING')", timeout=60, refresh=True
+    )
+    if ok and "BASALT_PRESENT" in status.splitlines():
+        return False
+    if not ok or "BASALT_MISSING" not in status.splitlines():
+        raise RuntimeError("Basalt cache probe failed")
+    tmp = remote + "." + os.urandom(8).hex() + ".part"
+    rc, _ = client.run_cli(["upload", "-s", session, str(local), tmp], timeout=300)
+    if rc:
+        raise RuntimeError("Basalt object upload failed")
+    publish = (
+        f"tmp=Path({tmp!r})\n"
+        "if not matches(tmp): raise ValueError('Basalt upload digest mismatch')\n"
+        "os.replace(tmp,p)\nprint('BASALT_READY')"
+    )
+    ok, result = client.exec_code(session, setup + publish, timeout=60, refresh=True)
+    if not ok or "BASALT_READY" not in result.splitlines():
+        raise RuntimeError("Basalt upload verification failed")
+    return True
+
+
 KIT = (
     "api_server.py",
     "bootstrap.sh",
@@ -69,6 +144,7 @@ else:
     os.chdir('/content')
     with open('/content/bootstrap.log', 'ab') as log:
         log.write(f'\\n--- bootstrap attempt {time.time()} ---\\n'.encode())
+        log.flush()  # Publish the attempt boundary before a fast child can write.
         proc = subprocess.Popen(
             ['bash', '-lc', 'source /content/collabosm_env.sh && bash /content/bootstrap.sh && exec bash /content/serve.sh'],
             stdin=subprocess.DEVNULL,
@@ -151,7 +227,7 @@ class ColabProvisioner:
             else:
                 say(f"!! bad override {k!r} (expected key=value or UPPER_KEY=value)")
                 return 2
-        for k, v in registry.normalize_overrides(desc_row, composable).items():
+        for k, v in registry.normalize_overrides(desc_row, composable, inherited=env).items():
             env[k] = str(v)
         env.update(raw_env)
 
@@ -224,6 +300,8 @@ class ColabProvisioner:
                 ref = json.loads(line[len(EVENT_MARK):])
                 if ref.get("type") == "allocation":
                     ref["recipe"] = rid
+                    if env.get("COLLABOSM_PROFILE_ID"):
+                        ref["requested_profile"] = env["COLLABOSM_PROFILE_ID"]
                     save_allocation(default_state_dir(), ref)
                     emit(EVENT_MARK + json.dumps(ref))
                     return
@@ -268,6 +346,9 @@ class ColabProvisioner:
             kit_sources = {name: _lf_copy(VM_DIR / name, work) for name in names}
             kit_sources["runtime_artifacts.py"] = _lf_copy(PACKAGE_DIR / "runtime_artifacts.py", work)
             kit_sources["runtime-artifacts.json"] = _lf_copy(PACKAGE_DIR / "data" / "runtime-artifacts.json", work)
+            build_name = None
+            if env.get("ENGINE") == "basalt-qwen4":
+                build_name = session_basalt_build(default_state_dir() / "use-basalt-local.json", session, kit_sources["runtime-artifacts.json"])
             if env.get("ENGINE") == "vllm":
                 kit_sources["vllm-cu132-py312.lock"] = _lf_copy(PACKAGE_DIR / "data" / "vllm-cu132-py312.lock", work)
             if env.get("COLLABOSM_PUBLIC_TUNNEL") == "1":
@@ -321,6 +402,23 @@ class ColabProvisioner:
 
             say(f"bootstrapping (runtime={env['RUNTIME']})")
             vmenv = registry.render_vmenv(reg, rid, environ=env)
+            if build_name:
+                say(f"  opt-in offline runtime {build_name}")
+                vmenv += f"\nexport BASALT_RUNTIME={build_name}\n"
+                runtime_choice = json.loads((default_state_dir() / "use-basalt-local.json").read_text(encoding="utf-8"))
+                if runtime_choice.get("session") != session or list(runtime_choice["runtimes"]) != [build_name]:
+                    raise ValueError("offline runtime selection changed during bootstrap")
+                from collabosm.runtime_artifacts import fingerprint
+                chosen = runtime_choice["runtimes"][build_name]
+                if build_name != "basalt-local-" + fingerprint(chosen):
+                    raise ValueError("offline runtime fingerprint changed")
+                if upload_basalt_object(self.client, default_state_dir(), session, chosen):
+                    say("  loaded archive from verified local mirror")
+                mode = runtime_choice.get("oz_window_mode", 0)
+                if type(mode) is not int or mode not in (0, 1, 2):
+                    raise ValueError("invalid speculative window mode")
+                if mode:
+                    vmenv += f"export OZ_WINDOW_MODE={mode}\n"
             env_file = work / "collabosm_env.sh"
             env_file.write_text(vmenv, encoding="utf-8", newline="\n")
             rc, _ = self.client.run_cli(
@@ -355,7 +453,7 @@ class ColabProvisioner:
                 for line in out.splitlines():
                     if line.startswith(("tunnel:", "models:")):
                         emit("  " + line)
-                say("when you are done: collabosm down   (stopping is the whole point)")
+                say("Keep this allocation for subsequent calls. Budget and duration limits still apply.")
                 return 0
             if stage in ("serve_failed", "serve_timeout"):
                 _src, sout = self.client.exec_code(
@@ -373,7 +471,7 @@ class ColabProvisioner:
                 say("!! the API is healthy on the VM but no tunnel URL was published - see /content/tunnel.log")
                 return 9
             _brc, bout = self.client.exec_code(session, bootstrap_ok_code, timeout=45.0, refresh=True)
-            if "bootstrap_failed" in bout:
+            if _brc and bout.splitlines()[:1] == ["bootstrap_failed"]:
                 indented(bout.split("bootstrap_failed", 1)[1])
                 say("!! bootstrap reported failure - the end of /content/bootstrap.log is above")
                 return 1

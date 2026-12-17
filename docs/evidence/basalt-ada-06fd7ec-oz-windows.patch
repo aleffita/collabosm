@@ -1,0 +1,53 @@
+--- a/src/program/serve/batch_round.cpp
++++ b/src/program/serve/batch_round.cpp
+@@ -2,6 +2,7 @@
+ // window, the rows the windows share, the groups that run as one batch through the model's sessions, then each slot's
+ // accepted drafts, grammar, logprobs, tokens out and next drafts.
+ #include "batch_plan.hpp"
++#include "oz_windows.hpp"
+ #include "logprobs.hpp"
+ #include "state.hpp"
+
+@@ -27,7 +28,16 @@
+ }
+
+ // A slot's window of one round: what it feeds, what it drew, and the penalty history rows of its draws.
++static int oz_mode() {
++    static const int mode=[] {
++        const char* s=std::getenv("OZ_WINDOW_MODE");
++        return !s?0:s[0]=='1'?1:s[0]=='2'?2:0;
++    }();
++    return mode;
++}
++
+ struct SlotWin {
++    int oz_before=0;
+     int T = 1;
+     bool from_sfx = false;   // the drafts are a lookup proposal behind a match of `match` tokens
+     bool from_grammar = false;   // the drafts were pruned or extended by the request's grammar
+@@ -102,6 +112,11 @@
+                 w.from_sfx = true;
+             }
+         }
++    }
++    w.oz_before=w.T;
++    if(oz_mode()==2 && !is_tree && !w.from_sfx && s.full_draft_windows() &&
++       !(sl.guard && sl.guard->on())) {
++        w.T=oz::window(w.T,sl.max_new-sl.produced,lone_round,sl.windows,sl.drafts_offered,sl.drafts_accepted);
+     }
+     int T = w.T;
+     std::copy(sl.dprob, sl.dprob + std::min(T - 1, sl.n_dr), w.chance);
+@@ -329,6 +344,13 @@
+         sl.ids.push_back(win_[0]);
+         ++sl.p;
+         w.kept = 1;
++    }
++    if(oz_mode()) {
++        static FILE* const trace=std::fopen("/content/oz-window.tsv","a");
++        if(trace) {
++            std::fprintf(trace,"%d %d %lld %d %d %d %d %d %d\n",oz_mode(),b,(long long)sl.windows,w.oz_before,T,std::max(0,emit_a),emitted,int(lone_round),int(fin!=nullptr));
++            if(fin) std::fflush(trace);
++        }
+     }
+     stats_window(b, T - 1, std::max(0, emit_a), emitted);
+     sl.n_dr = 0;

@@ -1,4 +1,12 @@
 "use strict";
+const uiRevision = document.querySelector?.('meta[name="collabosm-ui"]')?.content;
+let needsReload = false;
+const panelParams = new URLSearchParams(location.search);
+const panelView = panelParams.get("panel");
+const initialPanel = ["session", "history", "keys", "settings"].includes(panelView) ? panelView : null;
+const resumeRoom = /^[a-f0-9-]{36}$/i.test(panelParams.get("room")) ? panelParams.get("room") : null;
+const liveId = !initialPanel && location.pathname === "/" ? panelParams.get("live") : null;
+let sharedThread = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(liveId) ? liveId : null;
 const $ = (id) => document.getElementById(id);
 const esc = (value) =>
   String(value ?? "").replace(
@@ -276,7 +284,7 @@ function modelPicker(gpu) {
       .join("");
   const featured = models.filter((m) => m.wizard_profile);
   const others = models.filter((m) => !m.wizard_profile);
-  return `<h1>Escolha seu modelo</h1><p class="intro">Qwen4 em destaque. O catálogo mostra as combinações que podem ser iniciadas pelo Colab.</p>
+  return `<h1>Escolha seu modelo</h1><p class="intro">Gwen em destaque. O catálogo mostra as combinações que podem ser iniciadas pelo Colab.</p>
     <div class="option-grid">${choices(featured)}</div>
     ${others.length ? `<details ${model() && !profile() ? "open" : ""}><summary>Mais modelos · ${others.length}</summary><div class="option-grid" style="margin-top:16px">${choices(others)}</div></details>` : ""}`;
 }
@@ -469,10 +477,10 @@ function wizard() {
           )
     }</div></details><div class="notice">Este é o perfil configurado. Carregamento, contexto efetivamente disponível e desempenho são verificados na sessão; estimativas não recebem selo de medição.</div>`;
   if (step === 3)
-    body = `<div class="eyebrow">VOCÊ CONTROLA A ALOCAÇÃO</div><h1>Uma falha não leva sua VM.</h1><p class="intro">Defina o que acontece durante a sessão. Recuperação, publicação e liberação são decisões separadas.</p><div class="settings">${setting("Se a inicialização falhar", "Preservar permite ajustar e tentar novamente na mesma alocação.", `<select class="field" id="failure-policy"><option value="preserve" ${state.on_start_failure === "preserve" ? "selected" : ""}>Preservar a VM</option><option value="release_created" ${state.on_start_failure === "release_created" ? "selected" : ""}>Liberar VM criada aqui</option></select>`)}${setting("Conexão local", "SSH multiplexado. O endereço e a chave do seu harness continuam iguais.", badge("SSH · loopback", "positive"))}${setting("Publicar via Cloudflare", "Opcional. Chaves próprias, rotacionadas a cada novo túnel.", `<input type="checkbox" class="switch" aria-label="Publicar via Cloudflare" id="public-policy" ${state.public_tunnel ? "checked" : ""}>`)}${setting("Limite de consumo", "Teto em compute units para a fonte de consumo selecionada.", `<input class="field number" id="budget-policy" aria-label="Orçamento em CU" type="number" min="1" value="${state.budget_cu}">`)}${setting("Saldo no início da rodada", "Preencha para usar o consumo medido pelo Colab. Com o campo vazio, o limite usa o histórico local estimado.", `<input class="field number" id="budget-start-balance" aria-label="Saldo inicial em CU" type="number" min="0" step="0.01" value="${state.budget_start_balance_cu ?? ""}">`)}${setting("Inatividade", "Tempo sem uso antes de liberar a VM, em minutos.", `<input class="field number" id="idle-policy" aria-label="Inatividade em minutos" type="number" min="1" value="${state.idle_stop_min}">`)}</div><div class="notice">A chave local é persistente. A publicação pública usa outra geração de credenciais e pode falhar sem derrubar o acesso por SSH.</div>`;
+    body = `<div class="eyebrow">VOCÊ CONTROLA A ALOCAÇÃO</div><h1>Uma falha não leva sua VM.</h1><p class="intro">Defina o que acontece durante a sessão. Recuperação, publicação e liberação são decisões separadas.</p><div class="settings">${setting("Se a inicialização falhar", "Preservar permite ajustar e tentar novamente na mesma alocação.", `<select class="field" id="failure-policy"><option value="preserve" ${state.on_start_failure === "preserve" ? "selected" : ""}>Preservar a VM</option><option value="release_created" ${state.on_start_failure === "release_created" ? "selected" : ""}>Liberar VM criada aqui</option></select>`)}${setting("Conexão local", "SSH multiplexado. O endereço e a chave do seu harness continuam iguais.", badge("SSH · loopback", "positive"))}${setting("Publicar via Cloudflare", "Opcional. Chaves próprias, rotacionadas a cada novo túnel.", `<input type="checkbox" class="switch" aria-label="Publicar via Cloudflare" id="public-policy" ${state.public_tunnel ? "checked" : ""}>`)}${setting("Limite de consumo", "No serviço contínuo, o valor é uma referência para acompanhar o uso.", `<input class="field number" id="budget-policy" aria-label="Orçamento em CU" type="number" min="1" value="${state.budget_cu}">`)}${setting("Saldo no início da rodada", "Preencha para usar o consumo medido pelo Colab. Com o campo vazio, o limite usa o histórico local estimado.", `<input class="field number" id="budget-start-balance" aria-label="Saldo inicial em CU" type="number" min="0" step="0.01" value="${state.budget_start_balance_cu ?? ""}">`)}${setting("Manter a VM alocada", "Sem o serviço contínuo, os limites de orçamento e duração continuam valendo.", `<input type="checkbox" class="switch" aria-label="Manter a VM alocada" id="warm-policy" ${state.keep_warm ? "checked" : ""}>`)}${setting("Inatividade", "Minutos sem uso até a liberação automática quando a opção acima estiver desligada.", `<input class="field number" id="idle-policy" aria-label="Inatividade em minutos" type="number" min="1" value="${state.idle_stop_min}">`)}</div><div class="notice">A chave local é persistente. A publicação pública usa outra geração de credenciais e pode falhar sem derrubar o acesso por SSH.</div>`;
   if (step === 4) {
     const w = review?.warning;
-    body = `<h1>Revise sua sessão</h1><p class="intro">${replacing ? "A VM atual será liberada e seus arquivos locais serão descartados. O Colab tentará alocar a GPU escolhida após confirmar a liberação." : state.allocation ? "A VM e seus arquivos serão preservados. O runtime atual será reiniciado com o perfil escolhido." : "A cobrança começa ao iniciar a alocação."}</p><div class="review-head">${badge(isBasalt() ? "Basalt-Ada" : isStrata() ? "Strata" : r.engine)}${badge(contextLabel(w?.context ?? cfg.context))}${badge(state.on_start_failure === "preserve" ? "VM preservada em falhas" : "Liberação automática configurada")}</div>${[
+    body = `<h1>Revise sua sessão</h1><p class="intro">${replacing ? "A VM atual será liberada e seus arquivos locais serão descartados. O Colab tentará alocar a GPU escolhida após confirmar a liberação." : w?.resume_runtime ? "O Colab vai retomar a inicialização nesta VM, preservando o progresso disponível." : w?.reuse_runtime ? "Este perfil já está em execução. O modelo e o cache permanecem na memória." : state.allocation ? "A VM e seus arquivos serão preservados. O runtime atual será reiniciado com o perfil escolhido." : "A cobrança começa ao iniciar a alocação."}</p><div class="review-head">${badge(isBasalt() ? "Basalt-Ada" : isStrata() ? "Strata" : r.engine)}${badge(contextLabel(w?.context ?? cfg.context))}${badge(state.on_start_failure === "preserve" ? "VM preservada em falhas" : "Liberação automática configurada")}</div>${[
       ["Modelo", `${r.model} · ${r.short}`],
       ["GPU", r.card],
       ["Conexão", `SSH multiplexado · ${base()}`],
@@ -497,14 +505,14 @@ function wizard() {
       )
       .join(
         "",
-      )}<div class="price">${num(w?.cu_per_hour ?? r.cu_per_hour, 2)} <small>CU / hora</small></div><p class="intro" style="margin:0;font-size:12px">${w?.rate_observation || r.rate_observation ? "Última taxa observada nessa GPU; será conferida na alocação." : r.cu_per_hour != null ? "Estimativa inicial. O painel registra a taxa observada na sessão." : "Taxa informada pelo Colab após alocar."}</p>${w ? `<div class="notice warn">${esc(w.card)} · ${esc(w.model)} · início estimado em ${num(w.eta_min, 0)} min.<br>${w.replace_endpoint ? `Liberação de ${esc(w.allocation_card)}, seguida de uma nova alocação.` : w.reuse_allocation ? "Aplicar reinicia o runtime e preserva a VM." : "Iniciar solicita a GPU ao Colab."} A estimativa de tempo não é uma medição desta sessão.</div>` : ""}<details><summary>Configuração efetiva e revisão</summary><pre class="log">${esc(JSON.stringify(w?.env_overrides || overrides(), null, 2))}</pre></details>`;
+      )}<div class="price">${num(w?.cu_per_hour ?? r.cu_per_hour, 2)} <small>CU / hora</small></div><p class="intro" style="margin:0;font-size:12px">${w?.rate_observation || r.rate_observation ? "Última taxa observada nessa GPU; será conferida na alocação." : r.cu_per_hour != null ? "Estimativa inicial. O painel registra a taxa observada na sessão." : "Taxa informada pelo Colab após alocar."}</p>${w?.reuse_runtime ? `<div class="notice">Pronto para usar na VM atual.</div>` : w ? `<div class="notice warn">${esc(w.card)} · ${esc(w.model)} · início estimado em ${num(w.eta_min, 0)} min.<br>${w.replace_endpoint ? `Liberação de ${esc(w.allocation_card)}, seguida de uma nova alocação.` : w.resume_runtime ? "Retomar confere o processo na VM antes de iniciar." : w.reuse_allocation ? "Aplicar reinicia o runtime e preserva a VM." : "Iniciar solicita a GPU ao Colab."} A estimativa de tempo não é uma medição desta sessão.</div>` : ""}<details><summary>Configuração efetiva e revisão</summary><pre class="log">${esc(JSON.stringify(w?.env_overrides || overrides(), null, 2))}</pre></details>`;
   }
   const canStart =
     pair() &&
     !offline &&
     state.colab?.stage === "connected" &&
     (r.gate !== "hf" || state.hf);
-  return `<div class="setup-layout">${rail()}<section class="content">${state.allocation ? `<div class="notice" style="margin:0 0 24px"><strong>VM ${esc(state.allocation.session)} · ${esc(state.gpus.find((x) => x.id === allocatedGpu())?.card || "Colab")}</strong><br>${replacing ? "Você selecionou outra GPU. A troca de VM será confirmada na revisão." : "Alterar o modelo ou os ajustes mantém esta VM e sua cobrança."}</div>` : ""}<div class="mobile-step"><span>ETAPA ${step + 1} DE 5</span><div class="mobile-bars">${steps.map((_, i) => `<i class="${i <= step ? "active" : ""}"></i>`).join("")}</div></div>${body}${step === 4 && !canStart ? `<div class="notice warn">${state.colab?.stage !== "connected" ? "Conecte a conta Colab para iniciar." : "O acesso Hugging Face precisa estar disponível no WSL."}<button class="quiet" data-action="auth-check">Verificar conexão</button></div>` : ""}<footer class="actions"><button class="quiet" data-action="back" ${step === 0 ? "hidden" : ""}>← Voltar</button><span class="trailing">${step < 4 ? `<button class="primary" data-action="next" ${busy || (step === 1 && !pair()) ? "disabled" : ""}>${step === 0 && !pair() ? "Escolher GPU" : "Continuar"} <span>→</span></button>` : `<button class="primary" data-action="${wExists() ? "start" : "review"}" ${busy || !canStart ? "disabled" : ""}>${busy ? "Preparando…" : wExists() ? (replacing ? "Liberar VM e trocar GPU" : state.allocation ? "Aplicar na mesma VM" : "Iniciar sessão") : state.allocation ? "Conferir alterações" : "Conferir alocação"} <span>→</span></button>`}</span></footer></section></div>`;
+  return `<div class="setup-layout">${rail()}<section class="content">${state.allocation ? `<div class="notice" style="margin:0 0 24px"><strong>VM ${esc(state.allocation.session)} · ${esc(state.gpus.find((x) => x.id === allocatedGpu())?.card || "Colab")}</strong><br>${replacing ? "Você selecionou outra GPU. A troca de VM será confirmada na revisão." : "Alterar o modelo ou os ajustes mantém esta VM e sua cobrança."}</div>` : ""}<div class="mobile-step"><span>ETAPA ${step + 1} DE 5</span><div class="mobile-bars">${steps.map((_, i) => `<i class="${i <= step ? "active" : ""}"></i>`).join("")}</div></div>${body}${step === 4 && !canStart ? `<div class="notice warn">${state.colab?.stage !== "connected" ? "Conecte a conta Colab para iniciar." : "O acesso Hugging Face precisa estar disponível no WSL."}<button class="quiet" data-action="auth-check">Verificar conexão</button></div>` : ""}<footer class="actions"><button class="quiet" data-action="back" ${step === 0 ? "hidden" : ""}>← Voltar</button><span class="trailing">${step < 4 ? `<button class="primary" data-action="next" ${busy || (step === 1 && !pair()) ? "disabled" : ""}>${step === 0 && !pair() ? "Escolher GPU" : "Continuar"} <span>→</span></button>` : `<button class="primary" data-action="${wExists() ? "start" : "review"}" ${busy || !canStart ? "disabled" : ""}>${busy ? "Preparando…" : wExists() ? (replacing ? "Liberar VM e trocar GPU" : review?.warning?.reuse_runtime ? "Usar sessão ativa" : state.allocation ? "Aplicar na mesma VM" : "Iniciar sessão") : state.allocation ? "Conferir alterações" : "Conferir alocação"} <span>→</span></button>`}</span></footer></section></div>`;
 }
 function wExists() {
   return !!review?.warning;
@@ -562,7 +570,7 @@ function session() {
     r?.env?.VLLM_MAX_NUM_SEQS ||
     r?.env?.CONCURRENCY ||
     1;
-  return `<div class="live-top"><div class="live-title"><div class="eyebrow"><span class="dot ${live() ? "ok" : "warn pulse"}"></span>${live() ? "CONECTADO PELO GATEWAY LOCAL" : "OPERAÇÃO EM ANDAMENTO"} ${badge(r?.card || "Colab")}</div><h1>${statusText()}</h1><div class="review-head" style="margin:12px 0">${badge(`VM ${state.allocation ? "alocada" : "incerta"}`)}${badge(`MTP ${drafting === "mtp" ? "ativo" : drafting || "conferindo"}`)}${badge(`${slots || 1} slot(s) de execução`)}${badge(`${state.active_requests || 0} pedido(s) em andamento`)}</div><p class="intro" style="margin:0">${esc(r?.model || state.live_model || "Colab")} · ${contextLabel(contextOf({ ...r?.env, ...rc }))}${endpoint ? `<br><span class="mono" style="font-size:11px">${esc(state.allocation.session)} / ${esc(endpoint)}</span>` : ""}</p></div><div style="display:flex;gap:10px;flex-wrap:wrap">${live() ? '<button class="primary" data-action="chat">Abrir conversa →</button>' : ""}${state.allocation && ["ready", "failed", "runtime_stopped"].includes(s) ? `<button class="secondary" data-action="configure">Alterar configuração</button>` : ""}${live() ? `<button class="quiet" data-action="runtime-stop">Parar runtime</button>` : ""}<button class="secondary" data-action="reconnect">Reconectar</button>${state.allocation ? '<button class="danger" data-action="stop">Liberar VM</button>' : '<button class="secondary" data-action="abort">Cancelar procedimento</button>'}</div></div><div class="live-grid"><section class="surface"><div class="surface-head"><h2>Uma sessão, do início ao fim</h2>${badge(live() ? "Runtime verificado" : s === "runtime_stopped" ? "Runtime parado · VM alocada" : "Em preparação", live() ? "positive" : "")}</div><details ${live() || s === "runtime_stopped" ? "" : "open"}><summary>Etapas verificadas desta inicialização</summary><div class="timeline">${phases.map(([key, title, caption], i) => `<div class="phase ${i < current ? "done" : i === current ? "current" : ""}"><b>${title}</b><small>${i === 0 && endpoint ? `Sessão ${esc(state.allocation.session)} · ${esc(r?.card || "GPU")}` : i === 1 && s === "uploading" ? esc((state.log_tail || []).at(-1) || caption) : caption}</small></div>`).join("")}</div></details><div class="session-facts"><div><small>Tempo contabilizado</small><b>${duration(state.session_hours * 3600)}</b></div><div><small>Consumo integrado</small><b>${state.session_cu != null ? num(state.session_cu, 3) + " CU" : "—"}</b></div><div><small>Taxa ${state.balance?.assignments === 1 ? "observada" : "estimada"}</small><b>${num(state.balance?.assignments === 1 ? state.balance.rate : r?.cu_per_hour, 2)} <span style="font-size:11px">CU/h</span></b></div></div>${s === "failed" ? `<div class="notice warn">${endpoint ? "A alocação foi preservada. A falha do runtime não comprova encerramento da cobrança." : "A identidade da alocação ainda precisa ser reconciliada."}<br>${esc((state.log_tail || []).filter((l) => l.includes("!!")).at(-1) || "Confira os eventos e tente reconectar.")}<button class="quiet" data-action="configure">Ajustar perfil →</button></div>` : ""}</section><div class="stack"><section class="surface"><div class="surface-head"><h2>GPU, memória e disco</h2><span class="muted" style="font-size:10px">${state.machine_at ? "Leitura " + time(state.machine_at) : "Aguardando telemetria"}</span></div>${resource("VRAM", gpu.used_mib != null ? gpu.used_mib / 1024 : null, gpu.total_mib ? gpu.total_mib / 1024 : null, "GiB")}${resource("RAM", ram.used_gib, ram.total_gib, "GiB")}${resource("Disco", disk.total_gib != null ? disk.total_gib - disk.free_gib : null, disk.total_gib, "GiB")}<div class="pair" style="margin-top:18px"><div><small class="muted">${state.metrics?.prefill != null ? "Prefill" : "Primeiro token"}</small><p style="margin:7px 0 0">${state.metrics?.prefill != null ? num(state.metrics.prefill, 0) : num(state.metrics?.ttft_s, 2)} <small class="muted">${state.metrics?.prefill != null ? "t/s" : "s"}</small></p></div><div><small class="muted">Decode ${state.metrics?.decode_source === "client_observed" ? "· observado" : ""}</small><p style="margin:7px 0 0">${num(state.metrics?.decode)} <small class="muted">t/s</small></p></div></div>${schedulerStats(m.scheduler)}</section><section class="surface"><div class="surface-head"><h2>Seu harness</h2>${badge(live() ? "Autenticado" : "Aguardando", live() ? "positive" : "")}</div>${connection("Base URL", base(), "base")}${connection("Chave local", `${state.local_key?.slice(0, 9) || ""}••••${state.local_key?.slice(-4) || ""}`, "key")}${connection("Modelo", state.live_model || r?.served_id || "Após carregar", "model")}<p class="muted" style="font-size:11px;line-height:1.7;margin:18px 0 0">Endereço e chave persistem entre sessões.<br>Transporte: ${esc(state.transport || "ssh")} · latência ${num(state.link?.latency_ms, 0)} ms.</p></section></div></div><section class="surface" style="margin-top:22px"><div class="surface-head"><h2>O que está acontecendo</h2><button class="quiet" data-action="history">Ver histórico →</button></div><pre class="log">${esc(
+  return `<div class="live-top"><div class="live-title"><div class="eyebrow"><span class="dot ${live() ? "ok" : "warn pulse"}"></span>${live() ? "CONECTADO PELO GATEWAY LOCAL" : "OPERAÇÃO EM ANDAMENTO"} ${badge(r?.card || "Colab")}</div><h1>${statusText()}</h1><div class="review-head" style="margin:12px 0">${badge(`VM ${state.allocation ? "alocada" : "incerta"}`)}${badge(`MTP ${drafting === "mtp" ? "ativo" : drafting || "conferindo"}`)}${badge(`${slots || 1} slot(s) de execução`)}${badge(`${state.active_requests || 0} pedido(s) em andamento`)}</div><p class="intro" style="margin:0">${esc(r?.model || state.live_model || "Colab")} · ${contextLabel(contextOf({ ...r?.env, ...rc }))}${endpoint ? `<br><span class="mono" style="font-size:11px">${esc(state.allocation.session)} / ${esc(endpoint)}</span>` : ""}</p></div><div style="display:flex;gap:10px;flex-wrap:wrap">${live() ? '<button class="primary" data-action="chat">Abrir conversa →</button>' : ""}${state.allocation && ["ready", "failed", "runtime_stopped"].includes(s) ? `<button class="secondary" data-action="configure">Alterar configuração</button>` : ""}${live() ? `<button class="quiet" data-action="runtime-stop">Parar runtime</button>` : ""}<button class="secondary" data-action="reconnect">Reconectar</button>${state.allocation ? '<button class="danger" data-action="stop">Liberar VM</button>' : '<button class="secondary" data-action="abort">Cancelar procedimento</button>'}</div></div><div class="live-grid"><section class="surface"><div class="surface-head"><h2>Uma sessão, do início ao fim</h2>${badge(live() ? "Runtime verificado" : s === "runtime_stopped" ? "Runtime parado · VM alocada" : "Em preparação", live() ? "positive" : "")}</div><details ${live() || s === "runtime_stopped" ? "" : "open"}><summary>Etapas verificadas desta inicialização</summary><div class="timeline">${phases.map(([key, title, caption], i) => `<div class="phase ${i < current ? "done" : i === current ? "current" : ""}"><b>${title}</b><small>${i === 0 && endpoint ? `Sessão ${esc(state.allocation.session)} · ${esc(r?.card || "GPU")}` : i === 1 && s === "uploading" ? esc((state.log_tail || []).at(-1) || caption) : caption}</small></div>`).join("")}</div></details><div class="session-facts"><div><small>Tempo contabilizado</small><b>${duration(state.session_hours * 3600)}</b></div><div><small>Consumo integrado</small><b>${state.session_cu != null ? num(state.session_cu, 3) + " CU" : "—"}</b></div><div><small>Taxa ${state.balance?.assignments === 1 ? "observada" : "estimada"}</small><b>${num(state.balance?.assignments === 1 ? state.balance.rate : r?.cu_per_hour, 2)} <span style="font-size:11px">CU/h</span></b></div></div>${s === "failed" ? `<div class="notice warn">${endpoint ? "A alocação foi preservada. A falha do runtime não comprova encerramento da cobrança." : "A identidade da alocação ainda precisa ser reconciliada."}<br>${esc((state.log_tail || []).filter((l) => l.includes("!!")).at(-1) || "Confira os eventos e tente reconectar.")}<button class="quiet" data-action="configure">Ajustar perfil →</button></div>` : ""}</section><div class="stack"><section class="surface"><div class="surface-head"><h2>GPU, memória e disco</h2><span class="muted" style="font-size:10px">${state.machine_at ? "Leitura " + time(state.machine_at) : "Aguardando telemetria"}</span></div>${resource("VRAM", gpu.used_mib != null ? gpu.used_mib / 1024 : null, gpu.total_mib ? gpu.total_mib / 1024 : null, "GiB")}${resource("RAM", ram.used_gib, ram.total_gib, "GiB")}${resource("Disco", disk.total_gib != null ? disk.total_gib - disk.free_gib : null, disk.total_gib, "GiB")}<div class="pair" style="margin-top:18px"><div><small class="muted">${state.metrics?.prefill != null ? "Prefill" : "Primeiro token"}</small><p style="margin:7px 0 0">${state.metrics?.prefill != null ? num(state.metrics.prefill, 0) : num(state.metrics?.ttft_s, 2)} <small class="muted">${state.metrics?.prefill != null ? "t/s" : "s"}</small></p></div><div><small class="muted">Decode ${state.metrics?.decode_source === "client_observed" ? "· observado" : ""}</small><p style="margin:7px 0 0">${num(state.metrics?.decode)} <small class="muted">t/s</small></p></div></div>${schedulerStats(m.scheduler)}</section><section class="surface"><div class="surface-head"><h2>Seu harness</h2>${badge(live() ? "Autenticado" : "Aguardando", live() ? "positive" : "")}</div>${connection("Base URL", base(), "base")}${connection("Chave local fixa", `${state.local_key?.slice(0, 9) || ""}••••${state.local_key?.slice(-4) || ""}`, "key")}${connection("Modelo", state.live_model || r?.served_id || "Após carregar", "model")}<p class="muted" style="font-size:11px;line-height:1.7;margin:18px 0 0">Endereço e chave persistem entre sessões.<br>Transporte: ${esc(state.transport || "ssh")} · latência ${num(state.link?.latency_ms, 0)} ms.</p></section></div></div><section class="surface" style="margin-top:22px"><div class="surface-head"><h2>O que está acontecendo</h2><button class="quiet" data-action="history">Ver histórico →</button></div><pre class="log">${esc(
     (state.log_tail || [])
       .filter((l) => /^\[(up|restore|serve|fe|bootstrap) /.test(l))
       .slice(-8)
@@ -572,7 +580,7 @@ function session() {
 function connection(label, value, kind) {
   return `<div class="connection-row"><span class="muted">${label}</span><span><code>${esc(value)}</code><button class="copy" data-action="copy" data-kind="${kind}" aria-label="Copiar ${label}">Copiar</button></span></div>`;
 }
-function history() {
+function activityPage() {
   const rows = state.ledger || [];
   return `<div class="page-heading"><div><div class="eyebrow">CONTINUIDADE</div><h1>Histórico e diagnóstico.</h1></div>${badge(`${rows.length} sessões no histórico`)}</div><section class="surface"><div class="surface-head"><h2>Alocações contabilizadas</h2><span class="muted" style="font-size:11px">Estimativas e observações do aplicativo</span></div>${
     rows.length
@@ -588,7 +596,7 @@ function history() {
   }</section><div class="live-grid" style="margin-top:22px"><section class="surface"><h2 style="font-size:16px">Eventos da operação</h2><div class="event-list">${(state.events || []).map((e) => `<div class="event-line"><time>${time(e.at)}</time><span>${esc(e.kind)}${e.session ? ` · <code>${esc(e.session)}</code>` : ""}${e.reason ? `<br><small class="muted">${esc(e.reason)}</small>` : ""}</span></div>`).join("") || '<div class="empty">Nenhuma operação registrada.</div>'}</div></section><section class="surface"><h2 style="font-size:16px">Log do procedimento</h2><pre class="log">${esc((state.log_tail || []).join("\n"))}</pre></section></div>`;
 }
 function credentials() {
-  return `<div class="page-heading"><div><div class="eyebrow">ACESSO</div><h1>Uma chave para cada contexto.</h1></div></div><div class="live-grid"><section class="surface"><h2 style="font-size:16px">Acesso local</h2><p class="intro" style="font-size:12px;margin-top:14px">A configuração do harness permanece a mesma quando a VM ou o túnel mudam.</p>${connection("Base URL", base(), "base")}${connection("Chave local", `${state.local_key.slice(0, 9)}••••${state.local_key.slice(-4)}`, "key")}${connection("Modelo", state.live_model || recipe()?.served_id || "Após carregar", "model")}</section><section class="surface"><h2 style="font-size:16px">Publicação Cloudflare</h2><p class="intro" style="font-size:12px;margin-top:14px">${state.publication?.url ? esc(state.publication.url) : "Publicação desativada. O acesso local por SSH continua independente."}</p><div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px">${state.publication?.url ? `<button class="secondary small" data-action="publication" data-kind="rotate">Novo túnel e chaves</button><button class="quiet" data-action="publication" data-kind="stop">Desativar publicação</button>` : `<button class="secondary small" data-action="publication" data-kind="start" ${!live() ? "disabled" : ""}>Publicar agora</button>`}</div><div class="credential-form"><input class="field" id="key-label" placeholder="Nome da nova chave" aria-label="Nome da nova chave"><button class="primary small" data-action="key-create">Gerar</button></div><div style="margin-top:16px;display:flex;gap:10px"><button class="secondary small" data-action="keys">Atualizar</button><button class="quiet" data-action="default-key">Copiar chave automática</button></div><div class="key-list">${publicKeys?.keys?.map((k) => `<div class="key-item"><div>${esc(k.label)}<small>${esc(k.prefix)}… · ${k.revoked_at ? "Revogada" : "Ativa"}</small></div><button class="quiet" data-action="revoke" data-id="${esc(k.id)}" ${k.revoked_at ? "disabled" : ""}>Revogar</button></div>`).join("") || ""}</div><p class="muted" style="font-size:11px;line-height:1.7">O segredo é copiado uma vez na criação. O painel guarda somente identificação e fingerprint. Novo túnel, nova geração de chaves.</p></section></div>`;
+  return `<div class="page-heading"><div><div class="eyebrow">ACESSO</div><h1>Uma chave para cada contexto.</h1></div></div><div class="live-grid"><section class="surface"><h2 style="font-size:16px">Acesso local</h2><p class="intro" style="font-size:12px;margin-top:14px">Configure uma vez. A mesma chave local funciona após reiniciar o painel, trocar a pasta de estado, reconectar o SSH ou usar outra VM.</p>${connection("Base URL", base(), "base")}${connection("Chave local fixa", `${state.local_key.slice(0, 9)}••••${state.local_key.slice(-4)}`, "key")}${connection("Modelo", state.live_model || recipe()?.served_id || "Após carregar", "model")}</section><section class="surface"><h2 style="font-size:16px">Publicação Cloudflare</h2><p class="intro" style="font-size:12px;margin-top:14px">${state.publication?.url ? esc(state.publication.url) : "Publicação desativada. O acesso local por SSH continua independente."}</p><div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px">${state.publication?.url ? `<button class="secondary small" data-action="publication" data-kind="rotate">Novo túnel e chaves</button><button class="quiet" data-action="publication" data-kind="stop">Desativar publicação</button>` : `<button class="secondary small" data-action="publication" data-kind="start" ${!live() ? "disabled" : ""}>Publicar agora</button>`}</div><div class="credential-form"><input class="field" id="key-label" placeholder="Nome da nova chave" aria-label="Nome da nova chave"><button class="primary small" data-action="key-create">Gerar</button></div><div style="margin-top:16px;display:flex;gap:10px"><button class="secondary small" data-action="keys">Atualizar</button><button class="quiet" data-action="default-key">Copiar chave automática</button></div><div class="key-list">${publicKeys?.keys?.map((k) => `<div class="key-item"><div>${esc(k.label)}<small>${esc(k.prefix)}… · ${k.revoked_at ? "Revogada" : "Ativa"}</small></div><button class="quiet" data-action="revoke" data-id="${esc(k.id)}" ${k.revoked_at ? "disabled" : ""}>Revogar</button></div>`).join("") || ""}</div><p class="muted" style="font-size:11px;line-height:1.7">O segredo é copiado uma vez na criação. O painel guarda somente identificação e fingerprint. Novo túnel, nova geração de chaves.</p></section></div>`;
 }
 function render() {
   if (!state) {
@@ -615,10 +623,15 @@ function render() {
   const showChat = view === "chat";
   app.hidden = showChat;
   conversation.hidden = !showChat;
+  if ($("live-toggle")) $("live-toggle").hidden = !showChat || !live();
+  if ($("invite-open")) $("invite-open").hidden = !(showChat && sharedThread && sharedThread === visibleThread);
+  renderRoomBar();
+
+  if (!showChat && $("draft-state")) $("draft-state").hidden = true;
   if (showChat) {
     if (live() && !conversation.querySelector("iframe")) {
       const frame = document.createElement("iframe");
-      frame.src = "/?embed=1";
+      frame.src = sharedThread ? `/?embed=1&live=${sharedThread}#/chat/${sharedThread}` : resumeRoom ? `/?embed=1#/chat/${resumeRoom}` : "/?embed=1";
       frame.title = "Conversa com o modelo ativo";
       frame.allow = "clipboard-write; clipboard-read";
       conversation.replaceChildren(frame);
@@ -628,9 +641,10 @@ function render() {
     }
     return;
   }
+  if(view==="settings"){if(!$("preferences"))app.innerHTML=settingsPage();return;}
   app.innerHTML =
     view === "history"
-      ? history()
+      ? activityPage()
       : view === "keys"
         ? credentials()
         : view === "session" || (isActive() && view !== "setup")
@@ -652,7 +666,25 @@ async function refresh(force = false) {
         ["requesting", "ready"].includes(next.stage))
     )
       view = "session";
+    if (!state && (sharedThread || resumeRoom)) view = "chat";
+    else if (!state && initialPanel) view = initialPanel;
+    const display = s => typeof s === "string" ? s.replace(/^Qwen4(?=$|[- ])/i, "Gwen") : s;
+    next.live_model = next.display_model || display(next.live_model);
+    for (const m of next.models || []) m.name = display(m.name);
+    for (const r of next.recipes || []) {
+      r.model = display(r.model);
+      r.served_id = display(r.served_id);
+    }
     state = next;
+    if(next.gwen_color)chatFrame()?.postMessage({kind:"gwen-color",color:next.gwen_color},location.origin);
+    if (uiRevision && next.ui_revision && uiRevision !== next.ui_revision && !busy &&
+        !next.active_requests && !document.querySelector("dialog[open]") &&
+        !["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)) {
+      needsReload = true;
+      const frame = chatFrame();
+      if (frame) frame.postMessage({kind:"collabosm-upgrade"}, location.origin);
+      else location.reload();
+    }
     if (!cfg.model || !cfg.gpu) {
       const initial =
         recipes().find(
@@ -754,6 +786,7 @@ async function savePolicies() {
     transport: "ssh",
     budget_cu: Number($("budget-policy")?.value || state.budget_cu),
     budget_start_balance_cu: startBalance === undefined ? state.budget_start_balance_cu : startBalance === "" ? null : Number(startBalance),
+    keep_warm: $("warm-policy")?.checked ?? state.keep_warm,
     idle_stop_min: Number($("idle-policy")?.value || state.idle_stop_min),
   };
   const result = await post("/control/preferences", p);
@@ -766,14 +799,32 @@ async function savePolicies() {
 document.addEventListener("click", async (event) => {
   const nav = event.target.closest("[data-nav]");
   if (nav) {
+    if (nav.tagName === "A" && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return;
+    event.preventDefault();
     view = nav.dataset.nav;
     if (view === "setup" && isActive()) view = "session";
+    if (!sharedThread && view !== "chat") {
+      window.history.replaceState(null, "", view === "setup" ? "/" : "/shell?panel=" + view);
+    }
     render();
     return;
   }
   const button = event.target.closest("[data-action]");
   if (!button || busy) return;
   const action = button.dataset.action;
+  if(action==="profile-open"){$("chat-profile").click();return;}
+  if(action==="save-prefs"){
+    const amount=Number($("pref-cu").value),continuous=$("pref-continuous").checked;
+    if(!Number.isFinite(amount)||amount<=0){toast("Escolha uma meta positiva.");return;}
+    const notice=$("pref-notice").checked, prefill=$("pref-prefill").checked;
+    const changed=amount!==state.budget_cu||continuous!==state.continuous;
+    if(changed && !continuous && state.allocation && !confirm("Os limites voltam a valer e a VM pode ser liberada. Continuar?"))return;
+    if(changed && !(await post("/control/preferences",{budget_cu:amount,continuous}))?.ok)return;
+    localStorage.setItem("gwen.showBudget",notice?"on":"off");
+    localStorage.setItem("gwen.prefill",prefill?"on":"off");
+    localStorage.removeItem("gwen.noticeClosed");
+    await refresh(true);toast("Configurações salvas.");return;
+  }
   if (action === "model") {
     if (cfg.model !== button.dataset.value) chooseModel(button.dataset.value);
     render();
@@ -946,5 +997,397 @@ document.addEventListener("change", (event) => {
   save();
   render();
 });
+const identityDialog = $("identity-dialog");
+if (identityDialog) {
+  let generation = 0, editing = null, saving = false, current;
+  const panel = $("identity-content");
+  const say = text => { $("identity-message").textContent = text; };
+  const date = timestamp => new Date(timestamp).toLocaleString("pt-BR", {dateStyle:"medium",timeStyle:"short"});
+  const element = (tag, text, cls) => {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
+  };
+  const action = (label, click, cls="secondary") => {
+    const el = element("button",label,cls);
+    el.type = "button";
+    el.onclick = click;
+    return el;
+  };
+  async function request(path="",body) {
+    const options = {cache:"no-store"};
+    if (body) Object.assign(options,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const result = await fetch("/control/identity"+path,options);
+    if (!result.ok) throw Error(result.status===409 ?
+      "Outra versão foi salva. Seu texto continua no editor. Copie o que quiser manter antes de recarregar." :
+      result.status===422 ? "Confira o tamanho do texto ou use palavras na busca." :
+      "Não foi possível ler ou gravar os dados. Tente novamente.");
+    return result.json();
+  }
+  function leave() {
+    if (saving || (editing && editing.value !== current.identity &&
+        !window.confirm("Descartar as alterações ainda não salvas?"))) return false;
+    editing = null;
+    generation++;
+    return true;
+  }
+  function close() {
+    if (!leave()) return;
+    identityDialog.close();
+    panel.replaceChildren();
+    current = null;
+  }
+  identityDialog.addEventListener("cancel",e=>{e.preventDefault();close();});
+  $("identity-close").onclick = close;
+  window.addEventListener("beforeunload",e=>{
+    if (editing && editing.value !== current.identity) {e.preventDefault();e.returnValue=true;}
+  });
+  async function save(path,body) {
+    if (saving) return;
+    const field = editing;
+    saving=true;
+    if (field) field.readOnly=true;
+    say("Salvando…");
+    try {
+      await request(path,body);
+    } catch(e) {
+      say(e.message);
+      return;
+    } finally {
+      saving=false;
+      if (field) field.readOnly=false;
+    }
+    editing=null;
+    await view("identity");
+    if (current) say(path==="/edit" || body.approve ? "Identidade salva. Vale a partir da próxima solicitação." : "Proposta arquivada.");
+  }
+  function edit(text) {
+    if (saving) return;
+    const field=element("textarea",null,"identity-editor");
+    field.setAttribute("aria-label","Texto da identidade compartilhada");
+    field.maxLength=12000;
+    field.spellcheck=false;
+    field.value=text;
+    editing=field;
+    const count=element("span",null,"identity-meta");
+    const apply=action("Salvar identidade",()=>{
+      if (window.confirm("Aplicar o texto a todas as instâncias da Gwen? A versão anterior ficará no histórico."))
+        void save("/edit",{revision:current.revision,identity:field.value});
+    },"primary");
+    const update=()=>{
+      count.textContent=field.value.length+" / 12.000";
+      apply.disabled=!field.value.trim() || field.value.trim()===current.identity || field.value.length>12000;
+    };
+    field.oninput=update;
+    update();
+    const footer=element("footer");
+    footer.append(count,action("Cancelar",()=>view("identity"),"quiet"),apply);
+    panel.replaceChildren(element("p","Texto compartilhado pelo painel e pela API. Use Markdown.","identity-meta"),field,footer);
+    say("");
+    field.focus();
+  }
+  function showProposals() {
+    if (!current.proposals.length) panel.append(element("p","Nenhuma proposta aguardando sua revisão."));
+    for (const p of current.proposals) {
+      const row=element("details");
+      const footer=element("footer");
+      const decide=approve=>{
+        if (window.confirm(approve ? "Aplicar esta proposta a todas as instâncias?" : "Arquivar sem aplicar?"))
+          void save("/"+encodeURIComponent(p.id),{approve});
+      };
+      footer.append(action("Recusar",()=>decide(false),"quiet"));
+      if (current.revision===p.revision) footer.append(action("Aprovar",()=>decide(true),"primary"));
+      else footer.append(element("span","Proposta para uma versão anterior","identity-meta"));
+      row.append(element("summary",p.date.slice(0,10)+" · "+p.reason),element("div",p.identity,"identity-text"),footer);
+      panel.append(row);
+    }
+  }
+  function expandable(label,path,history=false) {
+    const row=element("details");
+    const body=element("div",null,"identity-text");
+    row.append(label,body);
+    row.ontoggle=async()=>{
+      if (!row.open || row.dataset.loaded) return;
+      body.textContent="Carregando…";
+      try {
+        const data=await request(path);
+        body.textContent=history ? data.identity : data.markdown;
+        if (history) row.append(action("Abrir esta versão no editor",()=>edit(data.identity)));
+        row.dataset.loaded="1";
+      } catch(e) {body.textContent=e.message;}
+    };
+    return row;
+  }
+  function notes(ticket) {
+    const search=element("form",null,"note-search");
+    const field=element("input");
+    field.type="search";
+    field.maxLength=512;
+    field.placeholder="Buscar nas memórias da Gwen";
+    field.setAttribute("aria-label",field.placeholder);
+    const list=element("div");
+    let queryNo=0;
+    const run=async(page=0)=>{
+      const seq=++queryNo;
+      const query=field.value.trim();
+      list.replaceChildren(element("p","Buscando…"));
+      try {
+        const result=await request("/notes?page="+page,{query});
+        if (seq!==queryNo || ticket!==generation) return;
+        list.replaceChildren(element("p",query ? "Resultados por relevância · BM25" :
+          "Mais recentes · "+result.total+" registro(s)","identity-meta"));
+        if (!result.matches.length) list.append(element("p",query?"Nenhuma memória encontrada.":"O caderno ainda está vazio."));
+        for (const item of result.matches) {
+          const label=element("summary",item.title);
+          if (item.modified) label.append(element("small",date(item.modified)));
+          label.append(element("span",item.excerpt,"note-excerpt"));
+          list.append(expandable(label,"/notes/"+item.id));
+        }
+        const footer=element("footer");
+        if (page) footer.append(action("Anteriores",()=>run(page-1)));
+        if ((page+1)*20<result.total) footer.append(action("Próximas",()=>run(page+1)));
+        list.append(footer);
+      } catch(e) {if (seq===queryNo) list.replaceChildren(element("p",e.message));}
+    };
+    search.onsubmit=e=>{e.preventDefault();void run();};
+    field.onsearch=()=>{if (!field.value) void run();};
+    search.append(field,element("button","Buscar","primary"),action("Todas",()=>{field.value="";void run();},"quiet"));
+    panel.append(search,list);
+    void run();
+  }
+  async function view(tab) {
+    if (!leave()) return;
+    const ticket=generation;
+    say("");
+    for (const button of identityDialog.querySelectorAll("[data-gwen-view]"))
+      button.setAttribute("aria-pressed",String(button.dataset.gwenView===tab));
+    panel.replaceChildren();
+    current=null;
+    if (tab==="notes") {notes(ticket);return;}
+    panel.textContent="Carregando…";
+    try {
+      const data=await request();
+      if (ticket!==generation) return;
+      current=data;
+      $("proposal-count").textContent=data.proposals.length ? " ("+data.proposals.length+")" : "";
+      panel.replaceChildren();
+      if (tab==="proposals") {showProposals();return;}
+      if (tab==="history") {
+        const rows=await request("/history");
+        if (ticket!==generation) return;
+        panel.append(element("p","Versões arquivadas. Abra uma delas para revisar e editar antes de aplicar.","identity-meta"));
+        for (const r of rows) panel.append(expandable(element("summary",date(r.modified)+" · "+
+          (r.id.startsWith("gwen-")?"Gwen v0.1 · original":r.id.slice(0,10))),"/history/"+r.id,true));
+        return;
+      }
+      const bar=element("footer");
+      bar.append(element("span","Em uso · "+data.revision.slice(0,10),"identity-meta"),
+                 action("Editar identidade",()=>edit(data.identity)));
+      panel.append(bar,element("div",data.identity,"identity-text"));
+    } catch(e) { if (ticket===generation) panel.textContent=e.message; }
+  }
+  for (const button of identityDialog.querySelectorAll?.("[data-gwen-view]") || [])
+    button.onclick=()=>view(button.dataset.gwenView);
+  $("gwen-panel").onclick=()=>{identityDialog.showModal();void view("identity");};
+}
+let workers=[],workersDeadline=0;
+function settingsPage() {
+  const check=(id,value)=>`<input id="${id}" class="switch" type="checkbox" ${value?"checked":""}>`;
+  return `<section id="preferences" class="surface"><div class="eyebrow">GWEN · CONFIGURAÇÕES</div>
+    <h1>Sessão e avisos</h1>
+    <p class="intro">Consumo registrado de ${num(state.cu_used,2)} CU nesta rodada.</p>
+    <div class="settings">
+    ${setting("Meta em CU","Em serviço contínuo, a meta ajuda a acompanhar o consumo.",`<input id="pref-cu" aria-label="Meta em CU" class="field number" type="number" min="0.01" step="0.01" value="${state.budget_cu}">`)}
+    ${setting("Avisar ao atingir a meta","Mostra um aviso dispensável neste navegador.",check("pref-notice",showBudget()))}
+    ${setting("Avisar sobre a primeira resposta","Explica a demora do primeiro processamento após recuperar a GPU.",check("pref-prefill",localStorage.getItem("gwen.prefill")!=="off"))}
+    ${setting("Serviço contínuo","Mantém a cobrança além da meta e recupera a sessão após perda da VM. Desligar restaura os limites e pode liberar a GPU.",check("pref-continuous",state.continuous))}
+    ${setting("Perfil de conversa","Ajuste seu nome e sua cor.",'<button class="secondary" data-action="profile-open">Editar perfil</button>')}
+    </div><footer class="actions"><button class="primary" data-action="save-prefs">Salvar configurações</button></footer>
+    </section>`;
+}
+function showBudget(){return localStorage.getItem("gwen.showBudget")==="on";}
+function renderRoomBar(){
+  const service=$("gwen-service"),work=$("gwen-working"),bar=$("gwen-live-info");
+  if(!service || !work || !bar || !state || !document.body)return;
+  let message="";
+  if(state.renewal){
+    const phase=state.renewal.phase;
+    const steps={requesting:"Solicitando outra GPU ao Colab",uploading:"Enviando o ambiente",bootstrapping:"Preparando o runtime",loading:"Carregando a Gwen"};
+    const waits={checking:"Conferindo a alocação",lost:"A VM foi encerrada pelo provedor",budget:"Aguardando saldo disponível no Colab",colab_setup:"Confira o login do Colab",reconcile:"Conferindo cobranças antes de solicitar outra GPU",budget_balance_pending:"Aguardando o saldo do Colab"};
+    const wait=Math.max(0,Math.ceil(state.renewal.retry_at-Date.now()/1000));
+    message=(steps[state.stage] || waits[phase] || "Recuperando a sessão")+
+      (steps[state.stage]?" · "+Math.round(state.progress || 0)+"%":wait?" · nova consulta em "+wait+"s":"")+
+      " · Seu chat continua aqui.";
+  }else if(state.continuous && state.stage==="ready" && state.link?.ok===false)
+    message="Reconectando ao runtime · Conferindo a VM antes de pedir outra.";
+  else if(localStorage.getItem("gwen.prefill")!=="off" && state.restored_at && Date.now()/1000-state.restored_at < 240)
+    message="Gwen disponível · A primeira resposta pode levar mais tempo para processar o histórico.";
+  else if(showBudget() && state.continuous && state.cu_left===0)
+    message="Referência de CU alcançada · Serviço contínuo ativo. A cobrança continua.";
+  const close=$("dismiss-notice");
+  const dismissible=message && !state.renewal && (message.startsWith("Referência")||message.startsWith("Gwen disponível"));
+  const key=message+":"+state.budget_cu+":"+(state.restored_at||state.allocation?.session);
+  if(dismissible && localStorage.getItem("gwen.noticeClosed")===key)message="";
+  if(close){
+    close.hidden=!dismissible||!message;
+    close.onclick=()=>{localStorage.setItem("gwen.noticeClosed",key);renderRoomBar();};
+  }
+  service.textContent=message;
+  if(Date.now()>workersDeadline || view!=="chat" || sharedThread!==visibleThread)workers=[];
+  work.replaceChildren();
+  for(const w of workers){
+    const label=document.createElement("span");
+    label.textContent=(w.kind==="human"?w.name:w.handle)+" · "+w.status;
+    if(/^#[0-9a-f]{6}$/i.test(w.color))label.style.setProperty("--person",w.color);
+    work.append(label);
+  }
+  bar.hidden=!message && !workers.length;
+  document.body.style?.setProperty("--room-bar",bar.hidden?"0px":bar.offsetHeight+"px");
+}
+let inviteRoom, invitePath, links;
+$("invite-open").onclick=async()=>{
+  if(!sharedThread||sharedThread!==visibleThread)return;
+  const target=inviteRoom=sharedThread;
+  const dialog=$("invite-dialog"),note=$("invite-help");
+  links=null;
+  $("invite-copy").value="";
+  $("invite-copy").hidden=$("invite-watch").hidden=$("invite-join").hidden=true;
+  $("invite-cloud").hidden=false;
+  $("invite-local").disabled=$("invite-cloud").disabled=true;
+  note.textContent="Preparando convite…";dialog.showModal();
+  try{
+    const r=await fetch("/control/live/"+target+"/invite",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+    if(!r.ok||target!==sharedThread)throw Error();
+    invitePath=(await r.json()).path;
+    $("invite-local").disabled=$("invite-cloud").disabled=false;
+    note.textContent="Gere links temporários para convidar outras pessoas pela internet. Compartilhe apenas com quem você confia.";
+  }catch{note.textContent="Reconecte a conversa à API para gerar um convite.";}
+};
+$("invite-close").onclick=()=>$("invite-dialog").close();
+$("invite-local").onclick=()=>window.open(invitePath,"_blank","noopener,noreferrer");
+$("invite-cloud").onclick=async()=>{
+  const room=inviteRoom,note=$("invite-help");
+  $("invite-cloud").disabled=true;
+  note.textContent="Abrindo um túnel exclusivo para convidados…";
+  try{
+    const r=await fetch("/control/live/"+room+"/share",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+    if(!r.ok)throw Error();
+    if(room!==inviteRoom)return;
+    links=await r.json();
+    $("invite-watch").hidden=$("invite-join").hidden=false;
+    $("invite-cloud").hidden=true;
+    note.textContent="O endereço pode levar alguns segundos para abrir. Mantenha a sala conectada. Quem participa pode enviar mensagens à Gwen e acionar suas ferramentas.";
+  }catch{
+    note.textContent="Não foi possível abrir o túnel. Confira a conexão com a sala e a Cloudflare e tente novamente.";
+  }finally{$("invite-cloud").disabled=false;}
+};
+for (const mode of ["watch","join"]) $("invite-"+mode).onclick=async()=>{
+  const field=$("invite-copy");
+  field.hidden=true;
+  try{
+    await navigator.clipboard.writeText(links[mode]);
+    $("invite-help").textContent=mode==="watch"?"Link de leitura copiado. Mantenha esta aba aberta.":"Link de participação copiado. Compartilhe apenas com quem você confia e mantenha esta aba aberta.";
+  }catch{
+    field.value=links[mode];field.hidden=false;field.select();$("invite-help").textContent="Copie o endereço selecionado.";
+  }
+};
+$("invite-revoke").onclick=async()=>{
+  if(!inviteRoom)return;
+  const r=await fetch("/control/live/"+inviteRoom+"/invite?revoke=true",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+  if(r.ok){links=invitePath=null;$("invite-dialog").close();toast("Acesso dos convidados encerrado.");}
+  else $("invite-help").textContent="Falha ao encerrar o acesso. Tente de novo.";
+};
+const profileDialog = $("profile-dialog");
+function paintProfile(){
+  let person;
+  try{person=JSON.parse(localStorage.getItem("collabosm.profile")||"null");}catch{}
+  if(!person?.name || !/^#[0-9a-f]{6}$/i.test(person.color)){
+    // Migrate the original operator profile only in browsers that used the previous release.
+    const migrated=localStorage.getItem("collabosm-gwen-local-configured")==="1";
+    person={name:migrated?"Alefita":"Pessoa",color:"#FF1493"};
+    try{localStorage.setItem("collabosm.profile",JSON.stringify(person));}catch{}
+  }
+  $("chat-profile").textContent=person.name+" ⚙";
+  $("chat-profile").style.color=person.color;
+  $("profile-name").value=person.name;
+  $("profile-color").value=person.color;
+  $("profile-continuous").checked=!!state?.continuous;
+  $("profile-note").textContent="";
+}
+if (profileDialog) {
+  paintProfile();
+  $("chat-profile").onclick=()=>{paintProfile();profileDialog.showModal();};
+  $("profile-form").addEventListener("submit",async event=>{
+    event.preventDefault();
+    const name=$("profile-name").value.trim(),color=$("profile-color").value;
+    const note=$("profile-note");
+    if(!/^[\p{L}\p{N}][\p{L}\p{N} _.-]{0,31}$/u.test(name)){
+      note.textContent="Escolha um nome de até 32 caracteres com letras ou números.";return;
+    }
+    if(color.slice(0,5).toUpperCase()===(state.gwen_color||"#110E3F").slice(0,5)){note.textContent="Essa cor identifica a Gwen. Escolha outra.";return;}
+    const continuous=$("profile-continuous").checked;
+    if(continuous!==!!state?.continuous){
+      const result=await post("/control/preferences",{continuous});
+      if(!result?.ok){note.textContent="Aguarde a operação atual terminar para mudar a política.";return;}
+      state.continuous=continuous;
+    }
+    localStorage.setItem("collabosm.profile",JSON.stringify({name,color}));
+    paintProfile();profileDialog.close();
+  });
+  $("profile-cancel").onclick=()=>profileDialog.close();
+  window.addEventListener("storage",e=>{if(e.key==="collabosm.profile"&&!profileDialog.open)paintProfile();});
+}
+const toggle = $("live-toggle");
+const chatFrame = () => $("conversation").querySelector("iframe")?.contentWindow;
+let visibleThread;
+window.addEventListener("message", event => {
+  if (!event.source || event.origin !== location.origin || event.source !== chatFrame()) return;
+  if (event.data?.kind === "collabosm-upgrade-ready" && needsReload && !state?.active_requests && !busy && !document.querySelector("dialog[open]")) {
+    const url = new URL(location.href);
+    if (view === "chat" && event.data.room && !sharedThread) url.searchParams.set("room",event.data.room);
+    location.replace(url);
+    if (url.href === location.href) location.reload();
+    return;
+  }
+  if (event.data?.kind === "collabosm-draft" && $("draft-state")) {
+    const node = $("draft-state");
+    node.textContent = event.data.status;
+    node.hidden = !event.data.status || view !== "chat";
+    clearTimeout(node.hideTimer);
+    if (["Rascunho salvo","Rascunho recuperado"].includes(event.data.status))
+      node.hideTimer = setTimeout(()=>node.hidden=true,2300);
+    return;
+  }
+  if(event.data?.kind==="gwen-profile-color" && sharedThread && event.data.thread===sharedThread){
+    paintProfile();toast("Sua cor estava em uso. Escolhemos outra para esta conversa.");return;
+  }
+  if(event.data?.kind==="gwen-activity" && sharedThread && event.data.thread===sharedThread){
+    workers=event.data.working||[];workersDeadline=Date.now()+5200;renderRoomBar();return;
+  }
+  if (event.data?.kind !== "collabosm-thread") return;
+  visibleThread = event.data.id;
+  const on = sharedThread && sharedThread === visibleThread;
+  if ($("invite-open")) $("invite-open").hidden = !(view==="chat" && on);
+  if (!toggle) return;
+  toggle.textContent = on && event.data.typing ? "Sua vez · agentes em espera" :
+    on ? (event.data.online ? "API conectada · desligar" : "API aguardando · desligar") : "Conectar API";
+  toggle.classList.toggle("active", !!on);
+  toggle.disabled = !visibleThread;
+});
+toggle?.addEventListener("click", () => {
+  if (!visibleThread) return;
+  sharedThread = sharedThread === visibleThread ? null : visibleThread;
+  const url = new URL("/", location.origin);
+  if (sharedThread) url.searchParams.set("live", sharedThread);
+  else url.searchParams.delete("live");
+  window.history.replaceState(null, "", url);
+  chatFrame()?.postMessage({kind: "collabosm-share", id: sharedThread}, location.origin);
+});
 refresh(true);
-setInterval(refresh, 2000);
+let pendingRefresh = false;
+setInterval(async () => {
+  if (pendingRefresh) return;
+  pendingRefresh = true;
+  try { await refresh(); } finally { pendingRefresh = false; }
+}, 2000);

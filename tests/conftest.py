@@ -15,6 +15,12 @@ from collabosm.config import ServerSettings
 from collabosm.control import ControlPlane
 
 
+@pytest.fixture(autouse=True)
+def private_user_profile(tmp_path, monkeypatch):
+    # Exercise cross-state identity without reading or writing the developer's key.
+    monkeypatch.setattr("collabosm.local_access.local_key_path", lambda: tmp_path / "user" / "local-key")
+
+
 class StubColabAuth:
     def __init__(self, stage: str = "connected", account: str = "dev@example.com") -> None:
         self._stage = stage

@@ -1,0 +1,14 @@
+{
+  "device_arch": "sm_75",
+  "reference": {
+    "source": "71c4dc9065d01a63b9f97d22f4c30c38a2f43645a8e9b9b7e47c7fa2e83cf4b2",
+    "sm_75": "1d226f7e3ee7fb2a0d7dc219fd7e3e759a7fe386911f50353d83adfd4a251fd1",
+    "sm_89": "1dc728d8e3d239b7bef668c5351d5cfd060172c33039a0a969ea3419084025bc"
+  },
+  "mixed": {
+    "source": "5a2dec01f7afbb2a006ef622dd461a300f421147e398f1547d97cc13e698f30e",
+    "sm_75": "b9003e5a225f8ecfbebd551d7880ca278d302511e807e341884a4cfc69c8e6a1",
+    "sm_89": "e5144453f9aa65701bebedc7a35766de6da2cf14f9b927c8331534d5218a09d3"
+  },
+  "bitwise_matches": 144
+}

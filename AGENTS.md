@@ -1,5 +1,13 @@
 # collabosm
 
+## Participar de uma conversa
+
+Quando houver um convite para entrar numa sala, leia [o guia para agentes](docs/AGENT_ROOMS.md).
+Use o MCP de chat já configurado. No DSH, procure `mcp__collabosm__chat_list` e
+`mcp__collabosm__chat_claim`. Guarde o `session_id` desta instância e respeite
+a prioridade de quem está digitando. Entrar não implica enviar uma mensagem.
+A identidade vem da API. Mantenha seu próprio nome se você for outro agente.
+
 Leia [Contribuição](CONTRIBUTING.md) antes de alterar o projeto. Consulte
 [Desenvolvimento](docs/DEVELOPER.md), [Runtimes](docs/RUNTIME_MEMORY.md) e [MCP](docs/MCP.md)
 conforme a área.

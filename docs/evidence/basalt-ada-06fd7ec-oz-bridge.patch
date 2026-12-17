@@ -1,0 +1,66 @@
+--- a/src/models/qwen4exp/decode/expert_dispatch.cpp
++++ b/src/models/qwen4exp/decode/expert_dispatch.cpp
+@@ -15,6 +15,8 @@
+ #include "basalt/kernels/quantize_act.hpp"
+ #include "basalt/models/qwen4exp/kernels/s2_expert_grouped.hpp"
+ #include <cuda_runtime.h>
++#include "oz_bridge.hpp"
++extern "C" bool oz_native_row(int,const uint8_t*,const void*,void*);
+ #include <algorithm>
+ #include <atomic>
+ #include <chrono>
+@@ -287,6 +289,14 @@
+     ExpertJobMulti ram_jobs[kMaxWindowEntries];
+     ExpertJobMulti ssd_jobs[kMaxWindowEntries];
+     int16_t ssd_job_of_idx[kMaxWindowEntries];
++    // Only host rows after VRAM, PCIe and peer ownership decisions.
++    const auto& oz_fmt=lay.fmt[(size_t)d.layers];
++    const bool oz_shape=native && H==2048 && oz_fmt.n_ff==512 && oz_fmt.gu_type==12
++        && oz_fmt.up_type==12 && oz_fmt.d_type==13 && oz_fmt.bytes==1900544;
++    const bool oz_direct=oz_shape && oz::enabled((int)d.layers,true);
++    static const bool oz_inprocess=std::getenv("OZ_H32_NATIVE")!=nullptr;
++    const bool oz_use_native=oz_shape && oz_inprocess && d.layers==39 && !direct_ssd;
++    bool oz_attempted=false;
+     if (direct_ssd && any_cpu) {
+         for (int64_t t = 0; t < n_tok; ++t) {
+             for (int64_t j = 0; j < k; ++j) {
+@@ -315,6 +325,10 @@
+                     continue;
+                 }
+                 ++d.cache_refused;
++                if (oz_direct && !oz_attempted) {
++                    oz_attempted=true;
++                    if (oz::row((int)d.layers,(int)e,(int)i,(int)k,x_f+t*H,row,true)) continue;
++                }
+                 int16_t& jo = d.job_of[(size_t) e];
+                 if (jo >= 0 && (jo < kMaxWindowEntries ? ram_jobs[jo].nt : ssd_jobs[jo - kMaxWindowEntries].nt) == MAXT)
+                     jo = -1;
+@@ -392,6 +406,15 @@
+                 continue;
+             }
+             ++d.cache_refused;
++            if (oz_use_native && !oz_attempted) {
++                oz_attempted=true;
++                const auto* oz_blob=d.src->blob(d.layers,e);
++                if (oz_blob && oz_native_row((int)e,oz_blob,x_f+t*H,row)) continue;
++            }
++            if (oz_direct && !oz_attempted) {
++                oz_attempted=true;
++                if (oz::row((int)d.layers,(int)e,(int)i,(int)k,x_f+t*H,row,true)) continue;
++            }
+             int16_t& jo = d.job_of[(size_t) e];
+             if (jo >= 0 && d.jobs_multi[(size_t) jo].nt == MAXT) jo = -1;   // a full job: the next entries of the expert start another
+             if (jo < 0) {
+@@ -457,6 +480,12 @@
+             d.pool->run_split_multi_native(lay.fmt[(size_t) d.layers], d.jobs_multi.data() + j0,
+                                            std::min(ExpertPool::kMaxSplitMulti, njobs - j0));
+     }
++    if (oz_shape && oz::enabled((int)d.layers,false)) {
++        for (int64_t i=0; i<n; ++i) if (kind[i]<0 && ids[i]>=0 && ids[i]<d.n_expert) {
++            oz::row((int)d.layers,ids[i],(int)i,(int)k,x_f+(i/k)*H,out+i*H,false);
++            break;
++        }
++    }
+     if (peer_ok && !ext) {         // multi-GPU: the second GPU's rows, into the same mapped rows
+         std::string perr;
+         if (!d.peer->finish(out, perr)) {

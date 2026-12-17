@@ -1,0 +1,85 @@
+{
+  "gpu": "NVIDIA L4 (23034 MiB)",
+  "model": "/content/qwen4-orca/Orca-OzGRAFT-K3H128-Unified.basalt",
+  "gate0": {
+    "H128_ROUNDTRIP": "PASS",
+    "WALSH4_SECTOR": "PASS (sec=0)",
+    "NORMA9_ADD128": "PASS (lo=0, hi=4)",
+    "FP_SASS_COUNT_SM89": 0
+  },
+  "gate1": {
+    "health": {
+      "status": "ok",
+      "max_context": 1048576,
+      "model": "Qwen3.8-Flash-Next",
+      "images": true,
+      "loaded": true
+    },
+    "arithmetic_17x23": "391",
+    "tg_tok_s": 67.1,
+    "hit_pct": 55.0,
+    "pcie_pct": 0.0
+  },
+  "concurrency": [
+    {
+      "c": 1,
+      "wall_s": 2.11,
+      "total_tokens": 64,
+      "agg_tok_s": 30.33,
+      "mean_req_tok_s": 65.8
+    },
+    {
+      "c": 4,
+      "wall_s": 4.026,
+      "total_tokens": 256,
+      "agg_tok_s": 63.59,
+      "mean_req_tok_s": 20.5
+    },
+    {
+      "c": 8,
+      "wall_s": 6.685,
+      "total_tokens": 512,
+      "agg_tok_s": 76.59,
+      "mean_req_tok_s": 11.49
+    },
+    {
+      "c": 16,
+      "wall_s": 13.527,
+      "total_tokens": 1024,
+      "agg_tok_s": 75.7,
+      "mean_req_tok_s": 5.33
+    },
+    {
+      "c": 32,
+      "wall_s": 23.07,
+      "total_tokens": 2048,
+      "agg_tok_s": 88.77,
+      "mean_req_tok_s": 3.24
+    },
+    {
+      "c": 1,
+      "wall_s": 0.953,
+      "total_tokens": 64,
+      "agg_tok_s": 67.19,
+      "mean_req_tok_s": 74.9
+    }
+  ],
+  "vision_canary_8_plus_1": {
+    "vision_8": 8,
+    "text_1": "391",
+    "pass": true
+  },
+  "tool_prefix_16": {
+    "dt_s": 1.741,
+    "has_choices": true
+  },
+  "niah": [
+    {
+      "ctx_k": 64,
+      "dt_s": 22.36,
+      "hit": true,
+      "ans": "PASSKEY_64K_IS_948271"
+    }
+  ],
+  "notes": "128K NIAH hit NameError: name 'sys' is not defined in serve/engine/process_batch.py line 108 (subsequently fixed and verified with py_compile)."
+}

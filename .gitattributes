@@ -10,3 +10,5 @@
 *.js text eol=lf
 *.lock text eol=lf
 docs/evidence/*.patch text eol=lf
+# Patch context lines contain a mandatory leading space, even on empty lines.
+docs/evidence/basalt-ada-*.patch -whitespace

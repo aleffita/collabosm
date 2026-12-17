@@ -135,3 +135,13 @@ def test_basalt_unloaded_health_keeps_allocation_and_blocks_coupling(make_contro
     loaded = True
     assert cp.couple()["code"] == "coupled"
     assert model_probes == 1 and cp.status()["live_model"] == "Qwen4"
+
+def test_parent_discovery_shares_ssh_master_with_isolated_worker(tmp_settings):
+    from collabosm.control import ControlPlane
+
+    cp = ControlPlane(tmp_settings, colab_auth=StubColabAuth(), start_background=False)
+    try:
+        assert cp._client._ssh_transport is cp._ssh
+        assert cp._ssh.folder == tmp_settings.state_dir / "ssh"
+    finally:
+        cp.shutdown()

@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "runtimes": {
+    "basalt-local-c5797d9bf5fd06291e4b4ddd5941c475fe5fc38d799ef534424c38c9d6e617b4": {
+      "source_commit": "06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca",
+      "cuda": "13.0.88",
+      "cuda_archs": [
+        "89"
+      ],
+      "glibc_min": "2.39",
+      "driver_min": "580.82.07",
+      "patchset_sha256": "30a3d95df0a64e09d35c3d1fab2ad652f3140189bed66054957e5473989473a5",
+      "toolchain_sha256": "6252357b9dd08ae86b406307492b5768940ab3cc6ab6f386387cd9695b508c67",
+      "engine": "basalt-qwen4",
+      "platform": "linux-x86_64",
+      "executable": "bin/basalt",
+      "executable_sha256": "5bb323bf6490fb8b45313ca3f77a7b4fe126d3404f760a0b795199e5083242ed",
+      "verification": "offline build; unqualified",
+      "artifacts": [
+        {
+          "filename": "basalt.tar.gz",
+          "sha256": "366a6d15fbf51a87d8a1c13d842c8851354a155edf4b341b09e2d9d7c477fb08",
+          "size": 61513318
+        }
+      ]
+    },
+    "basalt-local-18d39604809d3535524d4175dcccd308889c7270b0ee1912b1db89d8959fe656": {
+      "source_commit": "06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca",
+      "cuda": "13.0.88",
+      "cuda_archs": [
+        "89"
+      ],
+      "glibc_min": "2.39",
+      "driver_min": "580.82.07",
+      "patchset_sha256": "538769317fd05cdad51c44bbefbe66fee8f46e7eaca66cb4ec19a24dc6846d26",
+      "toolchain_sha256": "6252357b9dd08ae86b406307492b5768940ab3cc6ab6f386387cd9695b508c67",
+      "engine": "basalt-qwen4",
+      "platform": "linux-x86_64",
+      "executable": "bin/basalt",
+      "executable_sha256": "e4cf2b4677198ba00f6b807af6882f939645e6067c4135f6e235d374ca929edb",
+      "verification": "offline build; unqualified",
+      "artifacts": [
+        {
+          "filename": "basalt.tar.gz",
+          "sha256": "95f1eb9bc96dcd58db798c3f712f3983129e5959419e1010e0b8ccfa48bfce2e",
+          "size": 61513042
+        }
+      ]
+    }
+  },
+  "policy_build_receipt": {
+    "source_commit": "06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca",
+    "cuda": "13.0.88",
+    "cuda_archs": [
+      "89"
+    ],
+    "driver_min": "580.82.07",
+    "glibc_min": "2.39",
+    "toolchain_sha256": "6252357b9dd08ae86b406307492b5768940ab3cc6ab6f386387cd9695b508c67",
+    "patchset_sha256": "30a3d95df0a64e09d35c3d1fab2ad652f3140189bed66054957e5473989473a5",
+    "tools": {
+      "/usr/local/cuda/bin/nvcc": "nvcc: NVIDIA (R) Cuda compiler driver\nCopyright (c) 2005-2025 NVIDIA Corporation\nBuilt on Wed_Aug_20_01:58:59_PM_PDT_2025\nCuda compilation tools, release 13.0, V13.0.88\nBuild cuda_13.0.r13.0/compiler.36424714_0",
+      "cmake": "cmake version 3.31.10\n\nCMake suite maintained and supported by Kitware (kitware.com/cmake).",
+      "g++": "g++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0\nCopyright (C) 2023 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE."
+    },
+    "components": {
+      "docs/evidence/basalt-ada-lone-prefill-2026-12-10.patch": "2bdddbcd6937760d6194d5ba22346591d8a294ce2a102352a9a4b689b06cdd57",
+      "scripts/build_oz_basalt.sh": "8cd71871f51deed3f56a36f81384e253ad2819e8cce71211d7857eb3693e96d6",
+      "docs/evidence/basalt-ada-06fd7ec-oz-bridge.patch": "f558f7df7a173e2affb6375db0c4f25460becf24c22ffdeec80c78ed19a37d54",
+      "src/collabosm/oz_h32/bridge.hpp": "5ae1686ca3a76168531cfad6f1b4ea998e0c7572281d57a062d78a1829e6f894",
+      "src/collabosm/oz_h32/native.cu": "18034b41eddb229784d0378fa20d2752ebb616e267c9100f6ca3154f52666d9c",
+      "src/collabosm/oz_h32/hot.cu": "326ea3371c80e2059a99f57b060dcd40e4a8d90fa77a280ca3c6e9ed00b4005b",
+      "src/collabosm/oz_h32/matrix.cu": "b32ffd3b64938b876f34a02e7457d14f3425bf6a2fcf79ba9b418cb13b6d79d0",
+      "src/collabosm/oz_h32/grid.cpp": "bd1ddd0f2f871d70e1c44ecd4fad41c8d716814d30343235d1498f910200e616",
+      "docs/evidence/basalt-ada-06fd7ec-iq4-dual.patch": "baedbf7f77f30bbb7d89460f676ac4cd1c2e21de34d9ed3de594cb272ce726f3",
+      "docs/evidence/basalt-ada-06fd7ec-oz-windows.patch": "a6d8b007c8642b87678290949606fc3fbe96cebfb777e652d2f5035d07f5bc0f",
+      "src/collabosm/oz_h32/windows.hpp": "18d1d8e46b791f386b48e863fabf7b9c4b16993b745ab427d93c055cbe344c9e"
+    },
+    "variant": "oz-policy",
+    "executable_sha256": "5bb323bf6490fb8b45313ca3f77a7b4fe126d3404f760a0b795199e5083242ed"
+  }
+}

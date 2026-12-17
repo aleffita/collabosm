@@ -29,6 +29,7 @@ from collabosm.config import (
     resolve_recipes_path,
 )
 from collabosm.control import ControlPlane
+from collabosm.local_access import copy_local_key, local_identity, local_key_path
 from collabosm.server import app_answers, create_app
 
 console = Console()
@@ -52,11 +53,25 @@ app.add_typer(release_app, name="release")
 app.add_typer(flow_app, name="flow")
 
 
+@app.command("local-key")
+def local_key_command(
+    copy: Annotated[bool, typer.Option("--copy", help="Copy the persistent local bearer to the clipboard.")] = False,
+) -> None:
+    """Show the local identity file or copy its key. Never print the bearer."""
+    key = local_identity(default_state_dir())
+    if copy:
+        copy_local_key(key)
+        console.print("Local API key copied.")
+    else:
+        console.print(str(local_key_path()), markup=False)
+
+
 @app.command("mcp")
 def mcp_command(
     transport: Annotated[str, typer.Option(help="stdio or streamable-http (loopback + bearer)")] = "stdio",
     control_url: Annotated[str, typer.Option(help="Existing local Control Plane")] = "http://127.0.0.1:3020",
     port: Annotated[int, typer.Option(min=1, max=65535)] = 3021,
+    chat_only: Annotated[bool, typer.Option("--chat-only", help="Expose only group chat tools.")] = False,
 ) -> None:
     """Expose runtime management and VM Bash through the official MCP SDK v2."""
     import logging
@@ -65,12 +80,13 @@ def mcp_command(
 
     logging.getLogger("httpx").setLevel(logging.WARNING)
     client = ControlClient(control_url, default_state_dir())
-    server = create_mcp(client)
+    server = create_mcp(client, chat_only=chat_only)
     if transport == "stdio":
         server.run(transport="stdio")
     elif transport == "streamable-http":
         asgi = server.streamable_http_app(host="127.0.0.1", stateless_http=True, json_response=True)
-        uvicorn.run(LocalBearerGate(asgi, client), host="127.0.0.1", port=port, log_level="warning")
+        asgi.mount("/legacy", server.sse_app())
+        uvicorn.run(LocalBearerGate(asgi, client), host="127.0.0.1", port=port, log_level="warning", access_log=False)
     else:
         raise typer.BadParameter("transport must be stdio or streamable-http")
 
@@ -110,15 +126,17 @@ def _run_server(settings: ServerSettings) -> int:
         asgi,
         host=settings.host,
         port=settings.port,
+        timeout_graceful_shutdown=5,
         log_level="warning",
         access_log=False,
     )
     server = uvicorn.Server(uv_cfg)
     server_holder["server"] = server
 
+    idle = "keep warm" if control.settings.keep_warm else f"idle stop {control.idle_stop_min} min"
     console.print(
-        f"[cyan][fe][/cyan] control    colab (idle stop {settings.idle_stop_min} min, "
-        f"budget {settings.budget_cu:.0f} CU)"
+        f"[cyan][fe][/cyan] control    colab ({idle}, "
+        f"budget {control.budget_cu:g} CU, max {control.max_session_h:g} h)"
     )
     if settings.external_endpoint:
         console.print(f"[cyan][fe][/cyan] external   {settings.external_endpoint}")
@@ -171,6 +189,7 @@ def serve_cmd(
     session: Annotated[str, typer.Option(envvar="COLLABOSM_SESSION", help="Colab session name.")] = "",
     budget_cu: Annotated[float, typer.Option(help="Monthly compute unit budget.")] = 200.0,
     idle_stop_min: Annotated[int, typer.Option(help="Auto-stop VM after N idle minutes.")] = 20,
+    keep_warm: Annotated[bool, typer.Option(help="Skip local idle release, keeping budget and time limits.")] = False,
     max_session_h: Annotated[float, typer.Option(help="Maximum single session duration in hours.")] = 6.0,
     state_dir: Annotated[Path | None, typer.Option(help="State directory (default ~/.collabosm).")] = None,
     recipes_file: Annotated[Path | None, typer.Option(help="Custom recipes.json path.")] = None,
@@ -194,6 +213,7 @@ def serve_cmd(
         session=session,
         budget_cu=budget_cu,
         idle_stop_min=idle_stop_min,
+        keep_warm=keep_warm,
         max_session_h=max_session_h,
         state_dir=state_dir or default_state_dir(),
         recipes_file=resolve_recipes_path(recipes_file),

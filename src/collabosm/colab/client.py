@@ -65,6 +65,32 @@ def parse_sessions(out: str) -> list[dict[str, Any]]:
     return found
 
 
+def _session_rows(assignments: list[Any], records: dict[str, Any]) -> list[dict[str, Any]]:
+    """Only non-secret identifiers from the CLI SDK. Missing identity is inconclusive."""
+    names: dict[str, list[str]] = {}
+    for name, record in records.items():
+        names.setdefault(record.endpoint, []).append(name)
+    rows = []
+    for item in assignments:
+        if not isinstance(item.endpoint, str) or not item.endpoint:
+            raise ValueError("Missing Colab endpoint")
+        linked = names.get(item.endpoint, [])
+        gpu = getattr(item, "accelerator", None)
+        rows.append({
+            "name": linked[0] if len(linked) == 1 else None,
+            "endpoint": item.endpoint,
+            "hardware": str(getattr(gpu, "value", gpu) or "unknown"),
+        })
+    return rows
+
+
+def _sdk_sessions() -> list[dict[str, Any]]:
+    ensure_termios_compat()
+    from colab_cli.common import state
+
+    return _session_rows(state.client.list_assignments(), state.store.list())
+
+
 def _subproc_env() -> dict[str, str]:
     return dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
 
@@ -183,12 +209,33 @@ class ColabClient:
 
     def list_sessions(self, *, timeout: float = 120.0) -> tuple[list[dict[str, Any]] | None, str, bool]:
         """Return (sessions_or_None, raw_tail, sign_in_required)."""
+        # The in-process SDK avoids a fresh Python/CLI import per status or job
+        # poll. Never mistake an exception or partial CLI output for absence.
+        if not os.environ.get("COLAB"):
+            started = time.monotonic()
+            found: list[list[dict[str, Any]]] = []
+
+            def probe() -> None:
+                try:
+                    found.append(_sdk_sessions())
+                except Exception:
+                    return  # The CLI below can also report interactive sign-in.
+
+            worker = threading.Thread(target=probe, daemon=True)
+            worker.start()
+            worker.join(timeout)
+            if worker.is_alive():
+                return None, "Colab assignment query timed out", False
+            if found:
+                return found[0], f"Colab SDK listed {len(found[0])} assignments", False
+            timeout = max(0.1, timeout - (time.monotonic() - started))
         _rc, out = self.run_cli(["sessions"], timeout=timeout)
         sign_in = needs_sign_in(out)
         sessions = parse_sessions(out)
         raw = "\n".join(out.splitlines()[-6:])
         answered = bool(sessions) or "No active sessions found" in out or "No active sessions." in out
-        return (sessions if answered else None), raw, sign_in
+        complete = not _rc and answered and not sign_in and all(row["endpoint"] for row in sessions)
+        return (sessions if complete else None), raw, sign_in
 
     def fetch_file(self, session: str, remote_path: str, *, timeout: float = 90.0) -> str | None:
         """Download a small file from the VM via the contents API (`colab download`)."""

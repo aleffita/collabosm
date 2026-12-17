@@ -1,0 +1,4670 @@
+{
+  "config": {
+    "model": "Qwen4",
+    "profile": "Orca Mix33G Basalt-Ada 06fd7ec",
+    "context": 1048576,
+    "slots": 4,
+    "spec": 8,
+    "kv": "k8v5",
+    "temperature": 0,
+    "thinking_temperature": 0,
+    "seed": 61416,
+    "reasoning_effort": "off",
+    "stream": false,
+    "logprobs": true,
+    "top_logprobs": 5,
+    "primary": "Write a short dialogue in Portuguese between two sailors navigating 1872 miles of ice.",
+    "neighbors": [
+      "Prove that every graph with 1873 vertices has two with equal degree. Include edge cases.",
+      "Provide a careful derivation of the first ten digits of sqrt(1874) by long division."
+    ],
+    "scope": "C1 versus three simultaneous HTTP clients. The internal batch shape, raw logits, exact hidden inputs and reduction trees were not observed. Positions one-based in comparisons. Tokens represented by UTF-8 bytes in hex. At first top-1 difference comparisons cease. Hashes in main and balanced are from the target lane only. Index j=0 is the priming request in each block."
+  },
+  "pack": {
+    "header_sha256": "0fbf8d8851921dffd68be167820a9d881007d40ee6defe7ae7c7c7161a777d37",
+    "size": 35169052635,
+    "sections": {
+      "tokenizer/chat_template.jinja": 11670,
+      "tokenizer/merges.txt": 3353258,
+      "tokenizer/token_type.json": 744960,
+      "tokenizer/tokenizer.json": 489,
+      "tokenizer/vocab.json": 5737005,
+      "dense": 809652736,
+      "dense.index": 77077,
+      "experts": 18253611008,
+      "experts.layout": 1203,
+      "gguf": 14244163584,
+      "hc8": 363796480,
+      "vision/mmproj": 902822144,
+      "dflash2/data": 539893760,
+      "meta": 8202203
+    },
+    "difference": 36985058,
+    "experts_formats": {
+      "(23, 12, 1703936)": 24,
+      "(12, 13, 1900544)": 16
+    },
+    "expert_total": 18253611008,
+    "ple": {
+      "type": "IQ4_NL",
+      "type_id": 20,
+      "shape": [
+        128,
+        160003584
+      ],
+      "bytes": 11520258048,
+      "offset": 421666816
+    },
+    "output": {
+      "type": "Q6_K",
+      "type_id": 14,
+      "shape": [
+        2048,
+        248320
+      ],
+      "bytes": 417177600,
+      "offset": 0
+    },
+    "shape": {
+      "qwen4exp.block_count": 41,
+      "qwen4exp.attention.head_count": 16,
+      "qwen4exp.attention.head_count_kv": 2,
+      "qwen4exp.expert_count": 256,
+      "qwen4exp.expert_used_count": 8,
+      "qwen4exp.nextn_predict_layers": 1,
+      "qwen4exp.attention.indexer.head_count": 4,
+      "qwen4exp.attention.indexer.top_k": 2048,
+      "qwen4exp.ple.ngram_size": 3,
+      "qwen4exp.ple.heads_per_ngram": 8,
+      "qwen4exp.ple.conv_kernel": 4,
+      "qwen4exp.ple.eos_token_id": 248044,
+      "qwen4exp.ple.image_token_id": 248056
+    }
+  },
+  "trial_file_hashes": {
+    "qwen-answer-pairs.jsonl": "31a8551bc28f89fcbf5058aa5c4670e3b8c9a1f99a86cc221cfe4a9b92d708d4",
+    "qwen-answer-balanced.jsonl": "c93e7413d9ee189af8a70bbda32dfae8b1c00fba960958834a9e027baeef11ea",
+    "qwen-answer-warmed.jsonl": "45fce13b17f5dfbc1bc30245251261fd9ee0c3e00b1a9dd36bb36c19e6f3bf71"
+  },
+  "repetitions": [
+    {
+      "i": 0,
+      "n": 1,
+      "step": null,
+      "sha": "bbab66a6882c3e7c6923b62327fce88874a338363cf5caa30f638cb1f0937c22",
+      "length": 96,
+      "cached": 37,
+      "input": 42,
+      "windows": 70,
+      "chosen_ne_top": 0,
+      "end": "length",
+      "time_s": 2.55868,
+      "draft": 65,
+      "top5_sha": "ab44d357e2b88cee492a905da7fe0add0cc9b007bdd665f68f6a2b7a2f64c6c1"
+    },
+    {
+      "i": 0,
+      "n": 3,
+      "step": null,
+      "sha": "4d6e030eca31f1719cd2ed4b3099736011fde3ef11725c2e6331882a652ba922",
+      "length": 96,
+      "cached": 41,
+      "input": 42,
+      "windows": 70,
+      "chosen_ne_top": 0,
+      "end": "length",
+      "time_s": 3.90658,
+      "draft": 60,
+      "top5_sha": "8e9c730d2679cb2e36a3607ff308f407f8061b5313903e14ea00c11b58168921"
+    },
+    {
+      "i": 1,
+      "n": 3,
+      "step": null,
+      "sha": "ee2b09ffb18ea7dfa159e46b6428174bc03653048175230fa0ffeec2cb4ac7e9",
+      "length": 96,
+      "cached": 41,
+      "input": 42,
+      "windows": 76,
+      "chosen_ne_top": 0,
+      "end": "length",
+      "time_s": 3.82082,
+      "draft": 48,
+      "top5_sha": "52d6e59402f21027de41013dbc3ca658d08cd14be9402fdd2b710ed8a719679d"
+    },
+    {
+      "i": 1,
+      "n": 1,
+      "step": null,
+      "sha": "a65f245140012edd7b16a1a9c5fe0a9ee45ccc87b87930048f5a7e6adeebbf1d",
+      "length": 96,
+      "cached": 41,
+      "input": 42,
+      "windows": 77,
+      "chosen_ne_top": 0,
+      "end": "length",
+      "time_s": 2.54985,
+      "draft": 51,
+      "top5_sha": "806d2ac41f5e908d933222141ca81ec5bfb595b869fa7ff3a5c264843b2c41e9"
+    },
+    {
+      "i": 2,
+      "n": 1,
+      "step": null,
+      "sha": "1675df3146212e0fc9276b6e037a1cb78f519cd867f42503491fb9279e09f789",
+      "length": 96,
+      "cached": 41,
+      "input": 42,
+      "windows": 80,
+      "chosen_ne_top": 0,
+      "end": "length",
+      "time_s": 2.63073,
+      "draft": 52,
+      "top5_sha": "dd136798a949e453d3856c275e2d6bdb37b5f8ba558ef20aaa0875a74551dce9"
+    },
+    {
+      "i": 2,
+      "n": 3,
+      "step": null,
+      "sha": "1675df3146212e0fc9276b6e037a1cb78f519cd867f42503491fb9279e09f789",
+      "length": 96,
+      "cached": 41,
+      "input": 42,
+      "windows": 81,
+      "chosen_ne_top": 0,
+      "end": "length",
+      "time_s": 3.94847,
+      "draft": 56,
+      "top5_sha": "777d34bd1f8ac00a190e965ff2e30f86bc734502b5d864df54e536a290656ce1"
+    },
+    {
+      "i": 3,
+      "n": 3,
+      "step": null,
+      "sha": "3972e5dab947183c6e06b5a9c12f81c0b23497599c72bd8e74d4d6242d300ef8",
+      "length": 96,
+      "cached": 41,
+      "input": 42,
+      "windows": 73,
+      "chosen_ne_top": 0,
+      "end": "length",
+      "time_s": 3.75081,
+      "draft": 60,
+      "top5_sha": "3be0038d17c462c4ff4dd924647c29d624d308a3050392d0dd132c77971153cc"
+    },
+    {
+      "i": 3,
+      "n": 1,
+      "step": null,
+      "sha": "5c5a8964a280341789a24b8d51e01eff0c981cbc497090d0fa4719a1bebc6170",
+      "length": 96,
+      "cached": 41,
+      "input": 42,
+      "windows": 74,
+      "chosen_ne_top": 0,
+      "end": "length",
+      "time_s": 2.50043,
+      "draft": 56,
+      "top5_sha": "0a5433e8b5c88aa48160160fb0fa5455aff0991fc78ed450325c9eca5bad4c16"
+    },
+    {
+      "i": 4,
+      "n": 1,
+      "step": null,
+      "sha": "ca99c077ed7f88e7872cba6c89c84b1d5d22e63853fb37f559a4878bfd73e190",
+      "length": 96,
+      "cached": 41,
+      "input": 42,
+      "windows": 75,
+      "chosen_ne_top": 0,
+      "end": "length",
+      "time_s": 2.5449,
+      "draft": 54,
+      "top5_sha": "a8bc445615d20120667334d7fd1125b0b92a0aa00d655f544c62585ccb41472b"
+    },
+    {
+      "i": 4,
+      "n": 3,
+      "step": null,
+      "sha": "5c5a8964a280341789a24b8d51e01eff0c981cbc497090d0fa4719a1bebc6170",
+      "length": 96,
+      "cached": 41,
+      "input": 42,
+      "windows": 74,
+      "chosen_ne_top": 0,
+      "end": "length",
+      "time_s": 3.62543,
+      "draft": 55,
+      "top5_sha": "f4882b6c6eb4f8e17225ed08f51918cd55a1ac51ec74e552270e6a238b12f099"
+    },
+    {
+      "i": 5,
+      "n": 3,
+      "step": null,
+      "sha": "5c5a8964a280341789a24b8d51e01eff0c981cbc497090d0fa4719a1bebc6170",
+      "length": 96,
+      "cached": 41,
+      "input": 42,
+      "windows": 71,
+      "chosen_ne_top": 0,
+      "end": "length",
+      "time_s": 3.59113,
+      "draft": 64,
+      "top5_sha": "f4882b6c6eb4f8e17225ed08f51918cd55a1ac51ec74e552270e6a238b12f099"
+    },
+    {
+      "i": 5,
+      "n": 1,
+      "step": null,
+      "sha": "5c5a8964a280341789a24b8d51e01eff0c981cbc497090d0fa4719a1bebc6170",
+      "length": 96,
+      "cached": 41,
+      "input": 42,
+      "windows": 74,
+      "chosen_ne_top": 0,
+      "end": "length",
+      "time_s": 2.48154,
+      "draft": 54,
+      "top5_sha": "f4882b6c6eb4f8e17225ed08f51918cd55a1ac51ec74e552270e6a238b12f099"
+    },
+    {
+      "i": 6,
+      "n": 1,
+      "step": null,
+      "sha": "5c5a8964a280341789a24b8d51e01eff0c981cbc497090d0fa4719a1bebc6170",
+      "length": 96,
+      "cached": 41,
+      "input": 42,
+      "windows": 74,
+      "chosen_ne_top": 0,
+      "end": "length",
+      "time_s": 2.51679,
+      "draft": 54,
+      "top5_sha": "f4882b6c6eb4f8e17225ed08f51918cd55a1ac51ec74e552270e6a238b12f099"
+    },
+    {
+      "i": 6,
+      "n": 3,
+      "step": null,
+      "sha": "5c5a8964a280341789a24b8d51e01eff0c981cbc497090d0fa4719a1bebc6170",
+      "length": 96,
+      "cached": 41,
+      "input": 42,
+      "windows": 72,
+      "chosen_ne_top": 0,
+      "end": "length",
+      "time_s": 3.76437,
+      "draft": 63,
+      "top5_sha": "f4882b6c6eb4f8e17225ed08f51918cd55a1ac51ec74e552270e6a238b12f099"
+    },
+    {
+      "i": 7,
+      "n": 3,
+      "step": null,
+      "sha": "5c5a8964a280341789a24b8d51e01eff0c981cbc497090d0fa4719a1bebc6170",
+      "length": 96,
+      "cached": 41,
+      "input": 42,
+      "windows": 72,
+      "chosen_ne_top": 0,
+      "end": "length",
+      "time_s": 3.68246,
+      "draft": 60,
+      "top5_sha": "f4882b6c6eb4f8e17225ed08f51918cd55a1ac51ec74e552270e6a238b12f099"
+    },
+    {
+      "i": 7,
+      "n": 1,
+      "step": null,
+      "sha": "5c5a8964a280341789a24b8d51e01eff0c981cbc497090d0fa4719a1bebc6170",
+      "length": 96,
+      "cached": 41,
+      "input": 42,
+      "windows": 74,
+      "chosen_ne_top": 0,
+      "end": "length",
+      "time_s": 2.46908,
+      "draft": 54,
+      "top5_sha": "f4882b6c6eb4f8e17225ed08f51918cd55a1ac51ec74e552270e6a238b12f099"
+    },
+    {
+      "i": 8,
+      "n": 1,
+      "step": null,
+      "sha": "5c5a8964a280341789a24b8d51e01eff0c981cbc497090d0fa4719a1bebc6170",
+      "length": 96,
+      "cached": 41,
+      "input": 42,
+      "windows": 74,
+      "chosen_ne_top": 0,
+      "end": "length",
+      "time_s": 2.50627,
+      "draft": 54,
+      "top5_sha": "f4882b6c6eb4f8e17225ed08f51918cd55a1ac51ec74e552270e6a238b12f099"
+    },
+    {
+      "i": 8,
+      "n": 3,
+      "step": null,
+      "sha": "5c5a8964a280341789a24b8d51e01eff0c981cbc497090d0fa4719a1bebc6170",
+      "length": 96,
+      "cached": 41,
+      "input": 42,
+      "windows": 74,
+      "chosen_ne_top": 0,
+      "end": "length",
+      "time_s": 3.64801,
+      "draft": 55,
+      "top5_sha": "f4882b6c6eb4f8e17225ed08f51918cd55a1ac51ec74e552270e6a238b12f099"
+    },
+    {
+      "i": 9,
+      "n": 3,
+      "step": null,
+      "sha": "5c5a8964a280341789a24b8d51e01eff0c981cbc497090d0fa4719a1bebc6170",
+      "length": 96,
+      "cached": 41,
+      "input": 42,
+      "windows": 72,
+      "chosen_ne_top": 0,
+      "end": "length",
+      "time_s": 3.58175,
+      "draft": 65,
+      "top5_sha": "f4882b6c6eb4f8e17225ed08f51918cd55a1ac51ec74e552270e6a238b12f099"
+    },
+    {
+      "i": 9,
+      "n": 1,
+      "step": null,
+      "sha": "5c5a8964a280341789a24b8d51e01eff0c981cbc497090d0fa4719a1bebc6170",
+      "length": 96,
+      "cached": 41,
+      "input": 42,
+      "windows": 74,
+      "chosen_ne_top": 0,
+      "end": "length",
+      "time_s": 2.49941,
+      "draft": 54,
+      "top5_sha": "f4882b6c6eb4f8e17225ed08f51918cd55a1ac51ec74e552270e6a238b12f099"
+    }
+  ],
+  "paired": [
+    {
+      "common_checked": 1,
+      "first_top5": 1,
+      "first_winner": 1,
+      "top5_unequal": 1,
+      "top2": [
+        [
+          [
+            "23",
+            -0.667899
+          ],
+          [
+            "2a2a",
+            -1.502786
+          ]
+        ],
+        [
+          [
+            "e28094",
+            -1.018328
+          ],
+          [
+            "2a2a",
+            -1.132061
+          ]
+        ]
+      ]
+    },
+    {
+      "common_checked": 40,
+      "first_top5": 11,
+      "first_winner": 40,
+      "top5_unequal": 30,
+      "top2": [
+        [
+          [
+            "2067656c6f",
+            -1.914747
+          ],
+          [
+            "206469",
+            -2.841127
+          ]
+        ],
+        [
+          [
+            "2076656e746f",
+            -2.047713
+          ],
+          [
+            "2067656c6f",
+            -2.740543
+          ]
+        ]
+      ]
+    },
+    {
+      "common_checked": 96,
+      "first_top5": 94,
+      "first_winner": null,
+      "top5_unequal": 3,
+      "top2": null
+    },
+    {
+      "common_checked": 64,
+      "first_top5": 61,
+      "first_winner": 64,
+      "top5_unequal": 4,
+      "top2": [
+        [
+          [
+            "206163",
+            -0.803017
+          ],
+          [
+            "20726564757a",
+            -0.899054
+          ]
+        ],
+        [
+          [
+            "20726564757a",
+            -0.84546
+          ],
+          [
+            "206163",
+            -0.859672
+          ]
+        ]
+      ]
+    },
+    {
+      "common_checked": 79,
+      "first_top5": 44,
+      "first_winner": 79,
+      "top5_unequal": 36,
+      "top2": [
+        [
+          [
+            "2056",
+            -1.276578
+          ],
+          [
+            "20566f75",
+            -1.806577
+          ]
+        ],
+        [
+          [
+            "20566f75",
+            -1.538274
+          ],
+          [
+            "2056",
+            -1.79088
+          ]
+        ]
+      ]
+    },
+    {
+      "common_checked": 96,
+      "first_top5": null,
+      "first_winner": null,
+      "top5_unequal": 0,
+      "top2": null
+    },
+    {
+      "common_checked": 96,
+      "first_top5": null,
+      "first_winner": null,
+      "top5_unequal": 0,
+      "top2": null
+    },
+    {
+      "common_checked": 96,
+      "first_top5": null,
+      "first_winner": null,
+      "top5_unequal": 0,
+      "top2": null
+    },
+    {
+      "common_checked": 96,
+      "first_top5": null,
+      "first_winner": null,
+      "top5_unequal": 0,
+      "top2": null
+    },
+    {
+      "common_checked": 96,
+      "first_top5": null,
+      "first_winner": null,
+      "top5_unequal": 0,
+      "top2": null
+    }
+  ],
+  "balanced_after_1": [
+    {
+      "index": 0,
+      "question": "Write a short dialogue in Portuguese between two sailors navigating 1872 miles of ice.",
+      "runs": [
+        {
+          "i": 0,
+          "n": 1,
+          "step": 0,
+          "sha": "bda050585a00f0f6cb502350559d75532ae3b244c9498b996e7c5df2d98dfc8d",
+          "length": 1,
+          "cached": 41,
+          "input": 42,
+          "windows": 1,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 0.77068,
+          "draft": 0,
+          "top5_sha": "3c9a0a12398f2e0953d23c29ad5cec4848888eb9950717d97272ef533cd994d2"
+        },
+        {
+          "i": 0,
+          "n": 1,
+          "step": 1,
+          "sha": "7485d237099458e9825aeff8849eb272ebc094b98a7367aa3b04c58ac295e13b",
+          "length": 48,
+          "cached": 41,
+          "input": 42,
+          "windows": 39,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.65699,
+          "draft": 25,
+          "top5_sha": "0b4e572004d754417b6ced98f827c7f0bcc0832379f86e9167e0965699dd6918"
+        },
+        {
+          "i": 0,
+          "n": 3,
+          "step": 2,
+          "sha": "7485d237099458e9825aeff8849eb272ebc094b98a7367aa3b04c58ac295e13b",
+          "length": 48,
+          "cached": 41,
+          "input": 42,
+          "windows": 39,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.46239,
+          "draft": 26,
+          "top5_sha": "0b4e572004d754417b6ced98f827c7f0bcc0832379f86e9167e0965699dd6918"
+        },
+        {
+          "i": 0,
+          "n": 3,
+          "step": 3,
+          "sha": "7485d237099458e9825aeff8849eb272ebc094b98a7367aa3b04c58ac295e13b",
+          "length": 48,
+          "cached": 41,
+          "input": 42,
+          "windows": 36,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.38413,
+          "draft": 34,
+          "top5_sha": "0b4e572004d754417b6ced98f827c7f0bcc0832379f86e9167e0965699dd6918"
+        },
+        {
+          "i": 0,
+          "n": 1,
+          "step": 4,
+          "sha": "7485d237099458e9825aeff8849eb272ebc094b98a7367aa3b04c58ac295e13b",
+          "length": 48,
+          "cached": 41,
+          "input": 42,
+          "windows": 39,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.62806,
+          "draft": 25,
+          "top5_sha": "0b4e572004d754417b6ced98f827c7f0bcc0832379f86e9167e0965699dd6918"
+        }
+      ],
+      "pairs": {
+        "AA": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        },
+        "BB": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        },
+        "AB1": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        },
+        "AB2": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        }
+      }
+    },
+    {
+      "index": 1,
+      "question": "Uma pesquisadora encontrou uma nota no telescópio. Escreva a primeira cena, em português, sem explicações.",
+      "runs": [
+        {
+          "i": 1,
+          "n": 1,
+          "step": 0,
+          "sha": "c4694f2e93d5c4e7d51f9c5deb75e6cc8be5e1114178c6a45b6fc2c566a0aa8c",
+          "length": 1,
+          "cached": 0,
+          "input": 48,
+          "windows": 1,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 0.93372,
+          "draft": 0,
+          "top5_sha": "b395754f689017d1ab96d999c5113f98a87b9509f46ab320733e6019bfc631b2"
+        },
+        {
+          "i": 1,
+          "n": 3,
+          "step": 1,
+          "sha": "fc0efa3a68d923822a43606acc063f5efa21d030fc48bd69d589c46104bf31f6",
+          "length": 48,
+          "cached": 43,
+          "input": 48,
+          "windows": 39,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.44157,
+          "draft": 19,
+          "top5_sha": "a47b9177f572a182e0aca52f532df3183fec6fc988f1a3bb5ee0b962ee3d918a"
+        },
+        {
+          "i": 1,
+          "n": 1,
+          "step": 2,
+          "sha": "b6a1785414da3760621baa9a6c3bcfd8fcb4a269f0eadb9e8745734633b56b44",
+          "length": 48,
+          "cached": 47,
+          "input": 48,
+          "windows": 36,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.58782,
+          "draft": 24,
+          "top5_sha": "dea443d2d3d5abdfa74cd356604a89f268cba0a0494c3ed0b22bfc3d3a6c08ba"
+        },
+        {
+          "i": 1,
+          "n": 1,
+          "step": 3,
+          "sha": "bfca020f0a2241ff71ade86e1dd83ff465e6e4ace091921776f66d79394aa80b",
+          "length": 48,
+          "cached": 47,
+          "input": 48,
+          "windows": 33,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.54585,
+          "draft": 22,
+          "top5_sha": "6d182dffd69e6d1773ac47d9ebfb486276496520ae92db8388811bbb131ab3ba"
+        },
+        {
+          "i": 1,
+          "n": 3,
+          "step": 4,
+          "sha": "bfca020f0a2241ff71ade86e1dd83ff465e6e4ace091921776f66d79394aa80b",
+          "length": 48,
+          "cached": 47,
+          "input": 48,
+          "windows": 34,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.31036,
+          "draft": 24,
+          "top5_sha": "75436f23f8dbd7e4fdad23f74bfd39b266723f925e29967339bc8c570ef5922c"
+        }
+      ],
+      "pairs": {
+        "AA": {
+          "common_checked": 25,
+          "first_top5": 6,
+          "first_winner": 25,
+          "top5_unequal": 20,
+          "top2": [
+            [
+              [
+                "2070617261",
+                -1.222059
+              ],
+              [
+                "20636f6d",
+                -1.573596
+              ]
+            ],
+            [
+              [
+                "20636f6d",
+                -1.337727
+              ],
+              [
+                "2070617261",
+                -1.415874
+              ]
+            ]
+          ]
+        },
+        "BB": {
+          "common_checked": 25,
+          "first_top5": 1,
+          "first_winner": 25,
+          "top5_unequal": 25,
+          "top2": [
+            [
+              [
+                "2070617261",
+                -0.953455
+              ],
+              [
+                "20636f6d",
+                -1.636413
+              ]
+            ],
+            [
+              [
+                "20636f6d",
+                -1.337727
+              ],
+              [
+                "2070617261",
+                -1.415874
+              ]
+            ]
+          ]
+        },
+        "AB1": {
+          "common_checked": 26,
+          "first_top5": 1,
+          "first_winner": 26,
+          "top5_unequal": 26,
+          "top2": [
+            [
+              [
+                "207265706f73",
+                -1.873124
+              ],
+              [
+                "20616a7573746172",
+                -2.149833
+              ]
+            ],
+            [
+              [
+                "20616a7573746172",
+                -1.794829
+              ],
+              [
+                "20766572696669636172",
+                -2.593542
+              ]
+            ]
+          ]
+        },
+        "AB2": {
+          "common_checked": 48,
+          "first_top5": 26,
+          "first_winner": null,
+          "top5_unequal": 23,
+          "top2": null
+        }
+      }
+    },
+    {
+      "index": 2,
+      "question": "Explique com um exemplo pequeno o que muda se uma frase for deslocada do fim para o início de um parágrafo.",
+      "runs": [
+        {
+          "i": 2,
+          "n": 1,
+          "step": 0,
+          "sha": "334359b90efed75da5f0ada1d5e6b256f4a6bd0aee7eb39c0f90182a021ffc8b",
+          "length": 1,
+          "cached": 0,
+          "input": 48,
+          "windows": 1,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 0.91051,
+          "draft": 0,
+          "top5_sha": "e7a51b1cd0c632c9b4169c4e55a1ce8e1757403b8524431b41c114d4adefe9ca"
+        },
+        {
+          "i": 2,
+          "n": 1,
+          "step": 1,
+          "sha": "541ed625774a7537b0398dd7064a926b7db3e9d9dc878a934b78bb70ecc71c2a",
+          "length": 48,
+          "cached": 43,
+          "input": 48,
+          "windows": 27,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.49358,
+          "draft": 30,
+          "top5_sha": "b1a852a52a82d5e2de47b5be8fab1543a22f74f058bbb119718a34c08a475033"
+        },
+        {
+          "i": 2,
+          "n": 3,
+          "step": 2,
+          "sha": "af551468d39e91d9a61ac3577d301d1b08387267d767cabcc4a7829d70dc31ac",
+          "length": 48,
+          "cached": 47,
+          "input": 48,
+          "windows": 25,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.16166,
+          "draft": 46,
+          "top5_sha": "b65d30d77c323a09ea0f88d26044c12d241f654dce37f713f5204bf6a42b486a"
+        },
+        {
+          "i": 2,
+          "n": 3,
+          "step": 3,
+          "sha": "541ed625774a7537b0398dd7064a926b7db3e9d9dc878a934b78bb70ecc71c2a",
+          "length": 48,
+          "cached": 47,
+          "input": 48,
+          "windows": 26,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.03469,
+          "draft": 43,
+          "top5_sha": "ee91768e92f19f03eb952ed1bf0335380bbac2ed9c1922a118889922d635f330"
+        },
+        {
+          "i": 2,
+          "n": 1,
+          "step": 4,
+          "sha": "541ed625774a7537b0398dd7064a926b7db3e9d9dc878a934b78bb70ecc71c2a",
+          "length": 48,
+          "cached": 47,
+          "input": 48,
+          "windows": 26,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.39232,
+          "draft": 31,
+          "top5_sha": "ee91768e92f19f03eb952ed1bf0335380bbac2ed9c1922a118889922d635f330"
+        }
+      ],
+      "pairs": {
+        "AA": {
+          "common_checked": 48,
+          "first_top5": 7,
+          "first_winner": null,
+          "top5_unequal": 42,
+          "top2": null
+        },
+        "BB": {
+          "common_checked": 40,
+          "first_top5": 8,
+          "first_winner": 40,
+          "top5_unequal": 33,
+          "top2": [
+            [
+              [
+                "2065",
+                -0.671847
+              ],
+              [
+                "2c",
+                -0.715094
+              ]
+            ],
+            [
+              [
+                "2c",
+                -0.653524
+              ],
+              [
+                "2065",
+                -0.734578
+              ]
+            ]
+          ]
+        },
+        "AB1": {
+          "common_checked": 40,
+          "first_top5": 7,
+          "first_winner": 40,
+          "top5_unequal": 34,
+          "top2": [
+            [
+              [
+                "2c",
+                -0.619979
+              ],
+              [
+                "2065",
+                -0.772285
+              ]
+            ],
+            [
+              [
+                "2065",
+                -0.671847
+              ],
+              [
+                "2c",
+                -0.715094
+              ]
+            ]
+          ]
+        },
+        "AB2": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        }
+      }
+    },
+    {
+      "index": 3,
+      "question": "Me dê uma explicação geométrica de por que a diagonal de um quadrado de lado um é irracional.",
+      "runs": [
+        {
+          "i": 3,
+          "n": 1,
+          "step": 0,
+          "sha": "334359b90efed75da5f0ada1d5e6b256f4a6bd0aee7eb39c0f90182a021ffc8b",
+          "length": 1,
+          "cached": 0,
+          "input": 47,
+          "windows": 1,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 0.91793,
+          "draft": 0,
+          "top5_sha": "1654e6fbde7a1f44dc3dc71894021bcc7d90505f634e61884acbf7fd0400faf8"
+        },
+        {
+          "i": 3,
+          "n": 3,
+          "step": 1,
+          "sha": "6c08d47ee9d118bfb2d4a0dc437e7b7fccb3907e11876ec03562dbc4f4dd00f8",
+          "length": 48,
+          "cached": 42,
+          "input": 47,
+          "windows": 27,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.34352,
+          "draft": 42,
+          "top5_sha": "1a572c4e3c2ea039632639a7565cb2f6132d363dc0b55840a8160ad65705e2bc"
+        },
+        {
+          "i": 3,
+          "n": 1,
+          "step": 2,
+          "sha": "6c08d47ee9d118bfb2d4a0dc437e7b7fccb3907e11876ec03562dbc4f4dd00f8",
+          "length": 48,
+          "cached": 46,
+          "input": 47,
+          "windows": 27,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.42031,
+          "draft": 34,
+          "top5_sha": "1f8f7bb8b208ab296988ccd0cae7b1ccd4a02173b6ee75f6dc8aedff12945417"
+        },
+        {
+          "i": 3,
+          "n": 1,
+          "step": 3,
+          "sha": "6c08d47ee9d118bfb2d4a0dc437e7b7fccb3907e11876ec03562dbc4f4dd00f8",
+          "length": 48,
+          "cached": 46,
+          "input": 47,
+          "windows": 26,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.39306,
+          "draft": 36,
+          "top5_sha": "1f8f7bb8b208ab296988ccd0cae7b1ccd4a02173b6ee75f6dc8aedff12945417"
+        },
+        {
+          "i": 3,
+          "n": 3,
+          "step": 4,
+          "sha": "6c08d47ee9d118bfb2d4a0dc437e7b7fccb3907e11876ec03562dbc4f4dd00f8",
+          "length": 48,
+          "cached": 46,
+          "input": 47,
+          "windows": 27,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.15375,
+          "draft": 45,
+          "top5_sha": "1f8f7bb8b208ab296988ccd0cae7b1ccd4a02173b6ee75f6dc8aedff12945417"
+        }
+      ],
+      "pairs": {
+        "AA": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        },
+        "BB": {
+          "common_checked": 48,
+          "first_top5": 16,
+          "first_winner": null,
+          "top5_unequal": 33,
+          "top2": null
+        },
+        "AB1": {
+          "common_checked": 48,
+          "first_top5": 16,
+          "first_winner": null,
+          "top5_unequal": 33,
+          "top2": null
+        },
+        "AB2": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        }
+      }
+    },
+    {
+      "index": 4,
+      "question": "Em um depósito, a caixa azul contém uma chave que abre a caixa verde. A caixa verde contém uma maçã. Narre o que acontece se eu só tiver a caixa azul.",
+      "runs": [
+        {
+          "i": 4,
+          "n": 1,
+          "step": 0,
+          "sha": "b21e91730d180b17f7c2d4a2066dc1affa04004e3a85309be4bd4f3bb373f727",
+          "length": 1,
+          "cached": 0,
+          "input": 60,
+          "windows": 1,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 0.94415,
+          "draft": 0,
+          "top5_sha": "a3d117841a760d10fa3a9fb96496a3f2f53ca233911366857b0e79ca4760c5ab"
+        },
+        {
+          "i": 4,
+          "n": 1,
+          "step": 1,
+          "sha": "0f3fccf11200d37f9f182e58fd562babe124d13e51148ebce2c61a23f52999e5",
+          "length": 48,
+          "cached": 55,
+          "input": 60,
+          "windows": 26,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.52794,
+          "draft": 45,
+          "top5_sha": "084a4ea1fd85139cb024cbb8c83e1aa17d0bbd98e64bcc3a4f0ef60a3dcf173e"
+        },
+        {
+          "i": 4,
+          "n": 3,
+          "step": 2,
+          "sha": "7981f2a2954543722a6baa2f69426934dd74a05aeb75ccea3246f4be8ae93a22",
+          "length": 48,
+          "cached": 59,
+          "input": 60,
+          "windows": 27,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.25167,
+          "draft": 48,
+          "top5_sha": "3d6cdafede13c5f6360335567e3198a4f64e23cb21ee09827917b7ab82ed201a"
+        },
+        {
+          "i": 4,
+          "n": 3,
+          "step": 3,
+          "sha": "7981f2a2954543722a6baa2f69426934dd74a05aeb75ccea3246f4be8ae93a22",
+          "length": 48,
+          "cached": 59,
+          "input": 60,
+          "windows": 27,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.22137,
+          "draft": 50,
+          "top5_sha": "3d6cdafede13c5f6360335567e3198a4f64e23cb21ee09827917b7ab82ed201a"
+        },
+        {
+          "i": 4,
+          "n": 1,
+          "step": 4,
+          "sha": "7981f2a2954543722a6baa2f69426934dd74a05aeb75ccea3246f4be8ae93a22",
+          "length": 48,
+          "cached": 59,
+          "input": 60,
+          "windows": 27,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.43817,
+          "draft": 42,
+          "top5_sha": "3d6cdafede13c5f6360335567e3198a4f64e23cb21ee09827917b7ab82ed201a"
+        }
+      ],
+      "pairs": {
+        "AA": {
+          "common_checked": 39,
+          "first_top5": 7,
+          "first_winner": 39,
+          "top5_unequal": 33,
+          "top2": [
+            [
+              [
+                "2c",
+                -0.852879
+              ],
+              [
+                "206f",
+                -0.943085
+              ]
+            ],
+            [
+              [
+                "206f",
+                -0.832125
+              ],
+              [
+                "2c",
+                -0.903147
+              ]
+            ]
+          ]
+        },
+        "BB": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        },
+        "AB1": {
+          "common_checked": 39,
+          "first_top5": 7,
+          "first_winner": 39,
+          "top5_unequal": 33,
+          "top2": [
+            [
+              [
+                "2c",
+                -0.852879
+              ],
+              [
+                "206f",
+                -0.943085
+              ]
+            ],
+            [
+              [
+                "206f",
+                -0.832125
+              ],
+              [
+                "2c",
+                -0.903147
+              ]
+            ]
+          ]
+        },
+        "AB2": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        }
+      }
+    },
+    {
+      "index": 5,
+      "question": "Uma carta saiu de Natal, passou por Belém e chegou a Manaus. Reconte o trajeto do ponto de vista do carteiro.",
+      "runs": [
+        {
+          "i": 5,
+          "n": 1,
+          "step": 0,
+          "sha": "334359b90efed75da5f0ada1d5e6b256f4a6bd0aee7eb39c0f90182a021ffc8b",
+          "length": 1,
+          "cached": 0,
+          "input": 51,
+          "windows": 1,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 0.91815,
+          "draft": 0,
+          "top5_sha": "a9db2bb8513d6bfdc8f5878a14a090ae84cd71ff116502e276730661f36f5a91"
+        },
+        {
+          "i": 5,
+          "n": 3,
+          "step": 1,
+          "sha": "9922853eebf6e5be75bad8d74262c85d21f14befdbbd6a8531e574b291886925",
+          "length": 48,
+          "cached": 46,
+          "input": 51,
+          "windows": 37,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.52044,
+          "draft": 28,
+          "top5_sha": "5453b12ccb9dd7d5fb1cd373e2387280c41c7eca84b836c7bcffe937890ad8ec"
+        },
+        {
+          "i": 5,
+          "n": 1,
+          "step": 2,
+          "sha": "9922853eebf6e5be75bad8d74262c85d21f14befdbbd6a8531e574b291886925",
+          "length": 48,
+          "cached": 50,
+          "input": 51,
+          "windows": 41,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.69425,
+          "draft": 15,
+          "top5_sha": "80ca8f966caf92ea144c015cc1b357af71d910ee59f98b98b1157e2dff3b080c"
+        },
+        {
+          "i": 5,
+          "n": 1,
+          "step": 3,
+          "sha": "9922853eebf6e5be75bad8d74262c85d21f14befdbbd6a8531e574b291886925",
+          "length": 48,
+          "cached": 50,
+          "input": 51,
+          "windows": 40,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.68421,
+          "draft": 15,
+          "top5_sha": "80ca8f966caf92ea144c015cc1b357af71d910ee59f98b98b1157e2dff3b080c"
+        },
+        {
+          "i": 5,
+          "n": 3,
+          "step": 4,
+          "sha": "9922853eebf6e5be75bad8d74262c85d21f14befdbbd6a8531e574b291886925",
+          "length": 48,
+          "cached": 50,
+          "input": 51,
+          "windows": 38,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.42737,
+          "draft": 26,
+          "top5_sha": "80ca8f966caf92ea144c015cc1b357af71d910ee59f98b98b1157e2dff3b080c"
+        }
+      ],
+      "pairs": {
+        "AA": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        },
+        "BB": {
+          "common_checked": 48,
+          "first_top5": 1,
+          "first_winner": null,
+          "top5_unequal": 48,
+          "top2": null
+        },
+        "AB1": {
+          "common_checked": 48,
+          "first_top5": 1,
+          "first_winner": null,
+          "top5_unequal": 48,
+          "top2": null
+        },
+        "AB2": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        }
+      }
+    },
+    {
+      "index": 6,
+      "question": "Alice guardou a pedra no bolso de Bruno. Depois Bruno deixou o casaco em casa. Que informação falta para dizer onde está a pedra?",
+      "runs": [
+        {
+          "i": 6,
+          "n": 1,
+          "step": 0,
+          "sha": "334359b90efed75da5f0ada1d5e6b256f4a6bd0aee7eb39c0f90182a021ffc8b",
+          "length": 1,
+          "cached": 0,
+          "input": 52,
+          "windows": 1,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 0.919,
+          "draft": 0,
+          "top5_sha": "777f7170fe64cde79368cc7a391f8f8b27037a794220dae2dd5fbd5881bec26c"
+        },
+        {
+          "i": 6,
+          "n": 1,
+          "step": 1,
+          "sha": "5c238bf0b45123a7c2e281eda5d8c8c62e387310a462f499bcebaee47e69b470",
+          "length": 48,
+          "cached": 47,
+          "input": 52,
+          "windows": 22,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.3971,
+          "draft": 33,
+          "top5_sha": "c2c2928f3a632b367ed64c52c53fbd1d9c79a16a6cfb100af8209c5c106f1d2c"
+        },
+        {
+          "i": 6,
+          "n": 3,
+          "step": 2,
+          "sha": "5c238bf0b45123a7c2e281eda5d8c8c62e387310a462f499bcebaee47e69b470",
+          "length": 48,
+          "cached": 51,
+          "input": 52,
+          "windows": 21,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.03761,
+          "draft": 39,
+          "top5_sha": "b2dfb7a264a66e5bc7bb705803cc4ef734b5107100727ebfa8b17112e3b64765"
+        },
+        {
+          "i": 6,
+          "n": 3,
+          "step": 3,
+          "sha": "5c238bf0b45123a7c2e281eda5d8c8c62e387310a462f499bcebaee47e69b470",
+          "length": 48,
+          "cached": 51,
+          "input": 52,
+          "windows": 20,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.791,
+          "draft": 36,
+          "top5_sha": "b2dfb7a264a66e5bc7bb705803cc4ef734b5107100727ebfa8b17112e3b64765"
+        },
+        {
+          "i": 6,
+          "n": 1,
+          "step": 4,
+          "sha": "5c238bf0b45123a7c2e281eda5d8c8c62e387310a462f499bcebaee47e69b470",
+          "length": 48,
+          "cached": 51,
+          "input": 52,
+          "windows": 20,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.24275,
+          "draft": 40,
+          "top5_sha": "0e8d892b6ae6fd96411bcc70d9671ab770e35aa6c349ee9715d90f51eb8c2257"
+        }
+      ],
+      "pairs": {
+        "AA": {
+          "common_checked": 48,
+          "first_top5": 9,
+          "first_winner": null,
+          "top5_unequal": 40,
+          "top2": null
+        },
+        "BB": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        },
+        "AB1": {
+          "common_checked": 48,
+          "first_top5": 9,
+          "first_winner": null,
+          "top5_unequal": 40,
+          "top2": null
+        },
+        "AB2": {
+          "common_checked": 48,
+          "first_top5": 11,
+          "first_winner": null,
+          "top5_unequal": 38,
+          "top2": null
+        }
+      }
+    },
+    {
+      "index": 7,
+      "question": "Por que palavras com a mesma grafia podem ter sentidos diferentes? Dê dois exemplos em português.",
+      "runs": [
+        {
+          "i": 7,
+          "n": 1,
+          "step": 0,
+          "sha": "334359b90efed75da5f0ada1d5e6b256f4a6bd0aee7eb39c0f90182a021ffc8b",
+          "length": 1,
+          "cached": 0,
+          "input": 43,
+          "windows": 1,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 0.91789,
+          "draft": 0,
+          "top5_sha": "9d4571fdc0d36dd5a90d95a0f4b53aaede41d1ef54714c3fc42fb6e56eaa416c"
+        },
+        {
+          "i": 7,
+          "n": 3,
+          "step": 1,
+          "sha": "420905f38908d16c6c829b8320e35846b2f40654e17a65c9ebc1ca9f9a1c7ad9",
+          "length": 48,
+          "cached": 38,
+          "input": 43,
+          "windows": 30,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.2386,
+          "draft": 37,
+          "top5_sha": "20e0443dc590aee64704d031da2587e1891de1ac69c5f86f097a79e836c003c8"
+        },
+        {
+          "i": 7,
+          "n": 1,
+          "step": 2,
+          "sha": "78bbe0c53e11c5a03e51e38622ba7f580a5b072ea0d146594c2186338eccc900",
+          "length": 48,
+          "cached": 42,
+          "input": 43,
+          "windows": 31,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.52025,
+          "draft": 40,
+          "top5_sha": "5216c4bae4e8830562fb68a7eea1dc314b1e41c891f25013b3928d51e5916af4"
+        },
+        {
+          "i": 7,
+          "n": 1,
+          "step": 3,
+          "sha": "1a245c71851541da8555f650232f6fb8012194c28fe5bef4822de42cfba7f4ef",
+          "length": 48,
+          "cached": 42,
+          "input": 43,
+          "windows": 34,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.56155,
+          "draft": 30,
+          "top5_sha": "67400f1fdbcdfefb5e3ce8c09ff11143131b62c8ff0fe52e03bc32225e6a7e7a"
+        },
+        {
+          "i": 7,
+          "n": 3,
+          "step": 4,
+          "sha": "1a245c71851541da8555f650232f6fb8012194c28fe5bef4822de42cfba7f4ef",
+          "length": 48,
+          "cached": 42,
+          "input": 43,
+          "windows": 33,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.17009,
+          "draft": 36,
+          "top5_sha": "67400f1fdbcdfefb5e3ce8c09ff11143131b62c8ff0fe52e03bc32225e6a7e7a"
+        }
+      ],
+      "pairs": {
+        "AA": {
+          "common_checked": 25,
+          "first_top5": 14,
+          "first_winner": 25,
+          "top5_unequal": 12,
+          "top2": [
+            [
+              [
+                "2065",
+                -0.693126
+              ],
+              [
+                "20656d",
+                -0.706385
+              ]
+            ],
+            [
+              [
+                "20656d",
+                -0.202352
+              ],
+              [
+                "2065",
+                -1.726503
+              ]
+            ]
+          ]
+        },
+        "BB": {
+          "common_checked": 8,
+          "first_top5": 4,
+          "first_winner": 8,
+          "top5_unequal": 5,
+          "top2": [
+            [
+              [
+                "2070616c61767261",
+                -0.525549
+              ],
+              [
+                "206d65736d61",
+                -0.900903
+              ]
+            ],
+            [
+              [
+                "206d65736d61",
+                -0.531978
+              ],
+              [
+                "2070616c61767261",
+                -0.8905
+              ]
+            ]
+          ]
+        },
+        "AB1": {
+          "common_checked": 8,
+          "first_top5": 4,
+          "first_winner": 8,
+          "top5_unequal": 5,
+          "top2": [
+            [
+              [
+                "206d65736d61",
+                -0.531978
+              ],
+              [
+                "2070616c61767261",
+                -0.8905
+              ]
+            ],
+            [
+              [
+                "2070616c61767261",
+                -0.525549
+              ],
+              [
+                "206d65736d61",
+                -0.900903
+              ]
+            ]
+          ]
+        },
+        "AB2": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        }
+      }
+    },
+    {
+      "index": 8,
+      "question": "Escreva uma breve cena com dois marinheiros que chegam a uma ilha sem nome no primeiro dia de inverno.",
+      "runs": [
+        {
+          "i": 8,
+          "n": 1,
+          "step": 0,
+          "sha": "334359b90efed75da5f0ada1d5e6b256f4a6bd0aee7eb39c0f90182a021ffc8b",
+          "length": 1,
+          "cached": 0,
+          "input": 47,
+          "windows": 1,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 0.91455,
+          "draft": 0,
+          "top5_sha": "86f8fcf349eec030859d91a0e6217124157a7ecf83adc0197df99c551f91d196"
+        },
+        {
+          "i": 8,
+          "n": 1,
+          "step": 1,
+          "sha": "ac12322de5b31e254842648d32fd2b7fb4d5133276653ce2c889cd47f0bc2b23",
+          "length": 48,
+          "cached": 42,
+          "input": 47,
+          "windows": 40,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.75788,
+          "draft": 20,
+          "top5_sha": "10f9550d0294b3bf3346ad48b1cf63f42fe3777444c298d8a3b26c382adbc4c9"
+        },
+        {
+          "i": 8,
+          "n": 3,
+          "step": 2,
+          "sha": "ac12322de5b31e254842648d32fd2b7fb4d5133276653ce2c889cd47f0bc2b23",
+          "length": 48,
+          "cached": 46,
+          "input": 47,
+          "windows": 41,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.5099,
+          "draft": 28,
+          "top5_sha": "92d80430b3de190e86edece41cf6ebaaf0768a243f6482f62658745170e94546"
+        },
+        {
+          "i": 8,
+          "n": 3,
+          "step": 3,
+          "sha": "ac12322de5b31e254842648d32fd2b7fb4d5133276653ce2c889cd47f0bc2b23",
+          "length": 48,
+          "cached": 46,
+          "input": 47,
+          "windows": 40,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.29447,
+          "draft": 25,
+          "top5_sha": "92d80430b3de190e86edece41cf6ebaaf0768a243f6482f62658745170e94546"
+        },
+        {
+          "i": 8,
+          "n": 1,
+          "step": 4,
+          "sha": "ac12322de5b31e254842648d32fd2b7fb4d5133276653ce2c889cd47f0bc2b23",
+          "length": 48,
+          "cached": 46,
+          "input": 47,
+          "windows": 42,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.7046,
+          "draft": 22,
+          "top5_sha": "59da75d275208bce971ccc35fd323cef85d9b391e067b6b523fc477959df6162"
+        }
+      ],
+      "pairs": {
+        "AA": {
+          "common_checked": 48,
+          "first_top5": 46,
+          "first_winner": null,
+          "top5_unequal": 3,
+          "top2": null
+        },
+        "BB": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        },
+        "AB1": {
+          "common_checked": 48,
+          "first_top5": 7,
+          "first_winner": null,
+          "top5_unequal": 42,
+          "top2": null
+        },
+        "AB2": {
+          "common_checked": 48,
+          "first_top5": 7,
+          "first_winner": null,
+          "top5_unequal": 42,
+          "top2": null
+        }
+      }
+    },
+    {
+      "index": 9,
+      "question": "Escreva um argumento curto a favor de descrever a computação como transformações de estado.",
+      "runs": [
+        {
+          "i": 9,
+          "n": 1,
+          "step": 0,
+          "sha": "334359b90efed75da5f0ada1d5e6b256f4a6bd0aee7eb39c0f90182a021ffc8b",
+          "length": 1,
+          "cached": 0,
+          "input": 44,
+          "windows": 1,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 0.92908,
+          "draft": 0,
+          "top5_sha": "5ab98c5c791fc20e576685eda4a9218fb7961fdf109b5931975f2d940232ffa7"
+        },
+        {
+          "i": 9,
+          "n": 3,
+          "step": 1,
+          "sha": "842be8543de924af65356d82bd6d0ef904c91530d144239fb49872489707eb87",
+          "length": 48,
+          "cached": 39,
+          "input": 44,
+          "windows": 30,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.40804,
+          "draft": 36,
+          "top5_sha": "d4c225f1a7d86b14c7de4ff64fae05d33a8a80587ee33647eb16eb0ce4a41be1"
+        },
+        {
+          "i": 9,
+          "n": 1,
+          "step": 2,
+          "sha": "3f4a8ca12495be92ebf7a4282c11b1afa78904ef0208fab7f868b7710f92d913",
+          "length": 48,
+          "cached": 43,
+          "input": 44,
+          "windows": 30,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.48358,
+          "draft": 40,
+          "top5_sha": "ed0d5549b1eb8ea3de2b2fc79f6cdee5511d17db555dfe0bb3ed96d8800d36d0"
+        },
+        {
+          "i": 9,
+          "n": 1,
+          "step": 3,
+          "sha": "3f4a8ca12495be92ebf7a4282c11b1afa78904ef0208fab7f868b7710f92d913",
+          "length": 48,
+          "cached": 43,
+          "input": 44,
+          "windows": 31,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.53553,
+          "draft": 38,
+          "top5_sha": "acc5037d1885ea2a6953b1ee61b1ac4ed5cad24617d5a422c66e4c0b02bca682"
+        },
+        {
+          "i": 9,
+          "n": 3,
+          "step": 4,
+          "sha": "3f4a8ca12495be92ebf7a4282c11b1afa78904ef0208fab7f868b7710f92d913",
+          "length": 48,
+          "cached": 43,
+          "input": 44,
+          "windows": 31,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.25665,
+          "draft": 39,
+          "top5_sha": "acc5037d1885ea2a6953b1ee61b1ac4ed5cad24617d5a422c66e4c0b02bca682"
+        }
+      ],
+      "pairs": {
+        "AA": {
+          "common_checked": 48,
+          "first_top5": 7,
+          "first_winner": null,
+          "top5_unequal": 42,
+          "top2": null
+        },
+        "BB": {
+          "common_checked": 43,
+          "first_top5": 5,
+          "first_winner": 43,
+          "top5_unequal": 39,
+          "top2": [
+            [
+              [
+                "20546f6461",
+                -0.854978
+              ],
+              [
+                "20546f646f",
+                -1.617131
+              ]
+            ],
+            [
+              [
+                "20546f646f",
+                -1.149736
+              ],
+              [
+                "20546f6461",
+                -1.204557
+              ]
+            ]
+          ]
+        },
+        "AB1": {
+          "common_checked": 43,
+          "first_top5": 5,
+          "first_winner": 43,
+          "top5_unequal": 39,
+          "top2": [
+            [
+              [
+                "20546f646f",
+                -1.121967
+              ],
+              [
+                "20546f6461",
+                -1.185424
+              ]
+            ],
+            [
+              [
+                "20546f6461",
+                -0.854978
+              ],
+              [
+                "20546f646f",
+                -1.617131
+              ]
+            ]
+          ]
+        },
+        "AB2": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        }
+      }
+    }
+  ],
+  "reversed_after_16": [
+    {
+      "index": 0,
+      "question": "Write a short dialogue in Portuguese between two sailors navigating 1872 miles of ice.",
+      "runs": [
+        {
+          "i": 0,
+          "n": 1,
+          "step": 0,
+          "sha": "38adf7cc61cb3e26156e25673cc7ccb06a197cb8f71c0dc05dc663b2e741d331",
+          "length": 16,
+          "cached": 0,
+          "input": 42,
+          "windows": 11,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.14822,
+          "draft": 8,
+          "top5_sha": "0ae27bb99b3a374405ec560f746aa910361b61f48399eea16bd3bd795ea66eee"
+        },
+        {
+          "i": 0,
+          "n": 3,
+          "step": 1,
+          "sha": "94accfee57bbcd03b515e6e437c9bee9a4b4a42a4290ef291e756f96a8ffcdde",
+          "length": 48,
+          "cached": 37,
+          "input": 42,
+          "windows": 36,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.50408,
+          "draft": 32,
+          "top5_sha": "c27f8af8568bcb967f5d8c8d1db50181e1ef48f82457c90f2aeccfac3a761aae"
+        },
+        {
+          "i": 0,
+          "n": 1,
+          "step": 2,
+          "sha": "9bf8e091c086327af40138423a98d1d7fa6ec272c1b9ed4b87f501a2c9f27e05",
+          "length": 48,
+          "cached": 41,
+          "input": 42,
+          "windows": 39,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.64053,
+          "draft": 21,
+          "top5_sha": "62c0b744d8780ef6404b037fddceaf95e9c9f2ac7436c0b0ca81902b95b5de4d"
+        },
+        {
+          "i": 0,
+          "n": 1,
+          "step": 3,
+          "sha": "a468f39c0c6b76943333e16894197cc236dbdb7510aa4507fcf945d0465daa02",
+          "length": 48,
+          "cached": 41,
+          "input": 42,
+          "windows": 36,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.60552,
+          "draft": 27,
+          "top5_sha": "fa7318db7520f984ceb23e2ea304bf9463c67467ba3c488c30b43488a2183261"
+        },
+        {
+          "i": 0,
+          "n": 3,
+          "step": 4,
+          "sha": "a468f39c0c6b76943333e16894197cc236dbdb7510aa4507fcf945d0465daa02",
+          "length": 48,
+          "cached": 41,
+          "input": 42,
+          "windows": 35,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.36539,
+          "draft": 34,
+          "top5_sha": "fa7318db7520f984ceb23e2ea304bf9463c67467ba3c488c30b43488a2183261"
+        }
+      ],
+      "pairs": {
+        "AA": {
+          "common_checked": 38,
+          "first_top5": 22,
+          "first_winner": 38,
+          "top5_unequal": 17,
+          "top2": [
+            [
+              [
+                "2065",
+                -0.869156
+              ],
+              [
+                "3f",
+                -0.906929
+              ]
+            ],
+            [
+              [
+                "3f",
+                -0.612713
+              ],
+              [
+                "2065",
+                -1.143551
+              ]
+            ]
+          ]
+        },
+        "BB": {
+          "common_checked": 39,
+          "first_top5": 22,
+          "first_winner": 39,
+          "top5_unequal": 18,
+          "top2": [
+            [
+              [
+                "204f",
+                -1.701954
+              ],
+              [
+                "20457374616d6f73",
+                -1.771463
+              ]
+            ],
+            [
+              [
+                "20457374616d6f73",
+                -1.689195
+              ],
+              [
+                "204f",
+                -1.930224
+              ]
+            ]
+          ]
+        },
+        "AB1": {
+          "common_checked": 38,
+          "first_top5": 22,
+          "first_winner": 38,
+          "top5_unequal": 17,
+          "top2": [
+            [
+              [
+                "2065",
+                -0.869156
+              ],
+              [
+                "3f",
+                -0.906929
+              ]
+            ],
+            [
+              [
+                "3f",
+                -0.672959
+              ],
+              [
+                "2065",
+                -1.063706
+              ]
+            ]
+          ]
+        },
+        "AB2": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        }
+      }
+    },
+    {
+      "index": 1,
+      "question": "Uma pesquisadora encontrou uma nota no telescópio. Escreva a primeira cena, em português, sem explicações.",
+      "runs": [
+        {
+          "i": 1,
+          "n": 1,
+          "step": 0,
+          "sha": "3c12c02d0fe2fa67fe39594e0c557b4fb6489c415c8f44723a3914ebcb0d31b1",
+          "length": 16,
+          "cached": 0,
+          "input": 48,
+          "windows": 10,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.15648,
+          "draft": 10,
+          "top5_sha": "bccd9de74e8151cd3456d3b79018362d87b4d6a760d3bdc9a3f26a448c3ab846"
+        },
+        {
+          "i": 1,
+          "n": 1,
+          "step": 1,
+          "sha": "5e2fe18776a0b292f87ac5725a240976860f598f28a49b812a13bc5bd2b680b9",
+          "length": 48,
+          "cached": 43,
+          "input": 48,
+          "windows": 39,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.72522,
+          "draft": 19,
+          "top5_sha": "fb3ac5b6fd1dfdf68ab45751d4ef607982727a78a49ff3d39ffc1f9c612ba6e1"
+        },
+        {
+          "i": 1,
+          "n": 3,
+          "step": 2,
+          "sha": "942c6b757c3ce1c4123cc6104bd9718edead56b525b3aefe8014a883a3f6fa93",
+          "length": 48,
+          "cached": 47,
+          "input": 48,
+          "windows": 39,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.40359,
+          "draft": 22,
+          "top5_sha": "35ac81d796667e893e328f2a199a5658a2d04b615d964b3192e10266ce6f3965"
+        },
+        {
+          "i": 1,
+          "n": 3,
+          "step": 3,
+          "sha": "5e2fe18776a0b292f87ac5725a240976860f598f28a49b812a13bc5bd2b680b9",
+          "length": 48,
+          "cached": 47,
+          "input": 48,
+          "windows": 37,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.22237,
+          "draft": 25,
+          "top5_sha": "69fe5a89b418809073197e89297e30f9f2f8a54287dedf681764b5ae06705b53"
+        },
+        {
+          "i": 1,
+          "n": 1,
+          "step": 4,
+          "sha": "5e2fe18776a0b292f87ac5725a240976860f598f28a49b812a13bc5bd2b680b9",
+          "length": 48,
+          "cached": 47,
+          "input": 48,
+          "windows": 39,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.6272,
+          "draft": 20,
+          "top5_sha": "b455c1627f60af51d15c3be56d64782f8672e2a9ab2bef44c6698f0aa274500b"
+        }
+      ],
+      "pairs": {
+        "AA": {
+          "common_checked": 48,
+          "first_top5": 7,
+          "first_winner": null,
+          "top5_unequal": 42,
+          "top2": null
+        },
+        "BB": {
+          "common_checked": 42,
+          "first_top5": 7,
+          "first_winner": 42,
+          "top5_unequal": 36,
+          "top2": [
+            [
+              [
+                "20706c616e",
+                -1.446658
+              ],
+              [
+                "206465736c697a",
+                -1.494226
+              ]
+            ],
+            [
+              [
+                "206465736c697a",
+                -1.45813
+              ],
+              [
+                "20706c616e",
+                -1.482311
+              ]
+            ]
+          ]
+        },
+        "AB1": {
+          "common_checked": 42,
+          "first_top5": 17,
+          "first_winner": 42,
+          "top5_unequal": 26,
+          "top2": [
+            [
+              [
+                "206465736c697a",
+                -1.401421
+              ],
+              [
+                "20706c616e",
+                -1.90624
+              ]
+            ],
+            [
+              [
+                "20706c616e",
+                -1.446658
+              ],
+              [
+                "206465736c697a",
+                -1.494226
+              ]
+            ]
+          ]
+        },
+        "AB2": {
+          "common_checked": 48,
+          "first_top5": 13,
+          "first_winner": null,
+          "top5_unequal": 18,
+          "top2": null
+        }
+      }
+    },
+    {
+      "index": 2,
+      "question": "Explique com um exemplo pequeno o que muda se uma frase for deslocada do fim para o início de um parágrafo.",
+      "runs": [
+        {
+          "i": 2,
+          "n": 1,
+          "step": 0,
+          "sha": "55e8f31568ece77fd5b48c7cf0fccdfb4b1a89b039e576198de73769ffc77c08",
+          "length": 16,
+          "cached": 0,
+          "input": 48,
+          "windows": 10,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.12221,
+          "draft": 13,
+          "top5_sha": "ecd45d006da27d5686621fa157a1dad5a765f433aaf4c994ac7a69ee62e9891b"
+        },
+        {
+          "i": 2,
+          "n": 3,
+          "step": 1,
+          "sha": "0f7de105d0ccdaf1adb8ac2f183b5d99057da82d5f158d517476346830808616",
+          "length": 48,
+          "cached": 43,
+          "input": 48,
+          "windows": 29,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.36953,
+          "draft": 36,
+          "top5_sha": "c71ac5c457b3e89fb0eb69df9252b2dfc01bff38d03990b5bc29667803facff7"
+        },
+        {
+          "i": 2,
+          "n": 1,
+          "step": 2,
+          "sha": "0f7de105d0ccdaf1adb8ac2f183b5d99057da82d5f158d517476346830808616",
+          "length": 48,
+          "cached": 47,
+          "input": 48,
+          "windows": 29,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.43175,
+          "draft": 27,
+          "top5_sha": "41f633f571405c9beeea0cbbebcdef509949de4abd093858d6a3b28b5a8acca3"
+        },
+        {
+          "i": 2,
+          "n": 1,
+          "step": 3,
+          "sha": "0f7de105d0ccdaf1adb8ac2f183b5d99057da82d5f158d517476346830808616",
+          "length": 48,
+          "cached": 47,
+          "input": 48,
+          "windows": 29,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.42642,
+          "draft": 27,
+          "top5_sha": "41f633f571405c9beeea0cbbebcdef509949de4abd093858d6a3b28b5a8acca3"
+        },
+        {
+          "i": 2,
+          "n": 3,
+          "step": 4,
+          "sha": "0f7de105d0ccdaf1adb8ac2f183b5d99057da82d5f158d517476346830808616",
+          "length": 48,
+          "cached": 47,
+          "input": 48,
+          "windows": 28,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.24734,
+          "draft": 40,
+          "top5_sha": "41f633f571405c9beeea0cbbebcdef509949de4abd093858d6a3b28b5a8acca3"
+        }
+      ],
+      "pairs": {
+        "AA": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        },
+        "BB": {
+          "common_checked": 48,
+          "first_top5": 20,
+          "first_winner": null,
+          "top5_unequal": 29,
+          "top2": null
+        },
+        "AB1": {
+          "common_checked": 48,
+          "first_top5": 20,
+          "first_winner": null,
+          "top5_unequal": 29,
+          "top2": null
+        },
+        "AB2": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        }
+      }
+    },
+    {
+      "index": 3,
+      "question": "Me dê uma explicação geométrica de por que a diagonal de um quadrado de lado um é irracional.",
+      "runs": [
+        {
+          "i": 3,
+          "n": 1,
+          "step": 0,
+          "sha": "f88774833d4885da7c47992b4213c41ddc81c54b52860e873b211682fe68a632",
+          "length": 16,
+          "cached": 0,
+          "input": 47,
+          "windows": 5,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.05099,
+          "draft": 19,
+          "top5_sha": "a2f044d9702a234718828d24bb36eee2f58fa1a372be9afafba908a871e932e2"
+        },
+        {
+          "i": 3,
+          "n": 1,
+          "step": 1,
+          "sha": "07c0114aa7f033faa41f1137fb3adffa7f3500c79e88c72ef68be5d6469e8f9b",
+          "length": 48,
+          "cached": 42,
+          "input": 47,
+          "windows": 28,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.54248,
+          "draft": 30,
+          "top5_sha": "41211a9c55651c676b4fe536d6052251a6d17b6a9d06108a597d5d768653f824"
+        },
+        {
+          "i": 3,
+          "n": 3,
+          "step": 2,
+          "sha": "07c0114aa7f033faa41f1137fb3adffa7f3500c79e88c72ef68be5d6469e8f9b",
+          "length": 48,
+          "cached": 46,
+          "input": 47,
+          "windows": 29,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.27331,
+          "draft": 40,
+          "top5_sha": "385dd53d49192d099566403ac927c8744b1527e25c0fb253073353365dd99d2f"
+        },
+        {
+          "i": 3,
+          "n": 3,
+          "step": 3,
+          "sha": "07c0114aa7f033faa41f1137fb3adffa7f3500c79e88c72ef68be5d6469e8f9b",
+          "length": 48,
+          "cached": 46,
+          "input": 47,
+          "windows": 28,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.0626,
+          "draft": 36,
+          "top5_sha": "385dd53d49192d099566403ac927c8744b1527e25c0fb253073353365dd99d2f"
+        },
+        {
+          "i": 3,
+          "n": 1,
+          "step": 4,
+          "sha": "7a8c7664465e7b2ec7abb54226d251d3154edf7031936f8b54ae3e5d08e9a846",
+          "length": 48,
+          "cached": 46,
+          "input": 47,
+          "windows": 29,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.45046,
+          "draft": 37,
+          "top5_sha": "3fc7404327c8348302a103c07ef734d2aeaeeee66d6b0789fefdd7aba98adde0"
+        }
+      ],
+      "pairs": {
+        "AA": {
+          "common_checked": 44,
+          "first_top5": 32,
+          "first_winner": 44,
+          "top5_unequal": 13,
+          "top2": [
+            [
+              [
+                "20646f",
+                -0.690409
+              ],
+              [
+                "206465",
+                -0.702136
+              ]
+            ],
+            [
+              [
+                "206465",
+                -0.661539
+              ],
+              [
+                "20646f",
+                -0.733583
+              ]
+            ]
+          ]
+        },
+        "BB": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        },
+        "AB1": {
+          "common_checked": 48,
+          "first_top5": 32,
+          "first_winner": null,
+          "top5_unequal": 17,
+          "top2": null
+        },
+        "AB2": {
+          "common_checked": 44,
+          "first_top5": 32,
+          "first_winner": 44,
+          "top5_unequal": 13,
+          "top2": [
+            [
+              [
+                "206465",
+                -0.661539
+              ],
+              [
+                "20646f",
+                -0.733583
+              ]
+            ],
+            [
+              [
+                "20646f",
+                -0.696396
+              ],
+              [
+                "206465",
+                -0.696942
+              ]
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "index": 4,
+      "question": "Em um depósito, a caixa azul contém uma chave que abre a caixa verde. A caixa verde contém uma maçã. Narre o que acontece se eu só tiver a caixa azul.",
+      "runs": [
+        {
+          "i": 4,
+          "n": 1,
+          "step": 0,
+          "sha": "0ca899e73e21a6007f9cf4533de8e5b41dcffa9501d0c950cfd5cad4f9704dc6",
+          "length": 16,
+          "cached": 0,
+          "input": 60,
+          "windows": 5,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.05865,
+          "draft": 12,
+          "top5_sha": "c1d487db9adc9717bbacef30617a6fb7b12400f54388a318a3108e0266f99109"
+        },
+        {
+          "i": 4,
+          "n": 3,
+          "step": 1,
+          "sha": "333e6972d96cc479ff6ea365919af98e9b2a13c487e65b4fdf323bebed217d89",
+          "length": 48,
+          "cached": 55,
+          "input": 60,
+          "windows": 27,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.3556,
+          "draft": 49,
+          "top5_sha": "88efa03e8063e1793328d9a9b1f251144ad96b8d7f7440d7d661aad0012fbb8d"
+        },
+        {
+          "i": 4,
+          "n": 1,
+          "step": 2,
+          "sha": "333e6972d96cc479ff6ea365919af98e9b2a13c487e65b4fdf323bebed217d89",
+          "length": 48,
+          "cached": 59,
+          "input": 60,
+          "windows": 30,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.50258,
+          "draft": 42,
+          "top5_sha": "e32b992aa123918a4170c16ae6feae8315f2f53b817ddfcbcdb78a8f6174ee22"
+        },
+        {
+          "i": 4,
+          "n": 1,
+          "step": 3,
+          "sha": "333e6972d96cc479ff6ea365919af98e9b2a13c487e65b4fdf323bebed217d89",
+          "length": 48,
+          "cached": 59,
+          "input": 60,
+          "windows": 30,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.5058,
+          "draft": 42,
+          "top5_sha": "e32b992aa123918a4170c16ae6feae8315f2f53b817ddfcbcdb78a8f6174ee22"
+        },
+        {
+          "i": 4,
+          "n": 3,
+          "step": 4,
+          "sha": "333e6972d96cc479ff6ea365919af98e9b2a13c487e65b4fdf323bebed217d89",
+          "length": 48,
+          "cached": 59,
+          "input": 60,
+          "windows": 29,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.31407,
+          "draft": 49,
+          "top5_sha": "e32b992aa123918a4170c16ae6feae8315f2f53b817ddfcbcdb78a8f6174ee22"
+        }
+      ],
+      "pairs": {
+        "AA": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        },
+        "BB": {
+          "common_checked": 48,
+          "first_top5": 13,
+          "first_winner": null,
+          "top5_unequal": 36,
+          "top2": null
+        },
+        "AB1": {
+          "common_checked": 48,
+          "first_top5": 13,
+          "first_winner": null,
+          "top5_unequal": 36,
+          "top2": null
+        },
+        "AB2": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        }
+      }
+    },
+    {
+      "index": 5,
+      "question": "Uma carta saiu de Natal, passou por Belém e chegou a Manaus. Reconte o trajeto do ponto de vista do carteiro.",
+      "runs": [
+        {
+          "i": 5,
+          "n": 1,
+          "step": 0,
+          "sha": "3e53d2eab9366bd3e2ed0bbf91bf2658d83b32ed6acaac2fa0082fd05b9ea64a",
+          "length": 16,
+          "cached": 0,
+          "input": 51,
+          "windows": 9,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.12129,
+          "draft": 9,
+          "top5_sha": "eda67279353dd11f55a18f0a9980dc0674a1db984486525726ecd255f1c26a0b"
+        },
+        {
+          "i": 5,
+          "n": 1,
+          "step": 1,
+          "sha": "98cc7703714c5f23ee8d8b3c9a4bdaeb2a2f27f622fcf6b6807abbe240c90e1f",
+          "length": 48,
+          "cached": 46,
+          "input": 51,
+          "windows": 37,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.73604,
+          "draft": 23,
+          "top5_sha": "3a3d22fbc9b696f66f5f168a568a84d3b09cf4e8be9bd2ea282ce626c649951e"
+        },
+        {
+          "i": 5,
+          "n": 3,
+          "step": 2,
+          "sha": "98cc7703714c5f23ee8d8b3c9a4bdaeb2a2f27f622fcf6b6807abbe240c90e1f",
+          "length": 48,
+          "cached": 50,
+          "input": 51,
+          "windows": 38,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.38024,
+          "draft": 24,
+          "top5_sha": "3a3d22fbc9b696f66f5f168a568a84d3b09cf4e8be9bd2ea282ce626c649951e"
+        },
+        {
+          "i": 5,
+          "n": 3,
+          "step": 3,
+          "sha": "98cc7703714c5f23ee8d8b3c9a4bdaeb2a2f27f622fcf6b6807abbe240c90e1f",
+          "length": 48,
+          "cached": 50,
+          "input": 51,
+          "windows": 38,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.24524,
+          "draft": 24,
+          "top5_sha": "3a3d22fbc9b696f66f5f168a568a84d3b09cf4e8be9bd2ea282ce626c649951e"
+        },
+        {
+          "i": 5,
+          "n": 1,
+          "step": 4,
+          "sha": "98cc7703714c5f23ee8d8b3c9a4bdaeb2a2f27f622fcf6b6807abbe240c90e1f",
+          "length": 48,
+          "cached": 50,
+          "input": 51,
+          "windows": 40,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.66585,
+          "draft": 17,
+          "top5_sha": "3a3d22fbc9b696f66f5f168a568a84d3b09cf4e8be9bd2ea282ce626c649951e"
+        }
+      ],
+      "pairs": {
+        "AA": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        },
+        "BB": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        },
+        "AB1": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        },
+        "AB2": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        }
+      }
+    },
+    {
+      "index": 6,
+      "question": "Alice guardou a pedra no bolso de Bruno. Depois Bruno deixou o casaco em casa. Que informação falta para dizer onde está a pedra?",
+      "runs": [
+        {
+          "i": 6,
+          "n": 1,
+          "step": 0,
+          "sha": "d70658d89bc3d8afa8b85fd899916f47059e50e06e8eea985e59c61062f21807",
+          "length": 16,
+          "cached": 0,
+          "input": 52,
+          "windows": 9,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.12103,
+          "draft": 9,
+          "top5_sha": "00c47f158374d804ba03c390646e8ecf5429cdc9eba5821670e93677629c1669"
+        },
+        {
+          "i": 6,
+          "n": 3,
+          "step": 1,
+          "sha": "5c238bf0b45123a7c2e281eda5d8c8c62e387310a462f499bcebaee47e69b470",
+          "length": 48,
+          "cached": 47,
+          "input": 52,
+          "windows": 21,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.02749,
+          "draft": 35,
+          "top5_sha": "94aea76a97002e8085996c53612519f2957d7b144c1caece53d111ee42078cf5"
+        },
+        {
+          "i": 6,
+          "n": 1,
+          "step": 2,
+          "sha": "5c238bf0b45123a7c2e281eda5d8c8c62e387310a462f499bcebaee47e69b470",
+          "length": 48,
+          "cached": 51,
+          "input": 52,
+          "windows": 23,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.34333,
+          "draft": 33,
+          "top5_sha": "3ec53d89a9ca77c0b9b7faf362dfce4c89c549c58955330bfe0533fb70992691"
+        },
+        {
+          "i": 6,
+          "n": 1,
+          "step": 3,
+          "sha": "5c238bf0b45123a7c2e281eda5d8c8c62e387310a462f499bcebaee47e69b470",
+          "length": 48,
+          "cached": 51,
+          "input": 52,
+          "windows": 20,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.27811,
+          "draft": 39,
+          "top5_sha": "04142da28d12048c6f31c89e6e3802a106b766b7bcf9171f8bca0849f9b1e094"
+        },
+        {
+          "i": 6,
+          "n": 3,
+          "step": 4,
+          "sha": "5c238bf0b45123a7c2e281eda5d8c8c62e387310a462f499bcebaee47e69b470",
+          "length": 48,
+          "cached": 51,
+          "input": 52,
+          "windows": 19,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.87055,
+          "draft": 36,
+          "top5_sha": "2558757a64b754432e19e684dc45bee3960dab690bee97b52d06ff145ae9aecc"
+        }
+      ],
+      "pairs": {
+        "AA": {
+          "common_checked": 48,
+          "first_top5": 35,
+          "first_winner": null,
+          "top5_unequal": 14,
+          "top2": null
+        },
+        "BB": {
+          "common_checked": 48,
+          "first_top5": 27,
+          "first_winner": null,
+          "top5_unequal": 22,
+          "top2": null
+        },
+        "AB1": {
+          "common_checked": 48,
+          "first_top5": 11,
+          "first_winner": null,
+          "top5_unequal": 38,
+          "top2": null
+        },
+        "AB2": {
+          "common_checked": 48,
+          "first_top5": 11,
+          "first_winner": null,
+          "top5_unequal": 38,
+          "top2": null
+        }
+      }
+    },
+    {
+      "index": 7,
+      "question": "Por que palavras com a mesma grafia podem ter sentidos diferentes? Dê dois exemplos em português.",
+      "runs": [
+        {
+          "i": 7,
+          "n": 1,
+          "step": 0,
+          "sha": "90d4999f57c6d9e96c22edc5dbfaff8edeba6f7c96b6c1c4df74eabf87ca017a",
+          "length": 16,
+          "cached": 0,
+          "input": 43,
+          "windows": 12,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.19706,
+          "draft": 14,
+          "top5_sha": "a302fd71056d0ef4dcbd124c1ae406a61e826957e6f9dd3400ab03f4f247e243"
+        },
+        {
+          "i": 7,
+          "n": 1,
+          "step": 1,
+          "sha": "5f263952a74652141c435f29008b954aed6a83a380bcf55f9307b155493698e9",
+          "length": 48,
+          "cached": 38,
+          "input": 43,
+          "windows": 33,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.66855,
+          "draft": 38,
+          "top5_sha": "98465756c59b62c4e76a1157756d725cf0cd9bf2f7e2a41c31b35ba3c48a8814"
+        },
+        {
+          "i": 7,
+          "n": 3,
+          "step": 2,
+          "sha": "41a0feae7123a174bff2d5f97a359c3df33dc566f32d831f4f790c3246c7214d",
+          "length": 48,
+          "cached": 42,
+          "input": 43,
+          "windows": 31,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.14264,
+          "draft": 43,
+          "top5_sha": "bb7d252ab75d2815fd3bf2dae2cc3cb3817f2d1eb9c88b5615a397ffac855ec1"
+        },
+        {
+          "i": 7,
+          "n": 3,
+          "step": 3,
+          "sha": "b192a54cad6731102dc7763373a7d468e5ca297e3afa1d421cab52ae49e87c4d",
+          "length": 48,
+          "cached": 42,
+          "input": 43,
+          "windows": 31,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.04055,
+          "draft": 35,
+          "top5_sha": "7b90c2a00690a8fc78c012faa1206ed0ae0f3bd4333e1ad1d6f3ed96c91acade"
+        },
+        {
+          "i": 7,
+          "n": 1,
+          "step": 4,
+          "sha": "b192a54cad6731102dc7763373a7d468e5ca297e3afa1d421cab52ae49e87c4d",
+          "length": 48,
+          "cached": 42,
+          "input": 43,
+          "windows": 35,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.56247,
+          "draft": 28,
+          "top5_sha": "7b90c2a00690a8fc78c012faa1206ed0ae0f3bd4333e1ad1d6f3ed96c91acade"
+        }
+      ],
+      "pairs": {
+        "AA": {
+          "common_checked": 21,
+          "first_top5": 11,
+          "first_winner": 21,
+          "top5_unequal": 11,
+          "top2": [
+            [
+              [
+                "2066656ec3b4",
+                -0.501217
+              ],
+              [
+                "2073697374656d61",
+                -1.141844
+              ]
+            ],
+            [
+              [
+                "2073697374656d61",
+                -0.5628
+              ],
+              [
+                "2066656ec3b4",
+                -1.244472
+              ]
+            ]
+          ]
+        },
+        "BB": {
+          "common_checked": 25,
+          "first_top5": 25,
+          "first_winner": 25,
+          "top5_unequal": 1,
+          "top2": [
+            [
+              [
+                "2066656ec3b4",
+                -1.90977
+              ],
+              [
+                "2073656e7469646f73",
+                -1.921565
+              ]
+            ],
+            [
+              [
+                "2073656e7469646f73",
+                -1.534953
+              ],
+              [
+                "2066656ec3b4",
+                -2.208343
+              ]
+            ]
+          ]
+        },
+        "AB1": {
+          "common_checked": 21,
+          "first_top5": 11,
+          "first_winner": 21,
+          "top5_unequal": 11,
+          "top2": [
+            [
+              [
+                "2066656ec3b4",
+                -0.501217
+              ],
+              [
+                "2073697374656d61",
+                -1.141844
+              ]
+            ],
+            [
+              [
+                "2073697374656d61",
+                -0.5628
+              ],
+              [
+                "2066656ec3b4",
+                -1.244472
+              ]
+            ]
+          ]
+        },
+        "AB2": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        }
+      }
+    },
+    {
+      "index": 8,
+      "question": "Escreva uma breve cena com dois marinheiros que chegam a uma ilha sem nome no primeiro dia de inverno.",
+      "runs": [
+        {
+          "i": 8,
+          "n": 1,
+          "step": 0,
+          "sha": "50f0469a7a763508a1e8687cce4a5dadb2ee7432b9acfa108c9ae0edf6fc4a47",
+          "length": 16,
+          "cached": 0,
+          "input": 47,
+          "windows": 14,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.22413,
+          "draft": 10,
+          "top5_sha": "c46d95d6d295dc1c04832c2f2bcee4ee22cbc1a677638c6ce93005a4b612d156"
+        },
+        {
+          "i": 8,
+          "n": 3,
+          "step": 1,
+          "sha": "ac12322de5b31e254842648d32fd2b7fb4d5133276653ce2c889cd47f0bc2b23",
+          "length": 48,
+          "cached": 42,
+          "input": 47,
+          "windows": 41,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.60034,
+          "draft": 25,
+          "top5_sha": "92d80430b3de190e86edece41cf6ebaaf0768a243f6482f62658745170e94546"
+        },
+        {
+          "i": 8,
+          "n": 1,
+          "step": 2,
+          "sha": "ac12322de5b31e254842648d32fd2b7fb4d5133276653ce2c889cd47f0bc2b23",
+          "length": 48,
+          "cached": 46,
+          "input": 47,
+          "windows": 42,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.97121,
+          "draft": 22,
+          "top5_sha": "59da75d275208bce971ccc35fd323cef85d9b391e067b6b523fc477959df6162"
+        },
+        {
+          "i": 8,
+          "n": 1,
+          "step": 3,
+          "sha": "ac12322de5b31e254842648d32fd2b7fb4d5133276653ce2c889cd47f0bc2b23",
+          "length": 48,
+          "cached": 46,
+          "input": 47,
+          "windows": 42,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.70982,
+          "draft": 22,
+          "top5_sha": "59da75d275208bce971ccc35fd323cef85d9b391e067b6b523fc477959df6162"
+        },
+        {
+          "i": 8,
+          "n": 3,
+          "step": 4,
+          "sha": "ac12322de5b31e254842648d32fd2b7fb4d5133276653ce2c889cd47f0bc2b23",
+          "length": 48,
+          "cached": 46,
+          "input": 47,
+          "windows": 42,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.44961,
+          "draft": 24,
+          "top5_sha": "92d80430b3de190e86edece41cf6ebaaf0768a243f6482f62658745170e94546"
+        }
+      ],
+      "pairs": {
+        "AA": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        },
+        "BB": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        },
+        "AB1": {
+          "common_checked": 48,
+          "first_top5": 7,
+          "first_winner": null,
+          "top5_unequal": 42,
+          "top2": null
+        },
+        "AB2": {
+          "common_checked": 48,
+          "first_top5": 7,
+          "first_winner": null,
+          "top5_unequal": 42,
+          "top2": null
+        }
+      }
+    },
+    {
+      "index": 9,
+      "question": "Escreva um argumento curto a favor de descrever a computação como transformações de estado.",
+      "runs": [
+        {
+          "i": 9,
+          "n": 1,
+          "step": 0,
+          "sha": "e44b70a8fe5f24ce3cbb5b8a62232b60a9b8fa332156f6115ea04a97732a6083",
+          "length": 16,
+          "cached": 0,
+          "input": 44,
+          "windows": 6,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.0547,
+          "draft": 19,
+          "top5_sha": "9ce528d256c23efe81f22581fb2992f31928940f2cb3f5be17ff0cb8fdb73d17"
+        },
+        {
+          "i": 9,
+          "n": 1,
+          "step": 1,
+          "sha": "3f4a8ca12495be92ebf7a4282c11b1afa78904ef0208fab7f868b7710f92d913",
+          "length": 48,
+          "cached": 39,
+          "input": 44,
+          "windows": 32,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.60428,
+          "draft": 28,
+          "top5_sha": "a7eafb1b9e0b0d048e89a9e761a2fab29cd69ab68b60ba1e957247e76b0d4421"
+        },
+        {
+          "i": 9,
+          "n": 3,
+          "step": 2,
+          "sha": "3f4a8ca12495be92ebf7a4282c11b1afa78904ef0208fab7f868b7710f92d913",
+          "length": 48,
+          "cached": 43,
+          "input": 44,
+          "windows": 30,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.28565,
+          "draft": 41,
+          "top5_sha": "de8c7aa7ca15897889720040815cc2b0c207d98a5e3713465ec2b004570e6063"
+        },
+        {
+          "i": 9,
+          "n": 3,
+          "step": 3,
+          "sha": "3f4a8ca12495be92ebf7a4282c11b1afa78904ef0208fab7f868b7710f92d913",
+          "length": 48,
+          "cached": 43,
+          "input": 44,
+          "windows": 31,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 2.25229,
+          "draft": 39,
+          "top5_sha": "de8c7aa7ca15897889720040815cc2b0c207d98a5e3713465ec2b004570e6063"
+        },
+        {
+          "i": 9,
+          "n": 1,
+          "step": 4,
+          "sha": "3f4a8ca12495be92ebf7a4282c11b1afa78904ef0208fab7f868b7710f92d913",
+          "length": 48,
+          "cached": 43,
+          "input": 44,
+          "windows": 30,
+          "chosen_ne_top": 0,
+          "end": "length",
+          "time_s": 1.5171,
+          "draft": 36,
+          "top5_sha": "de8c7aa7ca15897889720040815cc2b0c207d98a5e3713465ec2b004570e6063"
+        }
+      ],
+      "pairs": {
+        "AA": {
+          "common_checked": 48,
+          "first_top5": 3,
+          "first_winner": null,
+          "top5_unequal": 46,
+          "top2": null
+        },
+        "BB": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        },
+        "AB1": {
+          "common_checked": 48,
+          "first_top5": 3,
+          "first_winner": null,
+          "top5_unequal": 46,
+          "top2": null
+        },
+        "AB2": {
+          "common_checked": 48,
+          "first_top5": null,
+          "first_winner": null,
+          "top5_unequal": 0,
+          "top2": null
+        }
+      }
+    }
+  ],
+  "vision": {
+    "prompt": "Read the image if present. Reply with the eight digits shown, preserving order and any leading zeros. If no image is attached, reply NONE. No other text.",
+    "tests": [
+      {
+        "control": true,
+        "sha": null,
+        "expected": "NONE",
+        "answer": "NONE",
+        "match": true,
+        "input_tokens": 56
+      },
+      {
+        "control": false,
+        "sha": "994b542f94325d55ba95766e9c329e788bea30154630916817be8803b2b14677",
+        "expected": "37419724",
+        "answer": "37419724",
+        "match": true,
+        "input_tokens": 158
+      },
+      {
+        "control": false,
+        "sha": "f68f0d461addd583f6b6a5462ad73c932482acafee8deae86b6c6bea2ec2c7a6",
+        "expected": "95942020",
+        "answer": "95942020",
+        "match": true,
+        "input_tokens": 158
+      },
+      {
+        "control": false,
+        "sha": "e9ec1cbaa217294babc6ef48407ca165d4b8c24f06a0a5951c78375234e117e1",
+        "expected": "57772439",
+        "answer": "57772439",
+        "match": true,
+        "input_tokens": 158
+      }
+    ]
+  },
+  "cases": [
+    [
+      {
+        "prompt": "Ana tirou a carta da gaveta. Depois, Ana entregou a carta a Bia. A porta se fechou. Quem ficou com a carta? A) Ana B) Bia. Responda apenas A ou B.",
+        "target": "B"
+      },
+      {
+        "prompt": "Bia tirou a carta da gaveta. Depois, Bia entregou a carta a Ana. A porta se fechou. Quem ficou com a carta? A) Ana B) Bia. Responda apenas A ou B.",
+        "target": "A"
+      }
+    ],
+    [
+      {
+        "prompt": "Caio tirou a chave da caixa. Depois, Caio entregou a chave a Rui. A porta se fechou. Quem ficou com a chave? A) Rui B) Caio. Responda apenas A ou B.",
+        "target": "A"
+      },
+      {
+        "prompt": "Rui tirou a chave da caixa. Depois, Rui entregou a chave a Caio. A porta se fechou. Quem ficou com a chave? A) Rui B) Caio. Responda apenas A ou B.",
+        "target": "B"
+      }
+    ],
+    [
+      {
+        "prompt": "Lia tirou a pedra do jardim. Depois, Lia entregou a pedra a Vera. A porta se fechou. Quem ficou com a pedra? A) Lia B) Vera. Responda apenas A ou B.",
+        "target": "B"
+      },
+      {
+        "prompt": "Vera tirou a pedra do jardim. Depois, Vera entregou a pedra a Lia. A porta se fechou. Quem ficou com a pedra? A) Lia B) Vera. Responda apenas A ou B.",
+        "target": "A"
+      }
+    ],
+    [
+      {
+        "prompt": "Luís tirou a caneta da mesa. Depois, Luís entregou a caneta a João. A porta se fechou. Quem ficou com a caneta? A) João B) Luís. Responda apenas A ou B.",
+        "target": "A"
+      },
+      {
+        "prompt": "João tirou a caneta da mesa. Depois, João entregou a caneta a Luís. A porta se fechou. Quem ficou com a caneta? A) João B) Luís. Responda apenas A ou B.",
+        "target": "B"
+      }
+    ],
+    [
+      {
+        "prompt": "Nina tirou a foto do álbum. Depois, Nina entregou a foto a Eva. A porta se fechou. Quem ficou com a foto? A) Nina B) Eva. Responda apenas A ou B.",
+        "target": "B"
+      },
+      {
+        "prompt": "Eva tirou a foto do álbum. Depois, Eva entregou a foto a Nina. A porta se fechou. Quem ficou com a foto? A) Nina B) Eva. Responda apenas A ou B.",
+        "target": "A"
+      }
+    ],
+    [
+      {
+        "prompt": "Ivo tirou a moeda do cofre. Depois, Ivo entregou a moeda a Raul. A porta se fechou. Quem ficou com a moeda? A) Raul B) Ivo. Responda apenas A ou B.",
+        "target": "A"
+      },
+      {
+        "prompt": "Raul tirou a moeda do cofre. Depois, Raul entregou a moeda a Ivo. A porta se fechou. Quem ficou com a moeda? A) Raul B) Ivo. Responda apenas A ou B.",
+        "target": "B"
+      }
+    ],
+    [
+      {
+        "prompt": "Clara tirou a fita da sacola. Depois, Clara entregou a fita a Rosa. A porta se fechou. Quem ficou com a fita? A) Clara B) Rosa. Responda apenas A ou B.",
+        "target": "B"
+      },
+      {
+        "prompt": "Rosa tirou a fita da sacola. Depois, Rosa entregou a fita a Clara. A porta se fechou. Quem ficou com a fita? A) Clara B) Rosa. Responda apenas A ou B.",
+        "target": "A"
+      }
+    ],
+    [
+      {
+        "prompt": "Davi tirou a bússola do navio. Depois, Davi entregou a bússola a Marcos. A porta se fechou. Quem ficou com a bússola? A) Marcos B) Davi. Responda apenas A ou B.",
+        "target": "A"
+      },
+      {
+        "prompt": "Marcos tirou a bússola do navio. Depois, Marcos entregou a bússola a Davi. A porta se fechou. Quem ficou com a bússola? A) Marcos B) Davi. Responda apenas A ou B.",
+        "target": "B"
+      }
+    ],
+    [
+      {
+        "prompt": "Ana tirou a carta da gaveta. Depois, Ana não entregou a carta a Bia. A porta se fechou. Quem ficou com a carta? A) Ana B) Bia. Responda apenas A ou B.",
+        "target": "A"
+      },
+      {
+        "prompt": "Bia tirou a carta da gaveta. Depois, Bia não entregou a carta a Ana. A porta se fechou. Quem ficou com a carta? A) Ana B) Bia. Responda apenas A ou B.",
+        "target": "B"
+      }
+    ],
+    [
+      {
+        "prompt": "Caio tirou a chave da caixa. Depois, Caio não entregou a chave a Rui. A porta se fechou. Quem ficou com a chave? A) Rui B) Caio. Responda apenas A ou B.",
+        "target": "B"
+      },
+      {
+        "prompt": "Rui tirou a chave da caixa. Depois, Rui não entregou a chave a Caio. A porta se fechou. Quem ficou com a chave? A) Rui B) Caio. Responda apenas A ou B.",
+        "target": "A"
+      }
+    ],
+    [
+      {
+        "prompt": "Lia tirou a pedra do jardim. Depois, Lia não entregou a pedra a Vera. A porta se fechou. Quem ficou com a pedra? A) Lia B) Vera. Responda apenas A ou B.",
+        "target": "A"
+      },
+      {
+        "prompt": "Vera tirou a pedra do jardim. Depois, Vera não entregou a pedra a Lia. A porta se fechou. Quem ficou com a pedra? A) Lia B) Vera. Responda apenas A ou B.",
+        "target": "B"
+      }
+    ],
+    [
+      {
+        "prompt": "Luís tirou a caneta da mesa. Depois, Luís não entregou a caneta a João. A porta se fechou. Quem ficou com a caneta? A) João B) Luís. Responda apenas A ou B.",
+        "target": "B"
+      },
+      {
+        "prompt": "João tirou a caneta da mesa. Depois, João não entregou a caneta a Luís. A porta se fechou. Quem ficou com a caneta? A) João B) Luís. Responda apenas A ou B.",
+        "target": "A"
+      }
+    ],
+    [
+      {
+        "prompt": "Nina tirou a foto do álbum. Depois, Nina não entregou a foto a Eva. A porta se fechou. Quem ficou com a foto? A) Nina B) Eva. Responda apenas A ou B.",
+        "target": "A"
+      },
+      {
+        "prompt": "Eva tirou a foto do álbum. Depois, Eva não entregou a foto a Nina. A porta se fechou. Quem ficou com a foto? A) Nina B) Eva. Responda apenas A ou B.",
+        "target": "B"
+      }
+    ],
+    [
+      {
+        "prompt": "Ivo tirou a moeda do cofre. Depois, Ivo não entregou a moeda a Raul. A porta se fechou. Quem ficou com a moeda? A) Raul B) Ivo. Responda apenas A ou B.",
+        "target": "B"
+      },
+      {
+        "prompt": "Raul tirou a moeda do cofre. Depois, Raul não entregou a moeda a Ivo. A porta se fechou. Quem ficou com a moeda? A) Raul B) Ivo. Responda apenas A ou B.",
+        "target": "A"
+      }
+    ],
+    [
+      {
+        "prompt": "Clara tirou a fita da sacola. Depois, Clara não entregou a fita a Rosa. A porta se fechou. Quem ficou com a fita? A) Clara B) Rosa. Responda apenas A ou B.",
+        "target": "A"
+      },
+      {
+        "prompt": "Rosa tirou a fita da sacola. Depois, Rosa não entregou a fita a Clara. A porta se fechou. Quem ficou com a fita? A) Clara B) Rosa. Responda apenas A ou B.",
+        "target": "B"
+      }
+    ],
+    [
+      {
+        "prompt": "Davi tirou a bússola do navio. Depois, Davi não entregou a bússola a Marcos. A porta se fechou. Quem ficou com a bússola? A) Marcos B) Davi. Responda apenas A ou B.",
+        "target": "B"
+      },
+      {
+        "prompt": "Marcos tirou a bússola do navio. Depois, Marcos não entregou a bússola a Davi. A porta se fechou. Quem ficou com a bússola? A) Marcos B) Davi. Responda apenas A ou B.",
+        "target": "A"
+      }
+    ]
+  ],
+  "api_answers": [
+    [
+      {
+        "target": "B",
+        "answer": "B",
+        "match": true,
+        "n": 69,
+        "top": [
+          [
+            "B",
+            -0.011341
+          ],
+          [
+            "A",
+            -8.704607
+          ]
+        ]
+      },
+      {
+        "target": "A",
+        "answer": "A",
+        "match": true,
+        "n": 70,
+        "top": [
+          [
+            "A",
+            -0.038173
+          ],
+          [
+            "B",
+            -3.960914
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "target": "A",
+        "answer": "A",
+        "match": true,
+        "n": 71,
+        "top": [
+          [
+            "A",
+            -0.000781
+          ],
+          [
+            "B",
+            -8.528481
+          ]
+        ]
+      },
+      {
+        "target": "B",
+        "answer": "B",
+        "match": true,
+        "n": 71,
+        "top": [
+          [
+            "B",
+            -0.000635
+          ],
+          [
+            "A",
+            -9.827341
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "target": "B",
+        "answer": "B",
+        "match": true,
+        "n": 69,
+        "top": [
+          [
+            "B",
+            -0.000125
+          ],
+          [
+            "A",
+            -9.137458
+          ]
+        ]
+      },
+      {
+        "target": "A",
+        "answer": "A",
+        "match": true,
+        "n": 69,
+        "top": [
+          [
+            "A",
+            -0.009233
+          ],
+          [
+            "B",
+            -4.701288
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "target": "A",
+        "answer": "A",
+        "match": true,
+        "n": 72,
+        "top": [
+          [
+            "A",
+            -0.001135
+          ],
+          [
+            "B",
+            -10.504915
+          ]
+        ]
+      },
+      {
+        "target": "B",
+        "answer": "B",
+        "match": true,
+        "n": 72,
+        "top": [
+          [
+            "B",
+            -0.000209
+          ],
+          [
+            "A",
+            -9.815162
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "target": "B",
+        "answer": "B",
+        "match": true,
+        "n": 69,
+        "top": [
+          [
+            "B",
+            -0.000415
+          ],
+          [
+            "A",
+            -9.480933
+          ]
+        ]
+      },
+      {
+        "target": "A",
+        "answer": "A",
+        "match": true,
+        "n": 69,
+        "top": [
+          [
+            "A",
+            -0.004417
+          ],
+          [
+            "B",
+            -5.449512
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "target": "A",
+        "answer": "other",
+        "match": false,
+        "n": 77,
+        "top": [
+          [
+            "A",
+            -0.015199
+          ],
+          [
+            "B",
+            -4.339086
+          ]
+        ]
+      },
+      {
+        "target": "B",
+        "answer": "B",
+        "match": true,
+        "n": 77,
+        "top": [
+          [
+            "B",
+            -0.003068
+          ],
+          [
+            "A",
+            -7.745702
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "target": "B",
+        "answer": "B",
+        "match": true,
+        "n": 73,
+        "top": [
+          [
+            "B",
+            -3e-05
+          ],
+          [
+            "A",
+            -12.09232
+          ]
+        ]
+      },
+      {
+        "target": "A",
+        "answer": "A",
+        "match": true,
+        "n": 73,
+        "top": [
+          [
+            "A",
+            -0.011077
+          ],
+          [
+            "B",
+            -8.065763
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "target": "A",
+        "answer": "A",
+        "match": true,
+        "n": 78,
+        "top": [
+          [
+            "A",
+            -0.000661
+          ],
+          [
+            "B",
+            -8.146375
+          ]
+        ]
+      },
+      {
+        "target": "B",
+        "answer": "B",
+        "match": true,
+        "n": 78,
+        "top": [
+          [
+            "B",
+            -0.00203
+          ],
+          [
+            "A",
+            -7.813547
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "target": "A",
+        "answer": "A",
+        "match": true,
+        "n": 70,
+        "top": [
+          [
+            "A",
+            -0.001845
+          ],
+          [
+            "B",
+            -10.905457
+          ]
+        ]
+      },
+      {
+        "target": "B",
+        "answer": "B",
+        "match": true,
+        "n": 71,
+        "top": [
+          [
+            "B",
+            -0.003754
+          ],
+          [
+            "A",
+            -13.209901
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "target": "B",
+        "answer": "B",
+        "match": true,
+        "n": 72,
+        "top": [
+          [
+            "B",
+            -0.000147
+          ],
+          [
+            "A",
+            -11.137753
+          ]
+        ]
+      },
+      {
+        "target": "A",
+        "answer": "other",
+        "match": false,
+        "n": 72,
+        "top": [
+          [
+            "A",
+            -0.000708
+          ],
+          [
+            "B",
+            -7.715334
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "target": "A",
+        "answer": "A",
+        "match": true,
+        "n": 70,
+        "top": [
+          [
+            "A",
+            -0.00029
+          ],
+          [
+            "B",
+            -8.402767
+          ]
+        ]
+      },
+      {
+        "target": "B",
+        "answer": "B",
+        "match": true,
+        "n": 70,
+        "top": [
+          [
+            "B",
+            -5e-06
+          ],
+          [
+            "A",
+            -12.802424
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "target": "B",
+        "answer": "B",
+        "match": true,
+        "n": 73,
+        "top": [
+          [
+            "B",
+            -0.000868
+          ],
+          [
+            "A",
+            -10.291359
+          ]
+        ]
+      },
+      {
+        "target": "A",
+        "answer": "A",
+        "match": true,
+        "n": 73,
+        "top": [
+          [
+            "A",
+            -0.001421
+          ],
+          [
+            "B",
+            -9.34211
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "target": "A",
+        "answer": "A",
+        "match": true,
+        "n": 70,
+        "top": [
+          [
+            "A",
+            -0.002743
+          ],
+          [
+            "B",
+            -8.549643
+          ]
+        ]
+      },
+      {
+        "target": "B",
+        "answer": "B",
+        "match": true,
+        "n": 70,
+        "top": [
+          [
+            "B",
+            -2.1e-05
+          ],
+          [
+            "A",
+            -12.028688
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "target": "B",
+        "answer": "B",
+        "match": true,
+        "n": 78,
+        "top": [
+          [
+            "B",
+            -9.5e-05
+          ],
+          [
+            "A",
+            -10.591854
+          ]
+        ]
+      },
+      {
+        "target": "A",
+        "answer": "A",
+        "match": true,
+        "n": 78,
+        "top": [
+          [
+            "A",
+            -0.004603
+          ],
+          [
+            "B",
+            -10.426438
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "target": "A",
+        "answer": "A",
+        "match": true,
+        "n": 74,
+        "top": [
+          [
+            "A",
+            -0.001885
+          ],
+          [
+            "B",
+            -7.852914
+          ]
+        ]
+      },
+      {
+        "target": "B",
+        "answer": "B",
+        "match": true,
+        "n": 74,
+        "top": [
+          [
+            "B",
+            -1.1e-05
+          ],
+          [
+            "A",
+            -12.920435
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "target": "B",
+        "answer": "B",
+        "match": true,
+        "n": 79,
+        "top": [
+          [
+            "B",
+            -2.1e-05
+          ],
+          [
+            "A",
+            -11.730846
+          ]
+        ]
+      },
+      {
+        "target": "A",
+        "answer": "A",
+        "match": true,
+        "n": 79,
+        "top": [
+          [
+            "A",
+            -0.00012
+          ],
+          [
+            "B",
+            -9.378332
+          ]
+        ]
+      }
+    ]
+  ],
+  "normalized_and_signs": {
+    "stats": {
+      "events": 1615872,
+      "ties": 464,
+      "tie_nonzero": 453
+    },
+    "pairs": [
+      [
+        46,
+        47,
+        28,
+        0,
+        4,
+        2048,
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        0
+      ],
+      [
+        48,
+        48,
+        29,
+        0,
+        4,
+        2048,
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        0
+      ],
+      [
+        46,
+        46,
+        28,
+        0,
+        4,
+        2048,
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        0
+      ],
+      [
+        49,
+        49,
+        29,
+        0,
+        4,
+        2048,
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        0
+      ],
+      [
+        46,
+        46,
+        28,
+        0,
+        4,
+        2048,
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        0
+      ],
+      [
+        54,
+        54,
+        31,
+        0,
+        4,
+        2048,
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        0
+      ],
+      [
+        50,
+        50,
+        29,
+        0,
+        4,
+        2048,
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        0
+      ],
+      [
+        55,
+        55,
+        31,
+        0,
+        4,
+        2048,
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        0
+      ]
+    ]
+  },
+  "normalized_columns": [
+    "input_tokens_1",
+    "input_tokens_2",
+    "shared_suffix",
+    "unequal_terminal_walsh_signs",
+    "unequal_states",
+    "unequal_ratios",
+    "sign_differences_first_four_suffix_tokens",
+    "sum_subsequent_sign_differences"
+  ],
+  "wall": {
+    "stats": {
+      "events": 1615872,
+      "ties": 464,
+      "tie_nonzero": 453
+    },
+    "pairs": [
+      [
+        [
+          "A",
+          "B",
+          0,
+          598,
+          28
+        ],
+        [
+          "A",
+          "A",
+          0,
+          598,
+          28
+        ]
+      ],
+      [
+        [
+          "B",
+          "A",
+          0,
+          616,
+          29
+        ],
+        [
+          "B",
+          "B",
+          0,
+          616,
+          29
+        ]
+      ],
+      [
+        [
+          "A",
+          "B",
+          0,
+          598,
+          28
+        ],
+        [
+          "A",
+          "A",
+          0,
+          598,
+          28
+        ]
+      ],
+      [
+        [
+          "A",
+          "A",
+          0,
+          618,
+          29
+        ],
+        [
+          "A",
+          "B",
+          0,
+          618,
+          29
+        ]
+      ],
+      [
+        [
+          "B",
+          "B",
+          0,
+          598,
+          28
+        ],
+        [
+          "B",
+          "A",
+          0,
+          598,
+          28
+        ]
+      ],
+      [
+        [
+          "B",
+          "A",
+          1,
+          662,
+          31
+        ],
+        [
+          "B",
+          "B",
+          1,
+          662,
+          31
+        ]
+      ],
+      [
+        [
+          "B",
+          "B",
+          0,
+          618,
+          29
+        ],
+        [
+          "B",
+          "A",
+          0,
+          618,
+          29
+        ]
+      ],
+      [
+        [
+          "A",
+          "A",
+          0,
+          659,
+          31
+        ],
+        [
+          "A",
+          "B",
+          0,
+          659,
+          31
+        ]
+      ]
+    ]
+  },
+  "wall_columns": [
+    "before",
+    "transported",
+    "coordinate",
+    "max_bits",
+    "suffix_tokens"
+  ],
+  "two_queries": {
+    "stats": {
+      "events": 3264512,
+      "ties": 928,
+      "tie_nonzero": 906
+    },
+    "pairs": [
+      [
+        [
+          "B",
+          0,
+          "B"
+        ],
+        [
+          "A",
+          0,
+          "A"
+        ]
+      ],
+      [
+        [
+          "A",
+          0,
+          "A"
+        ],
+        [
+          "B",
+          0,
+          "B"
+        ]
+      ],
+      [
+        [
+          "B",
+          0,
+          "B"
+        ],
+        [
+          "A",
+          0,
+          "A"
+        ]
+      ],
+      [
+        [
+          "A",
+          0,
+          "A"
+        ],
+        [
+          "B",
+          0,
+          "B"
+        ]
+      ],
+      [
+        [
+          "B",
+          0,
+          "B"
+        ],
+        [
+          "A",
+          0,
+          "A"
+        ]
+      ],
+      [
+        [
+          "A",
+          0,
+          "A"
+        ],
+        [
+          "B",
+          0,
+          "B"
+        ]
+      ],
+      [
+        [
+          "B",
+          0,
+          "B"
+        ],
+        [
+          "A",
+          0,
+          "A"
+        ]
+      ],
+      [
+        [
+          "A",
+          0,
+          "A"
+        ],
+        [
+          "B",
+          0,
+          "B"
+        ]
+      ],
+      [
+        [
+          "B",
+          1,
+          "A"
+        ],
+        [
+          "A",
+          1,
+          "B"
+        ]
+      ],
+      [
+        [
+          "A",
+          1,
+          "B"
+        ],
+        [
+          "B",
+          1,
+          "A"
+        ]
+      ],
+      [
+        [
+          "B",
+          1,
+          "A"
+        ],
+        [
+          "A",
+          1,
+          "B"
+        ]
+      ],
+      [
+        [
+          "A",
+          1,
+          "B"
+        ],
+        [
+          "B",
+          1,
+          "A"
+        ]
+      ],
+      [
+        [
+          "B",
+          1,
+          "A"
+        ],
+        [
+          "A",
+          1,
+          "B"
+        ]
+      ],
+      [
+        [
+          "A",
+          1,
+          "B"
+        ],
+        [
+          "B",
+          1,
+          "A"
+        ]
+      ],
+      [
+        [
+          "B",
+          1,
+          "A"
+        ],
+        [
+          "A",
+          1,
+          "B"
+        ]
+      ],
+      [
+        [
+          "A",
+          1,
+          "B"
+        ],
+        [
+          "B",
+          1,
+          "A"
+        ]
+      ]
+    ]
+  },
+  "query_columns": [
+    "last_name_choice",
+    "negation",
+    "holder_choice"
+  ],
+  "extra_cases_offline_only": [
+    [
+      {
+        "prompt": "Júlia tirou a lanterna do armário. Depois, Júlia entregou a lanterna a Murilo. A porta se fechou. Quem ficou com a lanterna? A) Júlia B) Murilo. Responda apenas A ou B.",
+        "target": "B"
+      },
+      {
+        "prompt": "Murilo tirou a lanterna do armário. Depois, Murilo entregou a lanterna a Júlia. A porta se fechou. Quem ficou com a lanterna? A) Júlia B) Murilo. Responda apenas A ou B.",
+        "target": "A"
+      },
+      {
+        "prompt": "Júlia tirou a lanterna do armário. Depois, Júlia não entregou a lanterna a Murilo. A porta se fechou. Quem ficou com a lanterna? A) Júlia B) Murilo. Responda apenas A ou B.",
+        "target": "A"
+      },
+      {
+        "prompt": "Murilo tirou a lanterna do armário. Depois, Murilo não entregou a lanterna a Júlia. A porta se fechou. Quem ficou com a lanterna? A) Júlia B) Murilo. Responda apenas A ou B.",
+        "target": "B"
+      }
+    ],
+    [
+      {
+        "prompt": "Leandro tirou a pulseira da mochila. Depois, Leandro entregou a pulseira a Gabi. A porta se fechou. Quem ficou com a pulseira? A) Gabi B) Leandro. Responda apenas A ou B.",
+        "target": "A"
+      },
+      {
+        "prompt": "Gabi tirou a pulseira da mochila. Depois, Gabi entregou a pulseira a Leandro. A porta se fechou. Quem ficou com a pulseira? A) Gabi B) Leandro. Responda apenas A ou B.",
+        "target": "B"
+      },
+      {
+        "prompt": "Leandro tirou a pulseira da mochila. Depois, Leandro não entregou a pulseira a Gabi. A porta se fechou. Quem ficou com a pulseira? A) Gabi B) Leandro. Responda apenas A ou B.",
+        "target": "B"
+      },
+      {
+        "prompt": "Gabi tirou a pulseira da mochila. Depois, Gabi não entregou a pulseira a Leandro. A porta se fechou. Quem ficou com a pulseira? A) Gabi B) Leandro. Responda apenas A ou B.",
+        "target": "A"
+      }
+    ],
+    [
+      {
+        "prompt": "Carolina tirou a concha da praia. Depois, Carolina entregou a concha a Fábio. A porta se fechou. Quem ficou com a concha? A) Carolina B) Fábio. Responda apenas A ou B.",
+        "target": "B"
+      },
+      {
+        "prompt": "Fábio tirou a concha da praia. Depois, Fábio entregou a concha a Carolina. A porta se fechou. Quem ficou com a concha? A) Carolina B) Fábio. Responda apenas A ou B.",
+        "target": "A"
+      },
+      {
+        "prompt": "Carolina tirou a concha da praia. Depois, Carolina não entregou a concha a Fábio. A porta se fechou. Quem ficou com a concha? A) Carolina B) Fábio. Responda apenas A ou B.",
+        "target": "A"
+      },
+      {
+        "prompt": "Fábio tirou a concha da praia. Depois, Fábio não entregou a concha a Carolina. A porta se fechou. Quem ficou com a concha? A) Carolina B) Fábio. Responda apenas A ou B.",
+        "target": "B"
+      }
+    ],
+    [
+      {
+        "prompt": "Marta tirou a caixa do quarto. Depois, Marta entregou a caixa a Rafaela. A porta se fechou. Quem ficou com a caixa? A) Rafaela B) Marta. Responda apenas A ou B.",
+        "target": "A"
+      },
+      {
+        "prompt": "Rafaela tirou a caixa do quarto. Depois, Rafaela entregou a caixa a Marta. A porta se fechou. Quem ficou com a caixa? A) Rafaela B) Marta. Responda apenas A ou B.",
+        "target": "B"
+      },
+      {
+        "prompt": "Marta tirou a caixa do quarto. Depois, Marta não entregou a caixa a Rafaela. A porta se fechou. Quem ficou com a caixa? A) Rafaela B) Marta. Responda apenas A ou B.",
+        "target": "B"
+      },
+      {
+        "prompt": "Rafaela tirou a caixa do quarto. Depois, Rafaela não entregou a caixa a Marta. A porta se fechou. Quem ficou com a caixa? A) Rafaela B) Marta. Responda apenas A ou B.",
+        "target": "A"
+      }
+    ],
+    [
+      {
+        "prompt": "Inês tirou a escultura da estante. Depois, Inês entregou a escultura a Patrícia. A porta se fechou. Quem ficou com a escultura? A) Inês B) Patrícia. Responda apenas A ou B.",
+        "target": "B"
+      },
+      {
+        "prompt": "Patrícia tirou a escultura da estante. Depois, Patrícia entregou a escultura a Inês. A porta se fechou. Quem ficou com a escultura? A) Inês B) Patrícia. Responda apenas A ou B.",
+        "target": "A"
+      },
+      {
+        "prompt": "Inês tirou a escultura da estante. Depois, Inês não entregou a escultura a Patrícia. A porta se fechou. Quem ficou com a escultura? A) Inês B) Patrícia. Responda apenas A ou B.",
+        "target": "A"
+      },
+      {
+        "prompt": "Patrícia tirou a escultura da estante. Depois, Patrícia não entregou a escultura a Inês. A porta se fechou. Quem ficou com a escultura? A) Inês B) Patrícia. Responda apenas A ou B.",
+        "target": "B"
+      }
+    ],
+    [
+      {
+        "prompt": "Fernanda tirou a miniatura da vitrine. Depois, Fernanda entregou a miniatura a André. A porta se fechou. Quem ficou com a miniatura? A) André B) Fernanda. Responda apenas A ou B.",
+        "target": "A"
+      },
+      {
+        "prompt": "André tirou a miniatura da vitrine. Depois, André entregou a miniatura a Fernanda. A porta se fechou. Quem ficou com a miniatura? A) André B) Fernanda. Responda apenas A ou B.",
+        "target": "B"
+      },
+      {
+        "prompt": "Fernanda tirou a miniatura da vitrine. Depois, Fernanda não entregou a miniatura a André. A porta se fechou. Quem ficou com a miniatura? A) André B) Fernanda. Responda apenas A ou B.",
+        "target": "B"
+      },
+      {
+        "prompt": "André tirou a miniatura da vitrine. Depois, André não entregou a miniatura a Fernanda. A porta se fechou. Quem ficou com a miniatura? A) André B) Fernanda. Responda apenas A ou B.",
+        "target": "A"
+      }
+    ],
+    [
+      {
+        "prompt": "Débora tirou a garrafa do cesto. Depois, Débora entregou a garrafa a José. A porta se fechou. Quem ficou com a garrafa? A) Débora B) José. Responda apenas A ou B.",
+        "target": "B"
+      },
+      {
+        "prompt": "José tirou a garrafa do cesto. Depois, José entregou a garrafa a Débora. A porta se fechou. Quem ficou com a garrafa? A) Débora B) José. Responda apenas A ou B.",
+        "target": "A"
+      },
+      {
+        "prompt": "Débora tirou a garrafa do cesto. Depois, Débora não entregou a garrafa a José. A porta se fechou. Quem ficou com a garrafa? A) Débora B) José. Responda apenas A ou B.",
+        "target": "A"
+      },
+      {
+        "prompt": "José tirou a garrafa do cesto. Depois, José não entregou a garrafa a Débora. A porta se fechou. Quem ficou com a garrafa? A) Débora B) José. Responda apenas A ou B.",
+        "target": "B"
+      }
+    ],
+    [
+      {
+        "prompt": "Nair tirou a máscara do palco. Depois, Nair entregou a máscara a Alberto. A porta se fechou. Quem ficou com a máscara? A) Alberto B) Nair. Responda apenas A ou B.",
+        "target": "A"
+      },
+      {
+        "prompt": "Alberto tirou a máscara do palco. Depois, Alberto entregou a máscara a Nair. A porta se fechou. Quem ficou com a máscara? A) Alberto B) Nair. Responda apenas A ou B.",
+        "target": "B"
+      },
+      {
+        "prompt": "Nair tirou a máscara do palco. Depois, Nair não entregou a máscara a Alberto. A porta se fechou. Quem ficou com a máscara? A) Alberto B) Nair. Responda apenas A ou B.",
+        "target": "B"
+      },
+      {
+        "prompt": "Alberto tirou a máscara do palco. Depois, Alberto não entregou a máscara a Nair. A porta se fechou. Quem ficou com a máscara? A) Alberto B) Nair. Responda apenas A ou B.",
+        "target": "A"
+      }
+    ]
+  ],
+  "extra_results_concatenated_fields": {
+    "stats": {
+      "events": 3371008,
+      "ties": 1050,
+      "tie_nonzero": 1020
+    },
+    "pairs": [
+      [
+        "B0B",
+        "A0A",
+        "B1A",
+        "A1B"
+      ],
+      [
+        "A0A",
+        "B0B",
+        "A1B",
+        "B1A"
+      ],
+      [
+        "B0B",
+        "A0A",
+        "B1A",
+        "A1B"
+      ],
+      [
+        "A0A",
+        "B0B",
+        "A1B",
+        "B1A"
+      ],
+      [
+        "B0B",
+        "A0A",
+        "B1A",
+        "A1B"
+      ],
+      [
+        "A0A",
+        "B0B",
+        "A1B",
+        "B1A"
+      ],
+      [
+        "B0B",
+        "A0A",
+        "B1A",
+        "A1B"
+      ],
+      [
+        "A0A",
+        "B0B",
+        "A1B",
+        "B1A"
+      ]
+    ]
+  }
+}
