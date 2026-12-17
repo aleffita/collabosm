@@ -63,18 +63,54 @@ PY
       || { say "!! existing Basalt pack size/SHA-256 mismatch"; return 1; }
   else
     say "downloading pinned Basalt pack $MODEL_REPO@$MODEL_REVISION"
-    stage=$(mktemp -d "$MODEL_DIR/.basalt-download-XXXXXX") || return 1
-    if ! python3 - "$MODEL_REPO" "$MODEL_REVISION" "$BASALT_MODEL_FILE" "$stage" <<'PY'
+    [[ "$BASALT_MODEL_SHA256" =~ ^[a-f0-9]{64}$ ]] || return 1
+    stage="$MODEL_DIR/.basalt-download-$BASALT_MODEL_SHA256"
+    [ ! -L "$stage" ] && mkdir -m 0700 -p -- "$stage" || return 1
+    # Preserve resumable HTTP ranges across failed attempts and controller restarts.
+    # Xet reconstructs a file from chunks, so switching protocols mid-file is unsafe.
+    if ! HF_HUB_DISABLE_XET="${HF_HUB_DISABLE_XET:-1}" HF_HUB_DOWNLOAD_TIMEOUT="${HF_HUB_DOWNLOAD_TIMEOUT:-90}" \
+      python3 - "$MODEL_REPO" "$MODEL_REVISION" "$BASALT_MODEL_FILE" "$stage" <<'PY'
+import re
 import sys
+import time
 from huggingface_hub import hf_hub_download
-repo,revision,name,directory=sys.argv[1:]
-hf_hub_download(repo_id=repo,revision=revision,filename=name,local_dir=directory)
+
+repo, revision, name, directory = sys.argv[1:]
+for attempt in range(4):
+    try:
+        hf_hub_download(repo_id=repo, revision=revision, filename=name, local_dir=directory)
+        break
+    except Exception as exc:
+        response = getattr(exc, 'response', None)
+        status = getattr(response, 'status_code', None)
+        headers = getattr(response, 'headers', {})
+        error = str(exc).lower()
+        if not status and re.search(r'\b429\b', error):
+            status = 429
+        retry = status in (408, 429, 500, 502, 503, 504) or (
+            status is None and any(part in (type(exc).__name__.lower() + error)
+                                   for part in ('timeout', 'timed out', 'connection reset',
+                                                'connecterror', 'remoteprotocolerror', 'readerror')))
+        if not retry or attempt == 3:
+            print('Basalt pack transfer failed', status or type(exc).__name__, flush=True)
+            raise SystemExit(1) from None
+        delay = (60 if status == 429 else 5) * 2**attempt
+        retry_after = headers.get('Retry-After', '')
+        reset = re.search(r'(?:^|;)\s*t=(\d+)', headers.get('RateLimit', ''))
+        if retry_after.isdecimal():
+            delay = max(delay, int(retry_after))
+        if reset:
+            delay = max(delay, int(reset[1]) + 1)
+        if delay > 360:
+            print('Basalt pack paused, retry window exceeds bootstrap limit', flush=True)
+            raise SystemExit(1) from None
+        print(f'Basalt pack transfer interrupted ({status or type(exc).__name__}), retry in {delay}s', flush=True)
+        time.sleep(delay)
 PY
-    then rm -rf -- "$stage"; return 1; fi
+    then say "!! Basalt transfer interrupted, staging preserved"; return 1; fi
     [ -f "$stage/$BASALT_MODEL_FILE" ] && [ "$(stat -c %s "$stage/$BASALT_MODEL_FILE")" = "$BASALT_MODEL_BYTES" ] && echo "$BASALT_MODEL_SHA256  $stage/$BASALT_MODEL_FILE" | sha256sum -c --status - \
-      || { rm -rf -- "$stage"; say "!! downloaded Basalt pack size/SHA-256 mismatch"; return 1; }
-    mv -- "$stage/$BASALT_MODEL_FILE" "$model" || { rm -rf -- "$stage"; return 1; }
-    rm -rf -- "$stage"
+      || { rm -f -- "$stage/$BASALT_MODEL_FILE"; say "!! downloaded Basalt pack size/SHA-256 mismatch"; return 1; }
+    mv -- "$stage/$BASALT_MODEL_FILE" "$model" || return 1
   fi
 
   python3 - "$model" "$receipt" "$MODEL_REPO" "$MODEL_REVISION" "$BASALT_MODEL_SHA256" <<'PY'

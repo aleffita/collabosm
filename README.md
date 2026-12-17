@@ -52,7 +52,7 @@ imagens reenviadas do histórico. O limite por turno e a compactação do histó
 são geridos pelo cliente. No DeepSeek Harness, o histórico completo fica
 armazenado na sessão e a compactação reduz o que é reenviado ao modelo.
 
-O acesso local usa SSH multiplexado. A chave local é validada e persiste entre sessões.
+O acesso local usa SSH multiplexado. A [chave local fixa](docs/WARM_RUNTIME.md) vale para todas as pastas de estado do usuário. Use `collabosm local-key --copy` no WSL ou copie pelo painel.
 O gateway injeta a credencial interna do runtime sem exibi-la ao harness. Cloudflare
 pode ser ativado/desativado sem recriar a VM; cada novo túnel rotaciona a geração pública.
 O painel permite criar/revogar chaves adicionais e revelar o segredo só uma vez.
@@ -70,12 +70,15 @@ de perfil, impedindo tentativas concorrentes de iniciar runtimes incompatíveis.
 Artefatos de runtime têm URL imutável, tamanho/digest e receipt de instalação; um mirror
 Drive por conteúdo pode evitar novos downloads. Não há compilação implícita por VM.
 
-`~/.collabosm` contém chave local, referência de alocação, journal SQLite, ledger,
+`~/.config/collabosm/local-key` guarda a identidade local. A pasta de estado padrão
+`~/.collabosm` contém referência de alocação, journal SQLite, ledger,
 observações de taxa e heartbeat. Não publicar esses arquivos brutos. O painel distingue
 taxa observada de estimativa inicial; o ledger integra taxas por intervalo e não é uma
 fatura oficial da conta. Uma taxa agregada com várias VMs não é atribuída a uma só.
 
 ## Evidência e limites
+
+O [registro de continuidade](docs/QWEN4_NATIVE_HANDOFF.md) reúne a recuperação do serviço, as correções, os ensaios e o trabalho matemático.
 
 A [campanha Mix33G, H32 e scheduler na L4](docs/QWEN4_H32_HANDOFF.md) separa
 os resultados do modelo servido, os controles experimentais e os testes de

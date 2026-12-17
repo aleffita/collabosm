@@ -148,6 +148,7 @@ if url and p.exists():
     data = json.loads(p.read_text())
     publication = {'url': url, 'generation': data['generation']}
 runtime_config = {k:os.environ[k] for k in (
+    'COLLABOSM_PROFILE_ID',
     'ENGINE','MODEL_REPO','MODEL_REVISION','LLAMA_CONTEXT','LLAMA_KV','LLAMA_DRAFTING',
     'LLAMA_VISION','LLAMA_ENGINE_ARGS','VLLM_CONTEXT','VLLM_KV_DTYPE','VLLM_DRAFTING',
     'VLLM_MAX_NUM_SEQS','VLLM_MAX_BATCHED_TOKENS','VLLM_GPU_MEM_UTIL','VLLM_LIMIT_MM',

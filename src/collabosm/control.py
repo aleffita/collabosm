@@ -5,10 +5,10 @@ from __future__ import annotations
 import collections
 import contextlib
 import ctypes
+import hashlib
 import json
 import os
 import re
-import secrets
 import shutil
 import signal
 import subprocess
@@ -37,6 +37,7 @@ from collabosm.lifecycle import (
     load_allocation,
     save_allocation,
 )
+from collabosm.local_access import local_identity
 from collabosm.payloads import sync_payloads
 from collabosm.redaction import redact
 from collabosm.telemetry import VM_TELEMETRY
@@ -436,7 +437,7 @@ class ControlPlane:
         self.last_activity = time.time()
         self.stop_wanted = False
         self.log: collections.deque[str] = collections.deque(maxlen=250)
-        self.local_key = self._load_or_create_local_key()
+        self.local_key = local_identity(self.state_dir)
 
         self.colab: ColabAuthProtocol = colab_auth or ColabAuth(
             log=self._log, on_connected=self._after_connect
@@ -502,6 +503,7 @@ class ControlPlane:
             "on_start_failure": self.settings.on_start_failure,
             "transport": self.settings.transport,
             "public_tunnel": self.settings.public_tunnel,
+            "keep_warm": self.settings.keep_warm,
         }
         self._refresh_money()
 
@@ -539,30 +541,13 @@ class ControlPlane:
 
     # ---- money & keys ---------------------------------------------------- #
 
-    def _load_or_create_local_key(self) -> str:
-        path = self.state_dir / "local-key"
-        try:
-            key = path.read_text(encoding="utf-8").strip()
-            if key:
-                return key
-        except OSError:
-            pass
-        key = "sk-local-" + secrets.token_hex(12)
-        self.state_dir.mkdir(parents=True, exist_ok=True)
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as out:
-            out.write(key + "\n")
-            out.flush()
-            os.fsync(out.fileno())
-        return key
-
     def preferences(self, values: dict[str, Any]) -> dict[str, Any]:
         with self.lock:
             if self._job or self.state["stage"] in ("requesting", "uploading", "bootstrapping", "loading", "stopping"):
                 return {"ok": False, "code": "busy"}
             allowed = {
                 "on_start_failure", "transport", "public_tunnel", "idle_stop_min", "max_session_h",
-                "budget_cu", "budget_start_balance_cu",
+                "budget_cu", "budget_start_balance_cu", "keep_warm",
             }
             update = {k: v for k, v in values.items() if k in allowed}
             candidate = ServerSettings.model_validate({**self.settings.model_dump(), **update})
@@ -665,6 +650,10 @@ class ControlPlane:
     # ---- public API contract --------------------------------------------- #
 
     def _idle_now(self, now: float) -> float | None:
+        # Only skip local idle reclamation. Allocation cost and duration
+        # remain bounded, and idle time never becomes synthetic activity.
+        if self.settings.keep_warm:
+            return None
         if self.active_requests:
             return 0.0
         policy = self.state.get("idle_policy")
@@ -717,12 +706,49 @@ class ControlPlane:
         }
         return st
 
+    def inference_snapshot(self) -> dict[str, Any]:
+        """Only fields needed to route an inference call. No ledger or filesystem I/O."""
+        with self.lock:
+            return {
+                "stage": self.state["stage"],
+                "live_model": self.state.get("live_model"),
+                "runtime_configuration": dict(self.state.get("runtime_configuration") or {}),
+            }
+
+    def _profile_id(self, recipe: dict[str, Any]) -> str:
+        """Identity of the normalized request, independent of the VM lifetime."""
+        source = {
+            "recipe": recipe["id"],
+            "env": {k: str(v) for k, v in recipe["env"].items()},
+            "transport": self.settings.transport,
+            "public": self.settings.public_tunnel or self.settings.transport == "cloudflare",
+        }
+        # Include inherited engine knobs actually exported by the worker. Never
+        # include credentials, the session identity or this digest itself.
+        inherited = {
+            name: os.environ[name]
+            for name in set(registry.VM_EXTRA).union(recipe["env"])
+            if name in os.environ and name not in recipe.get("overrides", {})
+            and name not in {"COLLABOSM_PROFILE_ID", "COLLABOSM_TRANSPORT", "COLLABOSM_PUBLIC_TUNNEL",
+                             "TUNNEL_TOKEN", "PUBLIC_URL", "SESSION"}
+            and str(recipe["env"].get(name)) != os.environ[name]
+        }
+        if inherited:
+            source["inherited"] = inherited
+        if recipe["env"].get("ENGINE") == "basalt-qwen4":
+            selection = self.state_dir / "use-basalt-local.json"
+            with contextlib.suppress(FileNotFoundError):
+                source["selection"] = hashlib.sha256(selection.read_bytes()).hexdigest()
+        payload = json.dumps(source, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(payload.encode()).hexdigest()
+
     def select(
         self,
         recipe_id: str | None,
         confirm: bool = False,
         overrides: dict[str, Any] | None = None,
         replace_endpoint: str | None = None,
+        force_restart: bool = False,
     ) -> dict[str, Any]:
         base_recipe = next((r for r in self.recipes if r["id"] == recipe_id), None)
         if base_recipe is None:
@@ -733,6 +759,10 @@ class ControlPlane:
             return {"ok": False, "code": "error", "err": f"invalid runtime overrides: {exc}"}
         recipe = dict(base_recipe)
         recipe["env"] = dict(base_recipe.get("env") or {}, **env_overrides)
+        if recipe["env"].get("ENGINE") == "basalt-qwen4":
+            # Preserve the canonical profile, including omitted defaults, but pass
+            # explicit defaults to the worker if its environment could shadow them.
+            env_overrides = registry.normalize_overrides(base_recipe, overrides, inherited=dict(os.environ))
         recipe["overrides"] = env_overrides
 
         colab = self.colab.settled(15)
@@ -740,6 +770,17 @@ class ControlPlane:
             stage = self.state["stage"]
             if stage == "attached":
                 return {"ok": False, "code": "attached", "base": self.external}
+            try:
+                profile = recipe["profile_id"] = self._profile_id(recipe)
+            except OSError:
+                return {"ok": False, "code": "error", "err": "runtime selection unreadable"}
+            if (
+                confirm and not force_restart and not replace_endpoint and not self.downing
+                and stage in ("requesting", "uploading", "bootstrapping", "loading")
+                and (self.job_recipe or {}).get("profile_id") == profile and not self.stop_wanted
+            ):
+                return {"ok": True, "code": "in_progress", "recipe": recipe["id"],
+                        "operation_id": self.operation_id}
             if (
                 stage in ("requesting", "uploading", "bootstrapping", "loading", "stopping", "runtime_stopping")
                 or self.coupling
@@ -747,9 +788,15 @@ class ControlPlane:
                 or (self.state.get("publication") or {}).get("stage") == "starting"
             ):
                 return {"ok": False, "code": "busy", "stage": "stopping" if self.downing else stage}
-            # Reconcile and stop an existing runtime even after a local app restart.
-            # Allocation identity is independent of the last observed runtime state.
-            recipe["restart_runtime"] = bool(self.allocation)
+            # A local monitor may fail while the remote bootstrap is healthy.
+            # Let the worker reconcile the exact VM profile under its own lock.
+            resume = bool(
+                not force_restart and self.allocation and stage in ("failed", "idle", "runtime_stopped")
+                and self.allocation.get("requested_profile") == profile
+                and self.known_endpoint and self.known_endpoint == self.allocation.get("endpoint")
+                and self.session == self.allocation.get("session")
+            )
+            recipe["restart_runtime"] = bool(self.allocation) and not resume
             allocated_recipe = next((r for r in self.recipes if r["id"] == (self.allocation or {}).get("recipe")), None)
             different_gpu = bool(allocated_recipe and allocated_recipe["gpu"] != recipe["gpu"])
             if replace_endpoint and (not different_gpu or replace_endpoint != (self.allocation or {}).get("endpoint")
@@ -757,8 +804,38 @@ class ControlPlane:
                 return {"ok": False, "code": "allocation_changed"}
             if different_gpu and not replace_endpoint:
                 return {"ok": False, "code": "allocation_hardware_mismatch", "card": allocated_recipe["card"]}
+            if self.allocation and (
+                (self.known_endpoint and self.allocation.get("endpoint") != self.known_endpoint)
+                or (self.session and self.allocation.get("session") != self.session)
+            ):
+                return {"ok": False, "code": "allocation_changed"}
             if self.ledger.has_open and self.ledger.stale:
                 return {"ok": False, "code": "stale_ledger"}
+            live = self.state.get("runtime_configuration") or {}
+            matches = bool(
+                not force_restart and not different_gpu and stage == "ready"
+                and self.known_endpoint and self.allocation
+                and self.known_endpoint == self.allocation.get("endpoint")
+                and self.session == self.allocation.get("session")
+                and self.state.get("selected") == recipe_id
+                and live.get("COLLABOSM_PROFILE_ID") == profile
+            )
+            reuse_runtime = bool(
+                matches and self.state.get("link", {}).get("ok") and self.state["endpoint"].get("key")
+                and self.state["endpoint"].get("base")
+            )
+            if matches and not reuse_runtime:
+                recipe["restart_runtime"] = False
+                if confirm:
+                    self.state["confirm"] = None
+                    threading.Thread(target=self.couple, args=("rediscover",), daemon=True).start()
+                    return {"ok": True, "code": "reconnecting", "recipe": recipe_id, "reuse_allocation": True}
+            if reuse_runtime and confirm:
+                self.state["confirm"] = None
+                return {"ok": True, "code": "already_ready", "recipe": recipe_id,
+                        "reuse_allocation": True, "reuse_runtime": True}
+            if confirm and self.active_requests and self.allocation:
+                return {"ok": False, "code": "busy", "stage": stage, "active_requests": self.active_requests}
             if not recipe["runnable"]:
                 return {"ok": False, "code": "placeholder", "recipe": recipe["id"]}
             if recipe.get("gate") == "hf" and not self._hf_present():
@@ -812,13 +889,18 @@ class ControlPlane:
                 "idle_stop_min": self.idle_stop_min,
                 "max_session_h": self.max_session_h,
                 "reuse_allocation": bool(self.allocation) and not different_gpu,
-                "restart_runtime": recipe["restart_runtime"] and not different_gpu,
+                "restart_runtime": recipe["restart_runtime"] and not different_gpu and not reuse_runtime,
+                "reuse_runtime": reuse_runtime,
+                "resume_runtime": resume or (matches and not reuse_runtime),
+                "keep_warm": self.settings.keep_warm,
                 "replace_endpoint": replace_endpoint,
                 "allocation_card": allocated_recipe["card"] if allocated_recipe else None,
             }
             if not confirm:
                 self.state["confirm"] = warn
                 return {"ok": True, "code": "confirm_required", "warning": warn}
+            if self.allocation and not (self.session and self.known_endpoint):
+                return {"ok": False, "code": "allocation_changed"}
             if different_gpu:
                 recipe["restart_runtime"] = False
                 self.state.update(stage="stopping", note=_note("stopping", reason="replace_gpu"), confirm=None)
@@ -826,9 +908,9 @@ class ControlPlane:
                 self.epoch += 1
                 threading.Thread(target=self._do_stop, args=("replace_gpu", 0.0, recipe), daemon=True).start()
                 return {"ok": True, "code": "replacing_allocation", "recipe": recipe["id"]}
+            # Publish operation identity before another HTTP request can race us.
             self.state.update(stage="requesting", confirm=None)
-
-        self._start_job(recipe)
+            self._start_job(recipe)
         return {"ok": True, "code": "started", "recipe": recipe["id"]}
 
     def cancel(self) -> dict[str, Any]:
@@ -857,6 +939,8 @@ class ControlPlane:
                 return {"ok": True, "code": "detached"}
             if stage == "stopping":
                 return {"ok": True, "code": "already_stopping"}
+            if reason == "manual" and self.active_requests:
+                return {"ok": False, "code": "busy", "active_requests": self.active_requests}
             open_entry = self.ledger.has_open
             ours_live = any(s.get("ours") for s in self.state["billing"].get("sessions") or [])
             if stage in ("idle", "stopped") and not (open_entry or ours_live):
@@ -913,6 +997,8 @@ class ControlPlane:
                 return {"ok": False, "code": "no_allocation"}
             if self.state["stage"] == "runtime_stopped":
                 return {"ok": True, "code": "runtime_stopped"}
+            if self.active_requests:
+                return {"ok": False, "code": "busy", "active_requests": self.active_requests}
             if self.state["stage"] not in ("ready", "failed") or self.coupling or (self.state.get("publication") or {}).get("stage") == "starting":
                 return {"ok": False, "code": "busy"}
             self.epoch += 1
@@ -1012,7 +1098,8 @@ class ControlPlane:
             self.operation_id = uuid.uuid4().hex
             self.operation_created_endpoint = None
             self.worker_ready = False
-            recipe["overrides"] = dict(recipe.get("overrides") or {}, COLLABOSM_TRANSPORT=self.settings.transport,
+            recipe["overrides"] = dict(recipe.get("overrides") or {}, COLLABOSM_PROFILE_ID=recipe.get("profile_id") or self._profile_id(recipe),
+                                       COLLABOSM_TRANSPORT=self.settings.transport,
                                        COLLABOSM_PUBLIC_TUNNEL="1" if self.settings.public_tunnel or self.settings.transport == "cloudflare" else "0")
             self.journal.record(self.operation_id, "requested", recipe=recipe["id"], session=self.session,
                                 runtime_overrides=recipe.get("overrides") or {})
@@ -1150,14 +1237,16 @@ else:
     def _run_down(self) -> bool:
         ep = self.known_endpoint if self.known_endpoint and ENDPOINT_ID.match(self.known_endpoint) else None
         lines: list[str] = []
-        if not self.session or not ep:
+        if not self.session or not ep or (self.allocation and (
+            self.allocation.get("endpoint") != ep or self.allocation.get("session") != self.session
+        )):
             self._log("!! No unambiguous allocation identity; refusing shutdown")
             return False
         self._client.stop_session(self.session, ep, on_line=lines.append)
         for line in lines[-8:]:
             self._log(line)
         sessions, _raw, _signin = self._client.list_sessions()
-        return sessions is not None and not any(s.get("endpoint") == ep for s in sessions)
+        return sessions is not None and all(s.get("endpoint") and s["endpoint"] != ep for s in sessions)
 
     def _let_go(self) -> None:
         self.epoch += 1
@@ -1567,6 +1656,8 @@ else:
             event = json.loads(line[len(EVENT_MARK):])
             if event.get("type") == "allocation":
                 event["owned"] = bool(event.get("created") or self.journal.owns_endpoint(event["endpoint"]))
+                if (self.job_recipe or {}).get("profile_id"):
+                    event["requested_profile"] = self.job_recipe["profile_id"]
                 self.allocation = event
                 self.session = event["session"]
                 save_allocation(self.state_dir, event)
@@ -1790,11 +1881,21 @@ else:
                         self.stop("budget", expected_endpoint=self.known_endpoint)
                         continue
                 if idle is not None and idle > self.idle_stop_min * 60:
-                    self._log(f"[fe] idle for {int(idle / 60)} min -- stopping the VM")
-                    self.stop("idle")
+                    with self.lock:
+                        fresh = self._idle_now(time.time())
+                        if fresh is not None and fresh > self.idle_stop_min * 60 and self.state["stage"] == stage:
+                            self._log(f"[fe] idle for {int(fresh / 60)} min -- stopping the VM")
+                            self.stop("idle", expected_endpoint=self.known_endpoint)
                 elif in_charge_h > self.max_session_h:
-                    self._log(f"[fe] in charge for {in_charge_h:.1f} h -- stopping the VM")
-                    self.stop("max_hours")
+                    with self.lock:
+                        if self.charge_started and time.time() - self.charge_started > self.max_session_h * 3600:
+                            self._log(f"[fe] in charge for {in_charge_h:.1f} h -- stopping the VM")
+                            self.stop("max_hours", expected_endpoint=self.known_endpoint)
+                elif stage == "failed" and not busy and self.allocation and self.colab.ready() and now - last_probe > 45:
+                    # The controller may have missed READY while the VM continued
+                    # to load. Reconcile only. Never submit another allocation.
+                    last_probe = now
+                    threading.Thread(target=self.couple, args=("probe",), daemon=True).start()
                 elif holding and (now - last_hold >= hold_every or beat_due):
                     last_hold = now
                     threading.Thread(
@@ -1950,11 +2051,9 @@ else:
             self.sessions_failed = False
             for s in sessions:
                 named = bool(self.session) and s.get("name") == self.session
-                s["ours"] = named or (
-                    bool(s.get("endpoint"))
-                    and s.get("endpoint") == self.known_endpoint
-                )
-                if named and s.get("endpoint"):
+                bound = (self.allocation or {}).get("endpoint") or self.known_endpoint
+                s["ours"] = s.get("endpoint") == bound if bound else named
+                if named and s.get("endpoint") and s["ours"]:
                     named_ep = str(s["endpoint"])
             if any(s["ours"] for s in sessions):
                 self.absent_since = None

@@ -27,6 +27,7 @@ MIN_CONTEXT_FLOOR = 614224
 MAX_CONTEXT_CEIL = 1048576
 
 VM_EXTRA = (
+    "COLLABOSM_PROFILE_ID",
     "COLLABOSM_TRANSPORT",
     "COLLABOSM_PUBLIC_TUNNEL",
     "RUNTIME",
@@ -110,7 +111,12 @@ VM_EXTRA = (
 )
 
 
-def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | None) -> dict[str, str]:
+def normalize_overrides(
+    recipe_row: dict[str, Any],
+    overrides: dict[str, Any] | None,
+    *,
+    inherited: dict[str, str] | None = None,
+) -> dict[str, str]:
     """Translate high-level composable runtime knobs into validated VM env vars."""
     if not overrides or not isinstance(overrides, dict):
         return {}
@@ -134,7 +140,8 @@ def normalize_overrides(recipe_row: dict[str, Any], overrides: dict[str, Any] | 
             if type(value) is not int or not minimum <= value <= maximum:
                 raise ValueError(f"Basalt {key} must be an integer between {minimum} and {maximum}")
             default = {"BASALT_MAX_RUNNING": "4", "BASALT_SPEC": "8"}.get(name, "0")
-            if str(value) != env.get(name, default):
+            # An explicit default must still win over a worker environment override.
+            if str(value) != env.get(name, default) or name in (inherited or {}):
                 basalt_env[name] = str(value)
         return basalt_env
     out: dict[str, str] = {}

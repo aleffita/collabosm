@@ -22,6 +22,7 @@ from collabosm.config import PACKAGE_DIR, VM_DIR, default_state_dir, resolve_rec
 from collabosm.lifecycle import EVENT_MARK, load_allocation, save_allocation
 from collabosm.redaction import redact
 
+
 def session_basalt_build(selection: Path, session: str, manifest: Path) -> str | None:
     """Explicit, session-bound opt-in to one verified mirror object. No remote URLs."""
     if not selection.exists():
@@ -143,6 +144,7 @@ else:
     os.chdir('/content')
     with open('/content/bootstrap.log', 'ab') as log:
         log.write(f'\\n--- bootstrap attempt {time.time()} ---\\n'.encode())
+        log.flush()  # Publish the attempt boundary before a fast child can write.
         proc = subprocess.Popen(
             ['bash', '-lc', 'source /content/collabosm_env.sh && bash /content/bootstrap.sh && exec bash /content/serve.sh'],
             stdin=subprocess.DEVNULL,
@@ -225,7 +227,7 @@ class ColabProvisioner:
             else:
                 say(f"!! bad override {k!r} (expected key=value or UPPER_KEY=value)")
                 return 2
-        for k, v in registry.normalize_overrides(desc_row, composable).items():
+        for k, v in registry.normalize_overrides(desc_row, composable, inherited=env).items():
             env[k] = str(v)
         env.update(raw_env)
 
@@ -298,6 +300,8 @@ class ColabProvisioner:
                 ref = json.loads(line[len(EVENT_MARK):])
                 if ref.get("type") == "allocation":
                     ref["recipe"] = rid
+                    if env.get("COLLABOSM_PROFILE_ID"):
+                        ref["requested_profile"] = env["COLLABOSM_PROFILE_ID"]
                     save_allocation(default_state_dir(), ref)
                     emit(EVENT_MARK + json.dumps(ref))
                     return
@@ -449,7 +453,7 @@ class ColabProvisioner:
                 for line in out.splitlines():
                     if line.startswith(("tunnel:", "models:")):
                         emit("  " + line)
-                say("when you are done: collabosm down   (stopping is the whole point)")
+                say("Keep this allocation for subsequent calls. Budget and duration limits still apply.")
                 return 0
             if stage in ("serve_failed", "serve_timeout"):
                 _src, sout = self.client.exec_code(
@@ -467,7 +471,7 @@ class ColabProvisioner:
                 say("!! the API is healthy on the VM but no tunnel URL was published - see /content/tunnel.log")
                 return 9
             _brc, bout = self.client.exec_code(session, bootstrap_ok_code, timeout=45.0, refresh=True)
-            if "bootstrap_failed" in bout:
+            if _brc and bout.splitlines()[:1] == ["bootstrap_failed"]:
                 indented(bout.split("bootstrap_failed", 1)[1])
                 say("!! bootstrap reported failure - the end of /content/bootstrap.log is above")
                 return 1

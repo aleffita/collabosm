@@ -16,7 +16,7 @@ from typing import Any
 import httpx
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictBool
 
 from collabosm.commands import VMCommands
 from collabosm.config import ASSETS_DIR, ICONS_DIR, SHELL_HTML, UPSTREAM_DIR, ServerSettings
@@ -57,6 +57,7 @@ class SelectRequest(BaseModel):
     confirm: bool = False
     overrides: dict[str, Any] | None = None
     replace_endpoint: str | None = None
+    force_restart: StrictBool = False
 
 
 class PublicKeyRequest(BaseModel):
@@ -69,6 +70,7 @@ class PublicationRequest(BaseModel):
 
 
 class RuntimeRequest(BaseModel):
+    force_restart: StrictBool = False
     model: str
     gpu: str = "l4"
     confirm: bool = False
@@ -322,6 +324,58 @@ def _enrich_models_payload(raw: bytes, control: ControlPlane) -> bytes:
     return json.dumps(payload).encode("utf-8")
 
 
+async def _sse_events(response: httpx.Response) -> AsyncIterator[bytes]:
+    """Forward whole events. A stalled multiline event must not be committed by a ping."""
+    event = bytearray()
+    async for line in response.aiter_lines():
+        event.extend(line.encode("utf-8") + b"\n")
+        if not line:
+            yield bytes(event)
+            event.clear()
+        if len(event) > 8 * 1024 * 1024:
+            raise httpx.RemoteProtocolError("Oversized SSE event")
+    if event:
+        # The transport closed before the empty line that dispatches this event.
+        raise httpx.RemoteProtocolError("Truncated SSE event")
+
+
+async def _sse_with_heartbeat(response: httpx.Response, meter: Meter | None) -> AsyncIterator[bytes]:
+    events = _sse_events(response)
+    pending: asyncio.Future[bytes | None] | None = None
+    try:
+        while True:
+            pending = asyncio.ensure_future(anext(events, None))
+            while not pending.done():
+                done, _ = await asyncio.wait((pending,), timeout=SSE_PREFILL_KEEPALIVE_S)
+                if not done:
+                    yield b": waiting for inference\n\n"
+            event = pending.result()
+            pending = None
+            if event is None:
+                return
+            if meter is not None:
+                for line in event.splitlines():
+                    meter.feed(line)
+            yield event
+    except httpx.HTTPError:
+        # The POST may have generated tokens or tool calls. Never replay it automatically.
+        yield (b'event: error\ndata: {"error":{"message":"Upstream stream interrupted",'
+               b'"type":"upstream_stream_error"}}\n\n')
+    finally:
+        if pending is not None and not pending.done():
+            pending.cancel()
+            with contextlib.suppress(asyncio.CancelledError, httpx.HTTPError):
+                await pending
+
+
+def _inference_client(cfg: ServerSettings) -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        timeout=httpx.Timeout(cfg.proxy_timeout_s, connect=30.0, pool=30.0),
+        limits=httpx.Limits(max_connections=128, max_keepalive_connections=32, keepalive_expiry=30.0),
+        trust_env=bool(cfg.external_endpoint),
+    )
+
+
 def create_app(
     control: ControlPlane,
     settings: ServerSettings | None = None,
@@ -329,7 +383,16 @@ def create_app(
     shutdown_fn: Callable[[], None] | None = None,
 ) -> FastAPI:
     cfg = settings or control.settings
-    app = FastAPI(title="collabosm", docs_url=None, redoc_url=None, openapi_url=None)
+    @contextlib.asynccontextmanager
+    async def lifespan(instance: FastAPI) -> AsyncIterator[None]:
+        async with _inference_client(cfg) as upstream:
+            instance.state.upstream = upstream
+            try:
+                yield
+            finally:
+                instance.state.upstream = None
+
+    app = FastAPI(title="collabosm", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.control = control
     app.state.settings = cfg
     browser_session = secrets.token_urlsafe(32)
@@ -395,13 +458,13 @@ def create_app(
         return JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
 
     @app.get("/control/status")
-    async def control_status() -> JSONResponse:
+    def control_status() -> JSONResponse:
         return JSONResponse(control.status(), headers={"Cache-Control": "no-store"})
 
     @app.post("/control/select")
-    async def control_select(req: SelectRequest) -> JSONResponse:
+    def control_select(req: SelectRequest) -> JSONResponse:
         res = control.select(req.recipe, confirm=req.confirm, overrides=req.overrides,
-                             replace_endpoint=req.replace_endpoint)
+                             replace_endpoint=req.replace_endpoint, **({"force_restart": True} if req.force_restart else {}))
         status = SELECT_STATUS_CODES.get(str(res.get("code")), 200)
         return JSONResponse(res, status_code=status, headers={"Cache-Control": "no-store"})
 
@@ -412,7 +475,8 @@ def create_app(
         candidate = next((r for r in control.recipes if r["gpu"] == gpu and r["id"].split("/", 1)[-1] == req.model), None)
         if not candidate:
             return JSONResponse({"ok": False, "code": "model_unavailable_on_allocation"}, status_code=422)
-        result = control.select(candidate["id"], confirm=req.confirm, overrides=req.overrides)
+        result = control.select(candidate["id"], confirm=req.confirm, overrides=req.overrides,
+                                **({"force_restart": True} if req.force_restart else {}))
         return JSONResponse(result, status_code=SELECT_STATUS_CODES.get(str(result.get("code")), 200))
 
     @app.post("/control/commands")
@@ -437,7 +501,7 @@ def create_app(
             return JSONResponse({"ok": False, "error": str(exc)}, status_code=409)
 
     @app.post("/control/preferences")
-    async def control_preferences(values: dict[str, Any]) -> JSONResponse:
+    def control_preferences(values: dict[str, Any]) -> JSONResponse:
         try:
             result = control.preferences(values)
         except ValueError as exc:
@@ -490,14 +554,17 @@ def create_app(
                             headers={"Cache-Control": "no-store"})
 
     @app.post("/control/couple")
-    async def control_couple() -> JSONResponse:
+    def control_couple() -> JSONResponse:
         threading.Thread(target=control.couple, args=("manual",), daemon=True).start()
         return JSONResponse({"ok": True, "code": "coupling"}, headers={"Cache-Control": "no-store"})
 
     @app.post("/control/key")
     async def control_key() -> JSONResponse:
-        res = control.reveal_key()
-        return JSONResponse(res, status_code=200 if res.get("ok") else 409, headers={"Cache-Control": "no-store"})
+        # Clients always authenticate to loopback, even before the first VM starts.
+        return JSONResponse(
+            {"ok": True, "code": "key", "scope": "local", "key": control.local_key, "base": cfg.page_url + "v1"},
+            headers={"Cache-Control": "no-store"},
+        )
 
     @app.post("/control/quit")
     async def control_quit() -> JSONResponse:
@@ -589,14 +656,23 @@ def create_app(
             else None
         )
 
-        client = httpx.AsyncClient(timeout=httpx.Timeout(cfg.proxy_timeout_s, connect=30.0))
+        # Tests/embedders may run ASGI without a lifespan. They still own a bounded client.
+        pool = getattr(request.app.state, "upstream", None)
+        ephemeral = pool is None
+        client = pool if pool is not None else _inference_client(cfg)
         try:
             req = client.build_request(request.method, target_url, headers=fwd_headers, content=body)
+            req.headers.pop("cookie", None)  # Pool connections, never caller or backend cookies.
             resp = await client.send(req, stream=True)
-        except Exception as exc:
-            await client.aclose()
+        except asyncio.CancelledError:
+            if ephemeral:
+                await client.aclose()
+            raise
+        except httpx.HTTPError:
+            if ephemeral:
+                await client.aclose()
             return JSONResponse(
-                {"error": {"message": repr(exc), "type": "upstream_error"}},
+                {"error": {"message": "Upstream unavailable", "type": "upstream_error"}},
                 status_code=502,
                 headers={"Cache-Control": "no-store"},
             )
@@ -604,34 +680,21 @@ def create_app(
         resp_headers = {
             k: v
             for k, v in resp.headers.items()
-            if k.lower() not in ("content-length", "content-encoding", "transfer-encoding", "connection")
+            if k.lower() not in ("content-length", "content-encoding", "transfer-encoding", "connection", "set-cookie")
             and not k.lower().startswith("access-control-")
         }
         ctype = resp.headers.get("content-type") or ""
         if "text/event-stream" in ctype:
 
             async def stream_sse() -> AsyncIterator[bytes]:
-                lines = resp.aiter_lines()
-                first_line = asyncio.ensure_future(anext(lines, None))
                 try:
-                    while not first_line.done():
-                        done, _ = await asyncio.wait((first_line,), timeout=SSE_PREFILL_KEEPALIVE_S)
-                        if not done:
-                            yield b": waiting for inference\n\n"
-                    raw_line = first_line.result()
-                    while raw_line is not None:
-                        line_b = (raw_line + "\n").encode("utf-8")
-                        if meter is not None:
-                            meter.feed(line_b)
-                        yield line_b
-                        raw_line = await anext(lines, None)
+                    async with contextlib.aclosing(_sse_with_heartbeat(resp, meter)) as events:
+                        async for event in events:
+                            yield event
                 finally:
-                    if not first_line.done():
-                        first_line.cancel()
-                        with contextlib.suppress(asyncio.CancelledError):
-                            await first_line
                     await resp.aclose()
-                    await client.aclose()
+                    if ephemeral:
+                        await client.aclose()
                     measured = meter.result() if meter is not None else None
                     if measured:
                         control.note_metrics(measured, epoch=request_epoch)
@@ -640,9 +703,16 @@ def create_app(
 
         try:
             data = await resp.aread()
+        except httpx.HTTPError:
+            return JSONResponse(
+                {"error": {"message": "Upstream body interrupted", "type": "upstream_error"}},
+                status_code=502,
+                headers={"Cache-Control": "no-store"},
+            )
         finally:
             await resp.aclose()
-            await client.aclose()
+            if ephemeral:
+                await client.aclose()
         if meter is not None:
             meter.whole(data)
             measured = meter.result()
@@ -664,7 +734,7 @@ def create_app(
                 with contextlib.suppress(ValueError, TypeError):
                     payload = json.loads(body)
                     if isinstance(payload, dict):
-                        status = control.status()
+                        status = control.inference_snapshot()
                         model = status["live_model"] if status["stage"] == "ready" else None
                         if path.endswith("/chat/completions") or (payload.get("model") == QWEN4_ALIAS and _is_qwen4(model)):
                             if model:

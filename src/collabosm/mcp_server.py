@@ -12,6 +12,8 @@ from mcp.server import MCPServer
 from mcp_types import ToolAnnotations
 from starlette.responses import JSONResponse
 
+from collabosm.local_access import local_identity
+
 
 class ControlClient:
     def __init__(self, base: str, state_dir: Path, transport: Any = None) -> None:
@@ -21,7 +23,7 @@ class ControlClient:
         self.base, self.state_dir, self.transport = base.rstrip('/'), state_dir, transport
 
     def key(self) -> str:
-        return (self.state_dir / 'local-key').read_text().strip()
+        return local_identity(self.state_dir, create=False)
 
     async def call(self, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
         async with httpx.AsyncClient(base_url=self.base, transport=self.transport, trust_env=False,
@@ -61,15 +63,16 @@ def create_mcp(client: ControlClient) -> MCPServer:
 
     @mcp.tool(annotations=change)
     async def runtime_apply(model: str, overrides: dict[str, Any] | None = None,
-                            confirm: bool = False, gpu: str = 'l4') -> dict[str, Any]:
+                            confirm: bool = False, gpu: str = 'l4', force_restart: bool = False) -> dict[str, Any]:
         """Preview/apply model and runtime knobs. Reuse the allocated GPU; no new recipe is created.
 
-        With confirm=False returns the cost and impact. confirm=True restarts only the model
-        on an existing allocation, or starts billing a new GPU when no allocation exists.
+        Preview reports cost and impact. Confirm reuses an identical live runtime. Changing
+        a profile or setting force_restart reloads the model. A new GPU starts billing.
         Example model: qwen4-35b-a3b-orca-33g or qwen4-35b-a3b-orca-w4a16-vllm.
         """
         return await client.call('/control/runtime/apply', {'model': model, 'overrides': overrides,
-                                                          'confirm': confirm, 'gpu': gpu})
+                                                          'confirm': confirm, 'gpu': gpu,
+                                                          **({'force_restart': True} if force_restart else {})})
 
     @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=True))
     async def runtime_stop() -> dict[str, Any]:
