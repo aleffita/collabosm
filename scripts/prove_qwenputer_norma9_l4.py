@@ -5,9 +5,9 @@ a host carry loop. This script does not dispatch the three custom CUDA kernels.
 """
 
 import os
-import tempfile
 import re
 import subprocess
+import tempfile
 import time
 
 KERNEL_PATH = os.path.join(
