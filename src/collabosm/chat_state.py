@@ -6,6 +6,8 @@ import json
 import re
 import secrets
 import sqlite3
+import threading
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from uuid import UUID
@@ -17,19 +19,40 @@ from collabosm.config import ASSETS_DIR
 
 LIMIT = 96 * 1024 * 1024
 COOKIE = "collabosm-drafts"
-PROTOCOL = "1.1"
+PROTOCOL = "1.2"
+
+
+_revision_lock = threading.Lock()
+_revision = ""
+_next_check = 0.0
+
+
+def _ui_revision():
+    global _revision, _next_check
+    # Avoid six cross-filesystem reads per status request per open tab on WSL.
+    if time.monotonic() < _next_check or not _revision_lock.acquire(blocking=False):
+        return _revision
+    try:
+        digest = hashlib.sha256(PROTOCOL.encode())
+        for name in ("control.js", "control.css", "shell.html", "live-chat.js", "drafts.js"):
+            digest.update((ASSETS_DIR / name).read_bytes())
+        digest.update(Path(__file__).with_name("live_chat.py").read_bytes())
+        _revision = digest.hexdigest()[:20]
+    except OSError:
+        # A transient file-share error must not sign out the UI or trigger a reload.
+        pass
+    finally:
+        _next_check = time.monotonic() + 8
+        _revision_lock.release()
+    return _revision
 
 
 def manifest():
-    digest = hashlib.sha256(PROTOCOL.encode())
-    for name in ("control.js", "control.css", "shell.html", "live-chat.js", "drafts.js"):
-        digest.update((ASSETS_DIR / name).read_bytes())
-    digest.update(Path(__file__).with_name("live_chat.py").read_bytes())
     return {
-        "version": PROTOCOL, "min_client_major": 1, "ui": digest.hexdigest()[:20],
+        "version": PROTOCOL, "min_client_major": 1, "ui": _ui_revision(),
         "discovery": "/.well-known/collabosm", "mcp": "/control/chat/mcp",
         "sse": "/control/chat/legacy/sse", "transport": "streamable-http",
-        "capabilities": ["room_sse", "resume_last_event_id", "drafts", "typing", "turn_receipts", "chat_join", "chat_read", "chat_send"],
+        "capabilities": ["chat_claim", "chat_wait", "room_sse", "resume_last_event_id", "drafts", "typing", "turn_receipts", "chat_join", "chat_read", "chat_send"],
         "events": "/control/live/{thread}/events",
         "events_auth": "Bearer", "resume_header": "Last-Event-ID", "rpc": "/control/live/{thread}/turns",
         "upgrade": {"compatible": "refresh_tools", "incompatible": "reconnect_and_discover",
@@ -62,6 +85,8 @@ class Storage:
                 CREATE TABLE IF NOT EXISTS receipts(
                     room TEXT, id TEXT, digest TEXT, state TEXT,
                     PRIMARY KEY(room,id));
+                CREATE TABLE IF NOT EXISTS claims(
+                    room TEXT, session TEXT, member TEXT, PRIMARY KEY(room,session), UNIQUE(room,member));
                 CREATE TABLE IF NOT EXISTS profiles(
                     room TEXT, id TEXT, name TEXT, color TEXT, PRIMARY KEY(room,id));
             """)
@@ -110,10 +135,17 @@ class Storage:
         with self.db() as db:
             return db.execute("SELECT id,name,color FROM profiles WHERE room=?", (str(room),)).fetchall()
 
-    def join(self, room, ident, member):
+    def claims(self, room):
+        with self.db() as db:
+            return {UUID(session): UUID(mid) for session, mid in db.execute(
+                "SELECT session,member FROM claims WHERE room=?", (str(room),))}
+
+    def join(self, room, ident, member, session=None):
         with self.db() as db:
             db.execute("INSERT INTO profiles VALUES(?,?,?,?)",
                        (str(room), str(ident), member.name, member.color))
+            if session:
+                db.execute("INSERT INTO claims VALUES(?,?,?)", (str(room), str(session), str(ident)))
 
 
 def install_state(app: FastAPI, storage: Storage):

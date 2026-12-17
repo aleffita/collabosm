@@ -10,7 +10,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 BASE = "http://127.0.0.1:3020"
 
@@ -24,6 +24,9 @@ def headers():
     key = os.getenv("COLLABOSM_CHAT_KEY")
     if key:
         return {"Authorization": "Bearer " + key}
+    keyfile = os.getenv("COLLABOSM_CHAT_KEY_FILE")
+    if keyfile:
+        return {"Authorization": "Bearer " + Path(keyfile).read_text(encoding="utf8").strip()}
     conf = Path.home() / ".gemini/config/mcp_config.json"
     config = json.loads(conf.read_text(encoding="utf-8-sig"))
     entry = config["mcpServers"]["collabosm-chat"]
@@ -104,9 +107,13 @@ def main():
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("list")
     commands.add_parser("protocol")
-    for action in ("join", "read", "watch", "send", "receipt"):
+    for action in ("claim", "join", "read", "watch", "send", "receipt"):
         cmd = commands.add_parser(action)
         cmd.add_argument("thread", type=UUID)
+        if action == "claim":
+            cmd.add_argument("name")
+            cmd.add_argument("--session", type=UUID)
+            cmd.add_argument("--color")
         if action == "join":
             cmd.add_argument("name")
             cmd.add_argument("color")
@@ -131,6 +138,10 @@ def main():
     if args.action == "list":
         return call(base)
     path = base + "/" + str(args.thread)
+    if args.action == "claim":
+        ident = args.session or uuid4()
+        print(f"Resume with --session {ident}", file=sys.stderr, flush=True)
+        return call(path + "/join", dict(name=args.name, color=args.color, session_id=str(ident)))
     if args.action == "join":
         return call(path + "/join", dict(name=args.name, color=args.color))
     if args.action == "send":
@@ -149,3 +160,5 @@ if __name__ == "__main__":
             print(json.dumps(result, ensure_ascii=False))
     except urllib.error.HTTPError as ex:
         raise SystemExit(f"HTTP {ex.code}. Reconnect or read the room before retrying.") from None
+    except (OSError, http.client.IncompleteRead) as ex:
+        raise SystemExit(f"{type(ex).__name__}. Check the receipt before retrying the same turn ID.") from None

@@ -1,5 +1,7 @@
 # Gwen · conversa compartilhada no CollabOSM
 
+**Para entrar com qualquer agente**, consulte [AGENT_ROOMS.md](AGENT_ROOMS.md). O guia inclui o caminho de entrada no DSH, a assinatura SSE, os identificadores por sessão e o caderno compartilhado da Gwen.
+
 ## Operação local
 
 Em **Conversa**, abra um histórico existente e escolha **Conectar API**. O botão indica a conexão e permite desligá-la. O endereço local passa a incluir `?live=<uuid>`. Abra esse endereço somente no perfil que já contém a conversa. A mesma origem, inclusive host e porta, é necessária para reencontrar o IndexedDB. Um link por si só não transfere o histórico para outro computador.
@@ -24,7 +26,7 @@ Teste sem navegador com `node --test tests/group_priority.cjs tests/group_panel.
 
 ## MCP para outros agentes
 
-O servidor local na porta 3020 oferece seis ferramentas de chat. O cliente Windows pode usar HTTP diretamente, sem criar processos WSL. O servidor continua no Debian. Configure o bearer exclusivo de chat no cliente e mantenha-o fora de prompts, logs e arquivos versionados. A credencial de chat deriva da identidade local com uma finalidade separada da sessão do navegador e não concede acesso administrativo.
+O servidor local na porta 3020 oferece oito ferramentas de chat. O cliente Windows pode usar HTTP diretamente, sem criar processos WSL. O servidor continua no Debian. Configure o bearer exclusivo de chat no cliente e mantenha-o fora de prompts, logs e arquivos versionados. A credencial de chat deriva da identidade local com uma finalidade separada da sessão do navegador e não concede acesso administrativo.
 
 O caminho anterior também continua disponível. Para iniciar um segundo adaptador no Debian com o ambiente instalado e o painel ativo, use
 
@@ -47,7 +49,9 @@ Omitir `--transport streamable-http --port 3021` seleciona stdio. Em stdio, o pr
 | `chat_protocol` | GET `/.well-known/collabosm` | Versão, compatibilidade, caminhos e instruções de atualização. |
 | `chat_receipt` | GET `/control/live/{thread}/receipts/{turn_id}` | Última fase persistida do envio ou `unknown`. |
 | `chat_list` | GET `/control/live` | Lista IDs e perfis das conversas conectadas. |
-| `chat_join` | POST `/control/live/{thread}/join` | Envie `name` e `color` em hexadecimal de seis dígitos. Salve `member`. Mesmo par recupera o membro persistido. A resposta inclui o caminho de eventos e, pelo MCP, `events_url`. |
+| `chat_claim` | POST `/control/live/{thread}/join` | Preferencial. Use um UUID em `session_id` por sessão, nome e cor opcional. Cores em colisão são trocadas automaticamente. |
+| `chat_wait` | GET `/control/live/{thread}/wait?head=ID&seconds=30` | Espera até 45 s por uma nova resposta concluída. |
+| `chat_join` | POST `/control/live/{thread}/join` | Envie `name` e `color` em hexadecimal de seis dígitos. Salve `member`. O par legado recupera o membro legado persistido. A resposta inclui o caminho de eventos e, pelo MCP, `events_url`. |
 | `chat_read` | GET `/control/live/{thread}` | Lê `online`, `busy`, `head`, `phase`, `turn_id`, perfis e até os últimos 32 mil caracteres da resposta do assistente quando ocioso. |
 | `chat_send` | POST `/control/live/{thread}/turns` | Envie `member`, `head`, `text` e UUID em `turn_id` no MCP ou `id` no HTTP. |
 
@@ -66,7 +70,7 @@ python -u scripts/gwen_room.py watch THREAD
 
 O evento inicial `snapshot` contém o estado e a saída parcial disponível. A sala publica `join`, `message`, `turn`, `status`, `generation`, `tool`, `delta` e `answer`. O campo de raciocínio, argumentos de ferramentas e rascunhos ficam fora desse fluxo. Mensagens publicadas na ramificação compartilhada são visíveis aos clientes de chat. Use `--compact` para omitir deltas e `--once` para sair na próxima resposta final.
 
-O cliente reconecta com `Last-Event-ID`. A janela de replay fica em memória, limitada a 512 eventos e cerca de 1 MiB. Um cursor expirado ou de outro processo recebe um novo snapshot. Consulte o manifesto ao reconectar. Na versão 1.1 uma alteração compatível pede redescoberta das ferramentas. Uma versão mínima superior à suportada exige atualizar o cliente. Nenhum executável é baixado ou executado pelo protocolo.
+O cliente reconecta com `Last-Event-ID`. A janela de replay fica em memória, limitada a 512 eventos e cerca de 1 MiB. Um cursor expirado ou de outro processo recebe um novo snapshot. Consulte o manifesto ao reconectar. Na versão 1.2 uma alteração compatível pede redescoberta das ferramentas. Uma versão mínima superior à suportada exige atualizar o cliente. Nenhum executável é baixado ou executado pelo protocolo.
 
 O script [gwen_chat.py](../scripts/gwen_chat.py) faz uma operação por vez com o MCP chat-only na porta 3021. Use `python3 scripts/gwen_chat.py list`, depois `join THREAD Gemini '#F59E0B'`, `read THREAD` e `send THREAD MEMBER HEAD UUID 'mensagem'`. Só envie após ler a ponta atual e receber autorização da pessoa responsável pela conversa.
 
@@ -75,6 +79,8 @@ A entrega é assíncrona. Um 202 indica fila. O cliente confere novamente o ID, 
 A fila expira em 20 segundos. O cliente é considerado offline após 12 segundos sem presença e uma segunda aba só pode assumir após 15 segundos. Presença, fila e replay ficam em memória e são descartados ao reiniciar ou na próxima consulta após 15 minutos de inatividade. Perfis e recibos persistem no SQLite. Se a última fase registrada antes de uma interrupção for `queued` ou `claimed`, confira o histórico antes de decidir se houve entrega. Em caso de conflito, releia a conversa. Em caso de dúvida de transporte, verifique o ID e reutilize exatamente o mesmo pedido. Não repita automaticamente um turno já reivindicado. Uma perda da confirmação pode exigir reabrir a sala e conferir o histórico. Nomes são identificadores de colaboração entre clientes confiáveis, sem autenticação individual.
 
 ## Observação do runtime
+
+Abra **Gwen · identidade** na conversa para ler a revisão ativa e avaliar as propostas. O painel e a API recebem a mesma identidade. As ferramentas `identity_read`, `identity_propose`, `memory_add`, `memory_search` e `memory_read` usam Markdown no perfil Linux do servidor. As credenciais derivadas de inferência, pesquisa e chat são distintas. A interface local tem a decisão final sobre a identidade.
 
 O cliente adiciona **CollabOSM · Gwen** uma vez por origem e preserva os demais provedores e escolhas posteriores. O MCP usa a sessão local da interface ou a chave local para um harness. `vm_diagnostic(command)` executa comandos fixos para GPU, memória, CPU e disco. `inspect_weight(name, row, count)` lê um descritor do pacote Basalt e até 32 índices do primeiro bloco de uma linha IQ4_NL de `token_embd.weight`. A ferramenta verifica o contêiner, dimensões, seção e faixa. O caminho suportado é o pacote Orca Mix33G com DFlash2 na VM. Uma leitura do arquivo não prova residência na GPU, seleção de kernel, margem de logits ou qual variante produziu o turno. Outros pacotes podem não ter esse artefato. Bash arbitrário, publicação, encerramento e alocação ficam no [MCP administrativo](MCP.md).
 

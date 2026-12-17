@@ -24,6 +24,7 @@ from collabosm.chat_state import Storage, install_state, manifest, profile_cooki
 from collabosm.commands import VMCommands
 from collabosm.config import ASSETS_DIR, ICONS_DIR, SHELL_HTML, UPSTREAM_DIR, ServerSettings
 from collabosm.control import ControlPlane
+from collabosm.gwen_identity import Notebook, apply_identity
 from collabosm.gwen_mcp import research_mcp
 from collabosm.live_chat import BUNDLE, install_chat, webui_bundle
 from collabosm.mcp_server import ControlClient, create_mcp
@@ -421,7 +422,8 @@ def create_app(
 ) -> FastAPI:
     cfg = settings or control.settings
     commands = VMCommands(control)
-    research = research_mcp(commands)
+    notebook = Notebook()
+    research = research_mcp(commands, notebook)
     tools_app = research.streamable_http_app(stateless_http=True)
     tools_app.mount("/legacy", research.sse_app())
 
@@ -443,6 +445,8 @@ def create_app(
     browser_session = hmac.digest(control.local_key.encode(), b"collabosm/browser/v1", "sha256").hex()
     storage = Storage(control.state_dir)
     chat_key = hmac.digest(control.local_key.encode(), b"collabosm/chat/v1", "sha256").hex()
+    research_key = hmac.digest(control.local_key.encode(), b"collabosm/research/v1", "sha256").hex()
+    inference_key = hmac.digest(control.local_key.encode(), b"collabosm/inference/v1", "sha256").hex()
     install_state(app, storage)
     install_chat(app, browser_session, control.local_key, storage, chat_key)
     client = ControlClient(f"http://127.0.0.1:{cfg.port}", control.state_dir, httpx.ASGITransport(app=app))
@@ -503,19 +507,25 @@ def create_app(
             supplied = request.headers.get("authorization", "").encode()
             if not secrets.compare_digest(supplied, ("Bearer " + chat_key).encode()):
                 return JSONResponse({"error": "unauthorized"}, status_code=401)
+        if request.url.path.startswith("/control/identity") and (
+            request.headers.get("sec-fetch-site") != "same-origin" or
+            not secrets.compare_digest(request.cookies.get("collabosm-session", "").encode(), browser_session.encode())
+        ):
+            return JSONResponse({"error": "Browser session required"}, status_code=401)
         if request.url.path.startswith("/control/gwen"):
             bearer = request.headers.get("authorization", "").encode()
             cookie = request.cookies.get("collabosm-session", "").encode()
             ui = (request.headers.get("sec-fetch-site") == "same-origin" and
                   secrets.compare_digest(cookie, browser_session.encode()))
-            if not ui and not secrets.compare_digest(bearer, ("Bearer " + control.local_key).encode()):
+            if not ui and not any(secrets.compare_digest(bearer, ("Bearer " + key).encode())
+                                  for key in (control.local_key, research_key)):
                 return JSONResponse({"error": "unauthorized"}, status_code=401)
         if request.url.path.startswith("/control/commands"):
             token = request.headers.get("authorization", "").removeprefix("Bearer ")
             if not secrets.compare_digest(token, control.local_key):
                 return JSONResponse({"ok": False, "code": "unauthorized"}, status_code=401)
         response = await call_next(request)
-        if request.url.path.startswith(("/control/live", "/control/gwen/", "/control/chat", "/control/drafts")):
+        if request.url.path.startswith(("/control/live", "/control/gwen/", "/control/chat", "/control/drafts", "/control/identity")):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -524,6 +534,19 @@ def create_app(
     @app.get("/healthz")
     async def healthz() -> JSONResponse:
         return JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
+
+    @app.get("/control/identity")
+    def identity_panel():
+        return {**notebook.identity(), "proposals": notebook.pending()}
+
+    @app.post("/control/identity/{ident}")
+    def identity_decision(ident: UUID, decision: dict[str, StrictBool]):
+        if set(decision) != {"approve"}:
+            return JSONResponse({"error": "Decision required"}, status_code=422)
+        try:
+            return notebook.decide(ident, decision["approve"])
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=409)
 
     @app.get("/control/status")
     def control_status(request: Request) -> JSONResponse:
@@ -697,7 +720,9 @@ def create_app(
     async def _proxy(request: Request, body: bytes | None = None) -> Response:
         supplied = request.headers.get("authorization", "").removeprefix("Bearer ")
         browser_ok = secrets.compare_digest(request.cookies.get("collabosm-session", ""), browser_session)
-        if not browser_ok and not secrets.compare_digest(supplied, control.local_key):
+        scoped = (request.url.path in ("/v1/chat/completions", "/v1/responses", "/v1/models", "/models")
+                  and secrets.compare_digest(supplied.encode(), inference_key.encode()))
+        if not browser_ok and not scoped and not secrets.compare_digest(supplied.encode(), control.local_key.encode()):
             return JSONResponse({"error": {"message": "Invalid local API key", "type": "authentication_error"}},
                                 status_code=401, headers={"Cache-Control": "no-store"})
         live = control.backend_base()
@@ -831,6 +856,8 @@ def create_app(
                         if path.endswith("/chat/completions") or (payload.get("model") in (QWEN4_ALIAS, GWEN) and _is_qwen4(model)):
                             if model:
                                 payload["model"] = model
+                            if _is_qwen4(payload.get("model")) or (model and (status.get("runtime_configuration") or {}).get("ENGINE") == "basalt-qwen4"):
+                                apply_identity(payload, path.endswith("/responses"), notebook.identity()["identity"])
                             control.note_outgoing_model(payload.get("model"))
                             runtime = status.get("runtime_configuration") or {}
                             tools = payload.get("tools")

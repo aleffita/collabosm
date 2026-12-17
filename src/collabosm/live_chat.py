@@ -1,11 +1,14 @@
 """A short-lived mailbox for a single opted-in WebUI branch. No history database."""
 from __future__ import annotations
 
+import asyncio
+import colorsys
+import contextlib
 import hashlib
 import secrets
 import time
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -63,6 +66,29 @@ class Member(BaseModel):
     color: str = Field(pattern="^#[0-9a-fA-F]{6}$")
 
 
+class Claim(BaseModel):
+    name: str = Field(pattern=r"^[\p{L}\p{N}][\p{L}\p{N} _.-]{0,31}$")
+    color: str | None = Field(default=None, pattern="^#[0-9a-fA-F]{6}$")
+    session_id: UUID | None = None
+
+
+def display(member):
+    return {**member.model_dump(), "handle": member.name + "#" + member.color[1:5].upper()}
+
+
+def distinct_color(members, wanted):
+    taken = {"#FF14", "#2F6F", *(m.color[:5].upper() for m in members)}
+    for choice in (wanted, "#38BDF8", "#F59E0B", "#A78BFA", "#34D399", "#FB7185", "#FACC15", "#C084FC"):
+        if choice and choice[:5].upper() not in taken:
+            return choice.upper()
+    for i in range(512):
+        rgb = colorsys.hsv_to_rgb(i * 0.61803398875 % 1, .55, .98)
+        color = "#" + "".join(f"{round(c * 255):02X}" for c in rgb)
+        if color[:5] not in taken:
+            return color
+    raise HTTPException(429, "Room palette exhausted")
+
+
 class Turn(BaseModel):
     member: UUID
     id: UUID
@@ -74,6 +100,9 @@ class Thread:
     def __init__(self, tab: UUID, room: UUID, storage: Storage):
         self.room, self.storage, self.feed = room, storage, Feed()
         self.last_post = ""
+        self.latest = None
+        self.claims = storage.claims(room)
+        self.context_request = None
         self.members: dict[UUID, Member] = {}
         self.members.update({UUID(mid): Member(name=n, color=c) for mid, n, c in storage.members(room)})
         self.tab = tab
@@ -85,12 +114,12 @@ class Thread:
         self.queued = 0.0
 
     def snapshot(self):
-        return {**self.state, "members": list(self.members_payload()), "phase": self.phase,
+        return {**self.state, "latest_message": self.latest, "members": list(self.members_payload()), "phase": self.phase,
                 "online": time.monotonic() - self.updated < 12, "turn_id": str(next(reversed(self.seen), "")) or None,
                 "protocol": PROTOCOL, "events": f"/control/live/{self.room}/events"}
 
     def members_payload(self):
-        return [m.model_dump() for m in self.members.values()]
+        return [display(m) for m in self.members.values()]
 
     def transition(self, state):
         self.phase = state
@@ -137,14 +166,15 @@ class Thread:
         previous = self.state
         self.state = p.model_dump(exclude={"tab", "finished", "outcome", "posted", "speaker", "posted_id"})
         if p.posted_id and p.posted_id != self.last_post:
+            self.latest = {"id": p.posted_id, "speaker": p.speaker, "text": p.posted}
             if self.last_post:
-                self.feed.emit("message", {"id": p.posted_id, "speaker": p.speaker, "text": p.posted})
+                self.feed.emit("message", self.latest)
             self.last_post = p.posted_id
         if self.turn and self.phase == "claimed" and p.finished == self.turn.id:
             self.transition(p.outcome or "failed")
             self.turn = None
         if previous != self.state:
-            self.feed.emit("status", {k: v for k, v in self.snapshot().items() if k != "text"})
+            self.feed.emit("status", {k: v for k, v in self.snapshot().items() if k not in ("text", "latest_message")})
             if p.text and p.role == "assistant" and not p.busy and (
                     p.text != previous.get("text") or p.head != previous.get("head")):
                 self.feed.preview = ""
@@ -155,7 +185,7 @@ class Thread:
                 self.turn = None
             else:
                 self.transition("claimed")
-                return {"turn": self.turn, "author": self.members[self.turn.member]}
+                return {"turn": self.turn, "author": display(self.members[self.turn.member])}
         return {}
 
 
@@ -181,34 +211,47 @@ def install_chat(app: FastAPI, cookie: str, key: str, storage: Storage, chat_key
     @app.get("/control/live")
     async def rooms(request: Request):
         guard(request)
-        return {"protocol": PROTOCOL, "discovery": "/.well-known/collabosm", "rooms": [{"thread": tid, "busy": t.state.get("busy"), "members": list(t.members.values())}
+        return {"protocol": PROTOCOL, "discovery": "/.well-known/collabosm", "rooms": [{"thread": tid, "busy": t.state.get("busy"), "members": t.members_payload()}
                           for tid, t in threads.items() if time.monotonic() - t.updated < 12]}
 
     @app.post("/control/live/{thread}/join")
-    async def join(thread: UUID, member: Member, request: Request):
-        from uuid import uuid4
-
+    async def join(thread: UUID, member: Claim, request: Request):
         guard(request)
         t = threads.get(thread)
         if not t or time.monotonic() - t.updated >= 12:
             raise HTTPException(409, "Open the live conversation first")
         extra = {"events": f"/control/live/{thread}/events", "protocol": PROTOCOL,
                  "discovery": "/.well-known/collabosm", "resume": "Last-Event-ID"}
-        name = member.name.strip().casefold()
-        if name in ("alefita", "gwen", "system", "assistant", "user", "tool"):
+        session = member.session_id
+        if session is None and not member.color:
+            session = uuid4()
+        if session:
+            extra["session_id"] = session
+            if session in t.claims:
+                mid = t.claims[session]
+                return {**extra, "member": mid, "profile": display(t.members[mid])}
+        name = member.name.strip()
+        if name.casefold() in ("alefita", "system", "assistant", "user", "tool"):
             raise HTTPException(409, "Reserved name")
-        for mid, other in t.members.items():
-            if other == member:
-                return {**extra, "member": mid, "profile": other}
-            if name == other.name.strip().casefold() or member.color.lower() == other.color.lower():
-                raise HTTPException(409, "Name or color already in use")
-        if len(t.members) >= 32:
+        # A v1.1 caller has only a name/color tuple. Never reuse a claimed session for that tuple.
+        if not session:
+            for mid, other in t.members.items():
+                if (other.name == name and other.color.upper() == member.color.upper()
+                        and mid not in t.claims.values()):
+                    return {**extra, "member": mid, "profile": display(other)}
+        color = distinct_color(t.members.values(), member.color)
+        if not session and color != member.color.upper():
+            raise HTTPException(409, "Color occupied. Use chat_claim for automatic assignment.")
+        if len(t.members) >= 128:
             raise HTTPException(429, "Member limit")
+        profile = Member(name=name, color=color if session else member.color)
         mid = uuid4()
-        storage.join(thread, mid, member)
-        t.members[mid] = member
-        t.feed.emit("join", member.model_dump())
-        return {**extra, "member": mid, "profile": member}
+        storage.join(thread, mid, profile, session)
+        t.members[mid] = profile
+        if session:
+            t.claims[session] = mid
+        t.feed.emit("join", display(profile))
+        return {**extra, "member": mid, "profile": display(profile)}
 
     @app.get("/control/live/{thread}/events")
     async def events(thread: UUID, request: Request):
@@ -232,7 +275,55 @@ def install_chat(app: FastAPI, cookie: str, key: str, storage: Storage, chat_key
             raise HTTPException(429, "Too many threads")
         if thread not in threads:
             threads[thread] = Thread(presence.tab, thread, storage)
-        return threads[thread].poll(presence)
+        t = threads[thread]
+        answer = t.poll(presence)
+        if t.context_request and not answer and not presence.busy:
+            return {"context_request": t.context_request[0]}
+        return answer
+
+    @app.get("/control/live/{thread}/context")
+    async def context(thread: UUID, request: Request):
+        guard(request)
+        if not secrets.compare_digest(request.headers.get("authorization", "").encode(), ("Bearer " + key).encode()):
+            raise HTTPException(403, "Operator only")
+        t = threads.get(thread)
+        if not t or t.context_request or time.monotonic() - t.updated >= 12:
+            raise HTTPException(409, "Room unavailable")
+        pending = asyncio.get_running_loop().create_future()
+        t.context_request = (uuid4(), pending)
+        try:
+            return await asyncio.wait_for(pending, 12)
+        except TimeoutError:
+            raise HTTPException(408, "No idle tab") from None
+        finally:
+            t.context_request = None
+
+    @app.post("/control/live/{thread}/context/{nonce}")
+    async def context_response(thread: UUID, nonce: UUID, request: Request, tab: UUID, messages: list[dict[str, str]]):
+        guard(request, True)
+        t = threads.get(thread)
+        if not t or t.tab != tab or not t.context_request or t.context_request[0] != nonce or t.context_request[1].done():
+            raise HTTPException(409, "No matching request")
+        t.context_request[1].set_result([{"role": m["role"], "text": m["text"][:6000]} for m in messages[-8:]
+                                         if m.get("role") in ("assistant", "user") and m.get("text")])
+        return {"ok": True}
+
+    @app.get("/control/live/{thread}/wait")
+    async def wait_answer(thread: UUID, request: Request, head: str, seconds: int = 30):
+        guard(request)
+        t = threads.get(thread)
+        if not t:
+            raise HTTPException(404, "Room offline")
+        end = time.monotonic() + min(max(seconds, 1), 45)
+        while True:
+            t.expire()
+            state = t.snapshot()
+            changed = (state.get("head") != head and state.get("role") == "assistant" and not state.get("busy")
+                       and state["phase"] not in ("queued", "claimed"))
+            if changed or not state["online"] or time.monotonic() >= end:
+                return {**state, "changed": changed}
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(t.feed.signal.wait(), min(12, end - time.monotonic()))
 
     @app.get("/control/live/{thread}")
     async def status(thread: UUID, request: Request):

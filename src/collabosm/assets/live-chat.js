@@ -16,7 +16,7 @@ function gwenLabel(node, msg, assistant) {
   const signed = !assistant && !msg.collabosmMember && /^Astra here[.,] /.test(msg.content || "");
   const who = assistant ? {name: model, color: "#2F6F6F"} :
     msg.collabosmMember || (signed ? {name: "Astra", color: "#a78bfa"} : gwenHuman());
-  node.dataset.speaker = String(who.name).slice(0, 48);
+  node.dataset.speaker = String(who.handle || who.name).slice(0, 48);
   node.dataset.localHuman = String(!assistant && !msg.collabosmMember && !signed);
   node.dataset.side = assistant ? "model" : "person";
   node.style.setProperty("--speaker-color", /^#[0-9a-f]{6}$/i.test(who.color) ? who.color : "#a78bfa");
@@ -136,7 +136,7 @@ function gwenFloor(doc, room, bus, now = () => performance.now()) {
       jl.isRunning(thread) || Qr.resources.hasAttachments;
     const tool = Qr.getServers().some(s => s.url === url && s.enabled);
     const user = gt.activeMessages.findLast?.(m => m.role === "user" && !m.isSynthetic);
-    const speaker = user?.collabosmMember?.name || (typeof gwenHuman === "function" ? gwenHuman().name : "");
+    const speaker = user?.collabosmMember?.handle || user?.collabosmMember?.name || (typeof gwenHuman === "function" ? gwenHuman().name : "");
     return {tab, posted_id:user?.id || "", posted:String(user?.content || "").slice(-16032), speaker,
       head: String(last.id), role: typing ? "typing" : last.role, busy, tool,
       text: !busy && last.role === Tr.ASSISTANT ? String(last.content || "").slice(-32000) : ""};
@@ -146,7 +146,7 @@ function gwenFloor(doc, room, bus, now = () => performance.now()) {
     let outcome = "failed";
     try {
       const identity = {...author, member: turn.member, turn: turn.id};
-      await An.sendMessage("[" + author.name + "] " + turn.text, [], identity);
+      await An.sendMessage("[" + (author.handle || author.name) + "] " + turn.text, [], identity);
       const last = gt.activeMessages.at(-1);
       if (gt.activeConversation?.id === thread && last?.role === Tr.ASSISTANT &&
           last.content && String(last.id) !== turn.head && !An.errorDialogState)
@@ -171,7 +171,13 @@ function gwenFloor(doc, room, bus, now = () => performance.now()) {
         body: JSON.stringify({...state, ...result}), cache: "no-store"
       });
       if (!r.ok) return;
-      const {turn, author} = await r.json();
+      const {turn, author, context_request} = await r.json();
+      if (context_request && thread === target && snapshot()?.head === state.head && !snapshot()?.busy) {
+        const messages = gt.activeMessages.filter(m => !m.isSynthetic && ["user","assistant"].includes(m.role))
+          .slice(-8).map(m => ({role:m.role, text:String(m.content || "").replace(/<think>[\s\S]*?<\/think>/gi,"").slice(0,6000)}));
+        await fetch("/control/live/"+target+"/context/"+encodeURIComponent(context_request)+"?tab="+tab,
+          {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(messages)});
+      }
       online = true;
       result = {};
       if (turn) {

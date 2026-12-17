@@ -625,6 +625,7 @@ function render() {
   conversation.hidden = !showChat;
   if ($("live-toggle")) $("live-toggle").hidden = !showChat || !live();
   if ($("chat-profile")) $("chat-profile").hidden = !showChat;
+  if ($("gwen-panel")) $("gwen-panel").hidden = !showChat;
   if (!showChat && $("draft-state")) $("draft-state").hidden = true;
   if (showChat) {
     if (live() && !conversation.querySelector("iframe")) {
@@ -980,6 +981,49 @@ document.addEventListener("change", (event) => {
   save();
   render();
 });
+const identityDialog = $("identity-dialog");
+async function reviewIdentity() {
+  const node = $("identity-content");
+  node.textContent = "Carregando…";
+  try {
+    const r = await fetch("/control/identity", {cache:"no-store"});
+    if (!r.ok) throw Error();
+    const data = await r.json();
+    node.innerHTML = '<p class="identity-meta">Em uso · ' + esc(data.revision.slice(0,10)) +
+      ' · ' + data.proposals.length + ' proposta(s)</p><p>Compartilhada entre o painel e a API. As alterações valem a partir da próxima solicitação.</p>';
+    const block = document.createElement("div");
+    block.className = "identity-text";
+    block.textContent = data.identity;
+    node.append(block);
+    for (const p of data.proposals) {
+      const row = document.createElement("details");
+      row.innerHTML = '<summary>Proposta · ' + esc(p.date.slice(0,10)) + ' · ' + esc(p.reason) +
+        '</summary><div class="identity-text"></div><footer><button class="quiet">Recusar</button>' +
+        '<button class="primary">Aprovar nova identidade</button></footer>';
+      row.querySelector(".identity-text").textContent = p.identity;
+      row.querySelectorAll("button").forEach((button,i)=>{
+        if (i && p.revision !== data.revision) {
+          button.disabled = true;
+          button.textContent = "Versão anterior";
+        }
+        button.onclick = async()=>{
+          if (!window.confirm(i ? "Aplicar esta proposta a todas as instâncias da Gwen?" : "Arquivar sem aplicar?")) return;
+          button.disabled = true;
+          try {
+            const result = await fetch("/control/identity/"+encodeURIComponent(p.id),{
+              method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({approve:!!i})
+            });
+            if (!result.ok) throw Error();
+            await reviewIdentity();
+          } catch {button.disabled=false; toast("Não foi possível confirmar. Confira a versão atual.");}
+        };
+      });
+      node.append(row);
+    }
+  } catch {node.textContent = "Identidade indisponível. Confira a sessão local e tente novamente.";}
+}
+$("gwen-panel")?.addEventListener("click",()=>{identityDialog.showModal();void reviewIdentity();});
+$("identity-close")?.addEventListener("click",()=>identityDialog.close());
 const profileDialog = $("profile-dialog");
 function paintProfile() {
   let person = {name: "Alefita", color: "#ff1493"};

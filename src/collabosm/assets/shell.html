@@ -18,6 +18,7 @@
         <a href="/shell?panel=keys" data-nav="keys">Acesso</a>
         <button data-nav="chat">Conversa</button>
         <button id="live-toggle" hidden>Conectar API</button>
+        <button id="gwen-panel" hidden aria-haspopup="dialog">Gwen · identidade</button>
         <button id="chat-profile" hidden title="Editar meu nome e cor">Alefita</button>
       </nav>
       <div class="account">
@@ -38,6 +39,11 @@
       aria-label="Conversa"
       hidden
     ></section>
+    <dialog id="identity-dialog" aria-labelledby="identity-heading">
+      <header><h2 id="identity-heading">Identidade da Gwen</h2>
+        <button id="identity-close" class="quiet">Fechar</button></header>
+      <div id="identity-content"></div>
+    </dialog>
     <dialog id="profile-dialog">
       <form method="dialog" id="profile-form">
         <h2>Meu perfil na conversa</h2>

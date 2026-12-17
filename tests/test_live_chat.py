@@ -30,7 +30,7 @@ def test_live_turn(make_control):
         assert c.post(live + "/turns", json=turn, headers=auth).status_code == 202
         assert c.post(live + "/turns", json=turn, headers=auth).json()["duplicate"]
         assert c.post(live + "/poll", json={**state, "tab": str(uuid4())}).status_code == 409
-        assert c.post(live + "/poll", json=state).json() == {"turn": turn, "author": profile}
+        assert c.post(live + "/poll", json=state).json() == {"turn": turn, "author": {**profile, "handle": "Astra#A78B"}}
         assert c.post(live + "/poll", json=state).json() == {}
         state.update(finished=turn["id"], outcome="completed", head="new", text="Hello")
         assert c.post(live + "/poll", json=state).json() == {}
@@ -51,5 +51,7 @@ def test_research_tools(make_control):
             response = c.post(path, json=body, headers={**headers, **auth})
             assert response.status_code == 200, response.text
             data = next(line[6:] for line in response.text.splitlines() if line.startswith("data: "))
-            assert {t["name"] for t in json.loads(data)["result"]["tools"]} == {"vm_diagnostic", "inspect_weight"}
+            assert {t["name"] for t in json.loads(data)["result"]["tools"]} == {
+                "vm_diagnostic", "inspect_weight", "memory_search", "memory_read", "memory_add",
+                "identity_read", "identity_propose"}
             assert cp.local_key not in response.text

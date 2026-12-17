@@ -1100,3 +1100,12 @@ code {
     flex-wrap: wrap;
   }
 }
+#identity-dialog {width:min(760px,94vw);max-height:86vh;overflow:auto;padding:0 26px 24px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:18px}
+#identity-dialog::backdrop {background:#0009}
+#identity-dialog header,#identity-dialog footer {display:flex;align-items:center;justify-content:space-between;gap:12px}
+#identity-dialog header {position:sticky;top:0;background:var(--panel);padding:14px 0;border-bottom:1px solid var(--line)}
+#identity-dialog h2 {font-size:19px;margin:0}
+#identity-content {line-height:1.55;font-size:14px;overflow-wrap:anywhere}
+#identity-content .identity-meta {color:#55cbc4}
+#identity-content .identity-text {white-space:pre-wrap;font-size:15px;line-height:1.65;margin:16px 0}
+#identity-content summary {color:#f3b966;cursor:pointer;padding:12px 0;border-top:1px solid var(--line)}

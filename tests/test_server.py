@@ -266,7 +266,9 @@ def test_qwen4_alias_serves_models_and_responses(make_control, monkeypatch, mult
         if request.url.path == "/v1/models":
             return httpx.Response(200, json={"data": [{"id": model, "capabilities": ["video"]}]})
         assert request.url.path == "/v1/responses"
-        assert json.loads(request.content) == {**request_body, "model": model}
+        sent = json.loads(request.content)
+        assert "Gwen" in sent.pop("instructions")
+        assert sent == {**request_body, "model": model}
         return httpx.Response(200, json={"id": "resp-test", "model": model})
 
     transport = httpx.MockTransport(upstream)
