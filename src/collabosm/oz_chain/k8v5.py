@@ -92,8 +92,8 @@ def interval_read(
             lo[j] += (a if t >= 0 else b) * t
             hi[j] += (b if t >= 0 else a) * t
     return tuple(
-        (nearest(l, lower if l < 0 else upper), nearest(h, upper if h < 0 else lower))
-        for l, h in zip(lo, hi, strict=True)
+        (nearest(lower_bound, lower if lower_bound < 0 else upper), nearest(h, upper if h < 0 else lower))
+        for lower_bound, h in zip(lo, hi, strict=True)
     )
 
 
@@ -103,8 +103,8 @@ def certified_read(
     """Return certified nearest-even components. Refuse an ambiguous last bit."""
     for bits in levels:
         intervals = interval_read(rows, scale, bits)
-        if all(l == h for l, h in intervals):
-            return tuple(l for l, _ in intervals), bits
+        if all(lower_bound == h for lower_bound, h in intervals):
+            return tuple(lower_bound for lower_bound, _ in intervals), bits
     raise ArithmeticError("insufficient precision for unique rounding")
 
 

@@ -83,8 +83,8 @@ def enclose(
     low: list[int], high: list[int], error: int, zl: int, zh: int, unit: int
 ) -> tuple[int, ...] | None:
     out = []
-    for l, h in zip(low, high, strict=True):
-        a, b = l - error, h + error
+    for lower_bound, h in zip(low, high, strict=True):
+        a, b = lower_bound - error, h + error
         left = nearest(a, (zl if a < 0 else zh) * unit)
         right = nearest(b, (zh if b < 0 else zl) * unit)
         if left != right:
@@ -117,15 +117,15 @@ def delayed(
     for bits in levels:
         schedule, zl, zh, error = [], 0, 0, 0
         for x in rows:
-            l, h = bounds(top - x.score, scale, bits)
-            zl += l
+            lower_bound, h = bounds(top - x.score, scale, bits)
+            zl += lower_bound
             zh += h
             impact = h * x.radius
             error += impact
-            schedule.append((impact, x.index, l, h, x.radius))
+            schedule.append((impact, x.index, lower_bound, h, x.radius))
         schedule.sort(reverse=True)
         low, high = [0] * 256, [0] * 256
-        for i, (impact, j, l, h, radius) in enumerate(schedule, 1):
+        for i, (impact, j, lower_bound, h, radius) in enumerate(schedule, 1):
             if j not in loaded:
                 loaded[j] = lookup(j)
             v = loaded[j]
@@ -133,8 +133,8 @@ def delayed(
                 raise ValueError("invalid value extent or untrusted sidecar")
             error -= impact
             for d, c in enumerate(v):
-                low[d] += (l if c >= 0 else h) * c
-                high[d] += (h if c >= 0 else l) * c
+                low[d] += (lower_bound if c >= 0 else h) * c
+                high[d] += (h if c >= 0 else lower_bound) * c
             if i % block == 0 or i == len(rows):
                 ans = enclose(low, high, error, zl, zh, 1 << (24 - fraction))
                 if ans is not None:
