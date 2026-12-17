@@ -314,3 +314,28 @@ def test_burst_pins_thinking_only_when_requested(monkeypatch, seed):
     for r in result["requests"]:
         assert r["sha256"] == hashlib.sha256(b"ab").hexdigest()
         assert r["tokens"] == 2
+
+
+def test_policy_receipt_recomputes_pairs_and_rejects_counter_drift():
+    import json
+
+    from scripts.check_oz_policy_receipt import DEFAULT, verify
+
+    def load():
+        return json.loads(DEFAULT.read_text(encoding="utf-8"))
+
+    data = load()
+    results = verify(data)
+    assert results[0]["a"]["tokens"] == results[0]["b"]["tokens"] == 3968
+    assert results[1]["text_differences"] == 35
+    data["vm"]["a"][0]["requests"][0]["lane"] = 1
+    with pytest.raises(ValueError, match="lane"):
+        verify(data)
+    data = load()
+    data["vm"]["b"][0]["windows"]["mode"] = 1
+    with pytest.raises(ValueError, match="mode"):
+        verify(data)
+    data = load()
+    data["vm96_seed"]["a"].pop()
+    with pytest.raises(ValueError, match="incomplete burst sequence"):
+        verify(data)
