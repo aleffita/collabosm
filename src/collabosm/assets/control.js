@@ -477,7 +477,7 @@ function wizard() {
           )
     }</div></details><div class="notice">Este é o perfil configurado. Carregamento, contexto efetivamente disponível e desempenho são verificados na sessão; estimativas não recebem selo de medição.</div>`;
   if (step === 3)
-    body = `<div class="eyebrow">VOCÊ CONTROLA A ALOCAÇÃO</div><h1>Uma falha não leva sua VM.</h1><p class="intro">Defina o que acontece durante a sessão. Recuperação, publicação e liberação são decisões separadas.</p><div class="settings">${setting("Se a inicialização falhar", "Preservar permite ajustar e tentar novamente na mesma alocação.", `<select class="field" id="failure-policy"><option value="preserve" ${state.on_start_failure === "preserve" ? "selected" : ""}>Preservar a VM</option><option value="release_created" ${state.on_start_failure === "release_created" ? "selected" : ""}>Liberar VM criada aqui</option></select>`)}${setting("Conexão local", "SSH multiplexado. O endereço e a chave do seu harness continuam iguais.", badge("SSH · loopback", "positive"))}${setting("Publicar via Cloudflare", "Opcional. Chaves próprias, rotacionadas a cada novo túnel.", `<input type="checkbox" class="switch" aria-label="Publicar via Cloudflare" id="public-policy" ${state.public_tunnel ? "checked" : ""}>`)}${setting("Limite de consumo", "Teto em compute units para a fonte de consumo selecionada.", `<input class="field number" id="budget-policy" aria-label="Orçamento em CU" type="number" min="1" value="${state.budget_cu}">`)}${setting("Saldo no início da rodada", "Preencha para usar o consumo medido pelo Colab. Com o campo vazio, o limite usa o histórico local estimado.", `<input class="field number" id="budget-start-balance" aria-label="Saldo inicial em CU" type="number" min="0" step="0.01" value="${state.budget_start_balance_cu ?? ""}">`)}${setting("Manter a VM alocada", "A cobrança continua entre usos. O orçamento e a duração máxima continuam valendo.", `<input type="checkbox" class="switch" aria-label="Manter a VM alocada" id="warm-policy" ${state.keep_warm ? "checked" : ""}>`)}${setting("Inatividade", "Minutos sem uso até a liberação automática quando a opção acima estiver desligada.", `<input class="field number" id="idle-policy" aria-label="Inatividade em minutos" type="number" min="1" value="${state.idle_stop_min}">`)}</div><div class="notice">A chave local é persistente. A publicação pública usa outra geração de credenciais e pode falhar sem derrubar o acesso por SSH.</div>`;
+    body = `<div class="eyebrow">VOCÊ CONTROLA A ALOCAÇÃO</div><h1>Uma falha não leva sua VM.</h1><p class="intro">Defina o que acontece durante a sessão. Recuperação, publicação e liberação são decisões separadas.</p><div class="settings">${setting("Se a inicialização falhar", "Preservar permite ajustar e tentar novamente na mesma alocação.", `<select class="field" id="failure-policy"><option value="preserve" ${state.on_start_failure === "preserve" ? "selected" : ""}>Preservar a VM</option><option value="release_created" ${state.on_start_failure === "release_created" ? "selected" : ""}>Liberar VM criada aqui</option></select>`)}${setting("Conexão local", "SSH multiplexado. O endereço e a chave do seu harness continuam iguais.", badge("SSH · loopback", "positive"))}${setting("Publicar via Cloudflare", "Opcional. Chaves próprias, rotacionadas a cada novo túnel.", `<input type="checkbox" class="switch" aria-label="Publicar via Cloudflare" id="public-policy" ${state.public_tunnel ? "checked" : ""}>`)}${setting("Limite de consumo", "No serviço contínuo, o valor é uma referência para acompanhar o uso.", `<input class="field number" id="budget-policy" aria-label="Orçamento em CU" type="number" min="1" value="${state.budget_cu}">`)}${setting("Saldo no início da rodada", "Preencha para usar o consumo medido pelo Colab. Com o campo vazio, o limite usa o histórico local estimado.", `<input class="field number" id="budget-start-balance" aria-label="Saldo inicial em CU" type="number" min="0" step="0.01" value="${state.budget_start_balance_cu ?? ""}">`)}${setting("Manter a VM alocada", "Sem o serviço contínuo, os limites de orçamento e duração continuam valendo.", `<input type="checkbox" class="switch" aria-label="Manter a VM alocada" id="warm-policy" ${state.keep_warm ? "checked" : ""}>`)}${setting("Inatividade", "Minutos sem uso até a liberação automática quando a opção acima estiver desligada.", `<input class="field number" id="idle-policy" aria-label="Inatividade em minutos" type="number" min="1" value="${state.idle_stop_min}">`)}</div><div class="notice">A chave local é persistente. A publicação pública usa outra geração de credenciais e pode falhar sem derrubar o acesso por SSH.</div>`;
   if (step === 4) {
     const w = review?.warning;
     body = `<h1>Revise sua sessão</h1><p class="intro">${replacing ? "A VM atual será liberada e seus arquivos locais serão descartados. O Colab tentará alocar a GPU escolhida após confirmar a liberação." : w?.resume_runtime ? "O Colab vai retomar a inicialização nesta VM, preservando o progresso disponível." : w?.reuse_runtime ? "Este perfil já está em execução. O modelo e o cache permanecem na memória." : state.allocation ? "A VM e seus arquivos serão preservados. O runtime atual será reiniciado com o perfil escolhido." : "A cobrança começa ao iniciar a alocação."}</p><div class="review-head">${badge(isBasalt() ? "Basalt-Ada" : isStrata() ? "Strata" : r.engine)}${badge(contextLabel(w?.context ?? cfg.context))}${badge(state.on_start_failure === "preserve" ? "VM preservada em falhas" : "Liberação automática configurada")}</div>${[
@@ -624,7 +624,8 @@ function render() {
   app.hidden = showChat;
   conversation.hidden = !showChat;
   if ($("live-toggle")) $("live-toggle").hidden = !showChat || !live();
-  if ($("chat-profile")) $("chat-profile").hidden = !showChat;
+  if ($("invite-open")) $("invite-open").hidden = !(showChat && sharedThread && sharedThread === visibleThread);
+  renderRoomBar();
 
   if (!showChat && $("draft-state")) $("draft-state").hidden = true;
   if (showChat) {
@@ -1175,29 +1176,129 @@ if (identityDialog) {
     button.onclick=()=>view(button.dataset.gwenView);
   $("gwen-panel").onclick=()=>{identityDialog.showModal();void view("identity");};
 }
+let workers=[],workersDeadline=0;
+function renderRoomBar(){
+  const service=$("gwen-service"),work=$("gwen-working"),bar=$("gwen-live-info");
+  if(!service || !work || !bar || !state || !document.body)return;
+  let message="";
+  if(state.renewal){
+    const phase=state.renewal.phase;
+    const steps={requesting:"Solicitando outra GPU ao Colab",uploading:"Enviando o ambiente",bootstrapping:"Preparando o runtime",loading:"Carregando a Gwen"};
+    const waits={checking:"Conferindo a alocação",lost:"A VM foi encerrada pelo provedor",budget:"Aguardando saldo disponível no Colab",colab_setup:"Confira o login do Colab",reconcile:"Conferindo cobranças antes de solicitar outra GPU",budget_balance_pending:"Aguardando o saldo do Colab"};
+    const wait=Math.max(0,Math.ceil(state.renewal.retry_at-Date.now()/1000));
+    message=(steps[state.stage] || waits[phase] || "Recuperando a sessão")+
+      (steps[state.stage]?" · "+Math.round(state.progress || 0)+"%":wait?" · nova consulta em "+wait+"s":"")+
+      " · Seu chat continua aqui.";
+  }else if(state.continuous && state.stage==="ready" && state.link?.ok===false)
+    message="Reconectando ao runtime · Conferindo a VM antes de pedir outra.";
+  else if(state.restored_at && Date.now()/1000-state.restored_at < 240)
+    message="Gwen disponível · A primeira resposta pode levar mais tempo para processar o histórico.";
+  else if(state.continuous && state.cu_left===0)
+    message="Referência de CU alcançada · Serviço contínuo ativo. A cobrança continua.";
+  service.textContent=message;
+  if(Date.now()>workersDeadline || view!=="chat" || sharedThread!==visibleThread)workers=[];
+  work.replaceChildren();
+  for(const w of workers){
+    const label=document.createElement("span");
+    label.textContent=(w.kind==="human"?w.name:w.handle)+" · "+w.status;
+    if(/^#[0-9a-f]{6}$/i.test(w.color))label.style.setProperty("--person",w.color);
+    work.append(label);
+  }
+  bar.hidden=!message && !workers.length;
+  document.body.style?.setProperty("--room-bar",bar.hidden?"0px":bar.offsetHeight+"px");
+}
+let inviteRoom, invitePath, links;
+$("invite-open").onclick=async()=>{
+  if(!sharedThread||sharedThread!==visibleThread)return;
+  const target=inviteRoom=sharedThread;
+  const dialog=$("invite-dialog"),note=$("invite-help");
+  links=null;
+  $("invite-copy").value="";
+  $("invite-copy").hidden=$("invite-watch").hidden=$("invite-join").hidden=true;
+  $("invite-cloud").hidden=false;
+  $("invite-local").disabled=$("invite-cloud").disabled=true;
+  note.textContent="Preparando convite…";dialog.showModal();
+  try{
+    const r=await fetch("/control/live/"+target+"/invite",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+    if(!r.ok||target!==sharedThread)throw Error();
+    invitePath=(await r.json()).path;
+    $("invite-local").disabled=$("invite-cloud").disabled=false;
+    note.textContent="Gere links temporários para convidar outras pessoas pela internet. Compartilhe apenas com quem você confia.";
+  }catch{note.textContent="Reconecte a conversa à API para gerar um convite.";}
+};
+$("invite-close").onclick=()=>$("invite-dialog").close();
+$("invite-local").onclick=()=>window.open(invitePath,"_blank","noopener,noreferrer");
+$("invite-cloud").onclick=async()=>{
+  const room=inviteRoom,note=$("invite-help");
+  $("invite-cloud").disabled=true;
+  note.textContent="Abrindo um túnel exclusivo para convidados…";
+  try{
+    const r=await fetch("/control/live/"+room+"/share",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+    if(!r.ok)throw Error();
+    if(room!==inviteRoom)return;
+    links=await r.json();
+    $("invite-watch").hidden=$("invite-join").hidden=false;
+    $("invite-cloud").hidden=true;
+    note.textContent="O endereço pode levar alguns segundos para abrir. Mantenha a sala conectada. Quem participa pode enviar mensagens à Gwen e acionar suas ferramentas.";
+  }catch{
+    note.textContent="Não foi possível abrir o túnel. Confira a conexão com a sala e a Cloudflare e tente novamente.";
+  }finally{$("invite-cloud").disabled=false;}
+};
+for (const mode of ["watch","join"]) $("invite-"+mode).onclick=async()=>{
+  const field=$("invite-copy");
+  field.hidden=true;
+  try{
+    await navigator.clipboard.writeText(links[mode]);
+    $("invite-help").textContent=mode==="watch"?"Link de leitura copiado. Mantenha esta aba aberta.":"Link de participação copiado. Compartilhe apenas com quem você confia e mantenha esta aba aberta.";
+  }catch{
+    field.value=links[mode];field.hidden=false;field.select();$("invite-help").textContent="Copie o endereço selecionado.";
+  }
+};
+$("invite-revoke").onclick=async()=>{
+  if(!inviteRoom)return;
+  const r=await fetch("/control/live/"+inviteRoom+"/invite?revoke=true",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+  if(r.ok){links=invitePath=null;$("invite-dialog").close();toast("Acesso dos convidados encerrado.");}
+  else $("invite-help").textContent="Falha ao encerrar o acesso. Tente de novo.";
+};
 const profileDialog = $("profile-dialog");
-function paintProfile() {
-  let person = {name: "Alefita", color: "#ff1493"};
-  try {
-    const saved = JSON.parse(localStorage.getItem("collabosm.profile") || "{}");
-    if (saved.name && /^#[0-9a-f]{6}$/i.test(saved.color)) person = saved;
-  } catch {}
-  $("chat-profile").textContent = person.name;
-  $("chat-profile").style.color = person.color;
-  $("profile-name").value = person.name;
-  $("profile-color").value = person.color;
+function paintProfile(){
+  let person;
+  try{person=JSON.parse(localStorage.getItem("collabosm.profile")||"null");}catch{}
+  if(!person?.name || !/^#[0-9a-f]{6}$/i.test(person.color)){
+    // Migrate the original operator profile only in browsers that used the previous release.
+    const migrated=localStorage.getItem("collabosm-gwen-local-configured")==="1";
+    person={name:migrated?"Alefita":"Pessoa",color:"#FF1493"};
+    try{localStorage.setItem("collabosm.profile",JSON.stringify(person));}catch{}
+  }
+  $("chat-profile").textContent=person.name+" ⚙";
+  $("chat-profile").style.color=person.color;
+  $("profile-name").value=person.name;
+  $("profile-color").value=person.color;
+  $("profile-continuous").checked=!!state?.continuous;
+  $("profile-note").textContent="";
 }
 if (profileDialog) {
   paintProfile();
-  $("chat-profile").addEventListener("click", () => { paintProfile(); profileDialog.showModal(); });
-  $("profile-form").addEventListener("submit", event => {
-    const name = $("profile-name").value.trim();
-    if (!name) { event.preventDefault(); return; }
-    localStorage.setItem("collabosm.profile", JSON.stringify({name, color: $("profile-color").value}));
-    paintProfile();
+  $("chat-profile").onclick=()=>{paintProfile();profileDialog.showModal();};
+  $("profile-form").addEventListener("submit",async event=>{
+    event.preventDefault();
+    const name=$("profile-name").value.trim(),color=$("profile-color").value;
+    const note=$("profile-note");
+    if(!/^[\p{L}\p{N}][\p{L}\p{N} _.-]{0,31}$/u.test(name)){
+      note.textContent="Escolha um nome de até 32 caracteres com letras ou números.";return;
+    }
+    if(color.slice(0,5).toUpperCase()==="#2F6F"){note.textContent="Essa cor identifica a Gwen. Escolha outra.";return;}
+    const continuous=$("profile-continuous").checked;
+    if(continuous!==!!state?.continuous){
+      const result=await post("/control/preferences",{continuous});
+      if(!result?.ok){note.textContent="Aguarde a operação atual terminar para mudar a política.";return;}
+      state.continuous=continuous;
+    }
+    localStorage.setItem("collabosm.profile",JSON.stringify({name,color}));
+    paintProfile();profileDialog.close();
   });
-  $("profile-cancel").addEventListener("click", () => profileDialog.close());
-  window.addEventListener("storage", e => { if (e.key === "collabosm.profile") paintProfile(); });
+  $("profile-cancel").onclick=()=>profileDialog.close();
+  window.addEventListener("storage",e=>{if(e.key==="collabosm.profile"&&!profileDialog.open)paintProfile();});
 }
 const toggle = $("live-toggle");
 const chatFrame = () => $("conversation").querySelector("iframe")?.contentWindow;
@@ -1220,9 +1321,16 @@ window.addEventListener("message", event => {
       node.hideTimer = setTimeout(()=>node.hidden=true,2300);
     return;
   }
+  if(event.data?.kind==="gwen-profile-color" && sharedThread && event.data.thread===sharedThread){
+    paintProfile();toast("Sua cor estava em uso. Escolhemos outra para esta conversa.");return;
+  }
+  if(event.data?.kind==="gwen-activity" && sharedThread && event.data.thread===sharedThread){
+    workers=event.data.working||[];workersDeadline=Date.now()+5200;renderRoomBar();return;
+  }
   if (event.data?.kind !== "collabosm-thread") return;
   visibleThread = event.data.id;
   const on = sharedThread && sharedThread === visibleThread;
+  if ($("invite-open")) $("invite-open").hidden = !(view==="chat" && on);
   if (!toggle) return;
   toggle.textContent = on && event.data.typing ? "Sua vez · agentes em espera" :
     on ? (event.data.online ? "API conectada · desligar" : "API aguardando · desligar") : "Conectar API";

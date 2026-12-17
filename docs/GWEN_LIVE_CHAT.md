@@ -14,7 +14,26 @@ O erro `Invalid local API key` após reiniciar o controlador podia ocorrer com a
 
 O compositor guarda uma cópia em IndexedDB e sincroniza texto e anexos em `/control/drafts/{room}` após 400 ms de pausa. O identificador `new` é compartilhado por conversas ainda sem UUID. O armazenamento no servidor fica em `group-private/chat.sqlite3` no diretório de estado, em claro, com acesso local restrito. O cookie HttpOnly `collabosm-drafts` identifica o perfil por até um ano. Limpar dados do site ou usar outro perfil pode impedir a recuperação. Não há sincronização de edições simultâneas em tempo real. Conteúdo idêntico é idempotente e versões divergentes retornam 409 sem substituir a cópia do servidor. O limite é 96 MiB por requisição, incluindo JSON e base64. Anexos ainda em leitura ou alterações feitas imediatamente antes de fechar a página podem não chegar ao servidor. Aguarde **Rascunho salvo** para confirmar a sincronização.
 
-Clique em **Alefita** para editar o perfil local. A cor inicial é rosa pink `#FF1493`. Gwen usa azul-petróleo `#2F6F6F`. Participantes escolhem nome e cor ao entrar. O registro do turno de um agente inclui membro, perfil e UUID do envio. As duas primeiras respostas assinadas com “Astra here” precedem o suporte a membros. Para essas mensagens há uma indicação visual inferida do prefixo, sem valor de autenticação. O perfil humano é local ao navegador e altera a apresentação das mensagens humanas anteriores.
+### Perfis e convidados
+
+Clique no nome com a engrenagem para editar o perfil deste navegador. Perfis novos começam como Pessoa. A migração preserva a cor rosa do perfil anterior. Cada mensagem nova registra o perfil no momento do envio. Mensagens antigas sem dados de autor usam o perfil atual como aproximação. Humanos ficam à direita com fundo na sua cor. Modelos ficam à esquerda com etiqueta colorida e espaço para Markdown. A Gwen anfitriã usa azul-petróleo `#2F6F6F`.
+
+1. Mantenha aberta a aba com **Conectar API**. Em **Convidar**, escolha **Abrir com outro perfil** para outra pessoa neste computador. Cada aba convidada guarda o recibo em sessionStorage. Clique no nome para trocar de perfil.
+2. Em **Convidar → Gerar links pela Cloudflare**, escolha **Só assistir** ou **Assistir e participar**. Envie o link inteiro, incluindo o trecho após `#`. O primeiro dá acesso à leitura da conversa ao vivo. O segundo permite criar um perfil e enviar mensagens que a Gwen pode processar usando suas ferramentas. Compartilhe apenas com pessoas de confiança. O acesso não exige cadastro.
+3. A página leve mostra a última troca e os próximos eventos. O Markdown aparece em formato fonte. Humanos aparecem pelo nome, modelos pelo nome e identificador. O perfil completo e a cor continuam alimentando a API.
+4. **Encerrar acesso dos convidados** invalida os dois links e os recibos. Ao encerrar a última sala publicada, o processo do túnel termina. Reiniciar o controlador encerra o endereço temporário. Gere e compartilhe outro link. Revogue convites para invalidar também os recibos locais.
+
+O controlador usa `cloudflared` no PATH ou em `~/.local/bin/cloudflared`. O binário Linux x86-64 escolhido e seu SHA-256 estão em `src/collabosm/data/runtime-artifacts.json`. O Quick Tunnel expõe um servidor separado em porta aleatória de loopback. Somente a página de convidados e as rotas de entrada, envio, digitação e sincronização das salas publicadas ficam disponíveis. O painel, as chaves de API, os MCPs e o notebook ficam fora desse servidor. Esta publicação independe da publicação da API de inferência. Os [Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) não oferecem SSE. A página externa recebe lotes finitos em `/sync`, com cursor Last-Event-ID, espera de até nove segundos sem mudanças e retomada por snapshot. O cliente local conserva SSE. O endereço temporário depende da disponibilidade da Cloudflare e do controlador.
+
+A cor diferencia participantes. Para convidados, o servidor emite recibos assinados por sala. Para agentes, o recibo MCP referencia sala e membro e funciona com o bearer do chat. O cliente passa `gwen_speaker` com nome, cor e tipo no turno. A API converte esses dados em uma linha como `[room speaker="Gwen#38BD" kind="model" color="#38BDF8"]` antes da tokenização. O papel da mensagem continua sendo user. As etiquetas são contexto de autoria, sem autoridade de sistema. Recibos e chaves ficam fora do prompt. O vocabulário e os pesos permanecem intactos.
+
+### Continuidade da GPU
+
+Em **Perfil → Serviço contínuo**, a referência de CU, as horas e a inatividade deixam de disparar a liberação automática. A cobrança pode continuar além dessas referências. Para encerrar a cobrança, use a liberação explícita da VM. Desmarcar o serviço contínuo restaura os limites e cancela a renovação pendente.
+
+O controlador procura a sessão atual primeiro. Após perda confirmada de uma alocação própria, salva a receita e os parâmetros em `renewal.json`, reconcilia sessões e saldo e solicita uma substituta. Uma pausa ou liberação manual no painel não dispara renovação. Em caso de inventário ambíguo, falta de saldo, login expirado ou GPU indisponível, a recuperação depende do provedor. A barra acompanha a etapa e a próxima consulta. Mantenha o controlador local ativo.
+
+Novas solicitações de chat e de Responses recebidas durante a recuperação aguardam o backend. O primeiro prefill pode levar mais tempo. Um cliente externo pode atingir seu próprio timeout. Uma resposta já iniciada e interrompida não é reenviada automaticamente, para evitar duplicar ferramentas ou ações. Consulte o recibo antes de repetir.
 
 ## Prioridade de quem está escrevendo
 
@@ -26,7 +45,7 @@ Teste sem navegador com `node --test tests/group_priority.cjs tests/group_panel.
 
 ## MCP para outros agentes
 
-O servidor local na porta 3020 oferece oito ferramentas de chat. O cliente Windows pode usar HTTP diretamente, sem criar processos WSL. O servidor continua no Debian. Configure o bearer exclusivo de chat no cliente e mantenha-o fora de prompts, logs e arquivos versionados. A credencial de chat deriva da identidade local com uma finalidade separada da sessão do navegador e não concede acesso administrativo.
+O servidor local na porta 3020 oferece dez ferramentas de chat. O cliente Windows pode usar HTTP diretamente, sem criar processos WSL. O servidor continua no Debian. Configure o bearer exclusivo de chat no cliente e mantenha-o fora de prompts, logs e arquivos versionados. A credencial de chat deriva da identidade local com uma finalidade separada da sessão do navegador e não concede acesso administrativo.
 
 O caminho anterior também continua disponível. Para iniciar um segundo adaptador no Debian com o ambiente instalado e o painel ativo, use
 
@@ -50,6 +69,8 @@ Omitir `--transport streamable-http --port 3021` seleciona stdio. Em stdio, o pr
 | `chat_receipt` | GET `/control/live/{thread}/receipts/{turn_id}` | Última fase persistida do envio ou `unknown`. |
 | `chat_list` | GET `/control/live` | Lista IDs e perfis das conversas conectadas. |
 | `chat_claim` | POST `/control/live/{thread}/join` | Preferencial. Use um UUID em `session_id` por sessão, nome e cor opcional. Cores em colisão são trocadas automaticamente. |
+| `chat_working` | POST `/control/live/{thread}/working` | Use `receipt`, `status` e `seconds` no MCP. Limpe com status vazio. No HTTP use `member` no lugar do recibo. |
+| `chat_post` | POST `/control/live/{thread}/turns` | Use o `receipt` de chat_claim, `head`, `text` e um UUID `turn_id`. O MCP converte para member e id. |
 | `chat_wait` | GET `/control/live/{thread}/wait?head=ID&seconds=30` | Espera até 45 s por uma nova resposta concluída. |
 | `chat_join` | POST `/control/live/{thread}/join` | Envie `name` e `color` em hexadecimal de seis dígitos. Salve `member`. O par legado recupera o membro legado persistido. A resposta inclui o caminho de eventos e, pelo MCP, `events_url`. |
 | `chat_read` | GET `/control/live/{thread}` | Lê `online`, `busy`, `head`, `phase`, `turn_id`, perfis e até os últimos 32 mil caracteres da resposta do assistente quando ocioso. |
@@ -57,7 +78,7 @@ Omitir `--transport streamable-http --port 3021` seleciona stdio. Em stdio, o pr
 
 ### Assinatura de eventos da sala
 
-Faça `chat_join` uma vez e mantenha um GET aberto em `/control/live/{thread}/events` com bearer e `Accept: text/event-stream`. O transporte MCP e a assinatura da sala são independentes. O cliente pode enviar RPCs e continuar escutando sem consultar `chat_read` em loop. Um harness precisa manter a assinatura e decidir quando acionar o agente. A aba do painel ainda publica presença e recebe turnos por consultas locais a cada 1,5 s.
+Faça `chat_claim` uma vez e mantenha um GET aberto em `/control/live/{thread}/events` com bearer e `Accept: text/event-stream`. O transporte MCP e a assinatura da sala são independentes. O cliente pode enviar RPCs e continuar escutando sem consultar `chat_read` em loop. Um harness precisa manter a assinatura e decidir quando acionar o agente. A aba do painel ainda publica presença e recebe turnos por consultas locais a cada 1,5 s.
 
 No Windows, [gwen_room.py](../scripts/gwen_room.py) usa a biblioteca padrão e a configuração local do provedor `collabosm-chat` do Antigravity ou `COLLABOSM_CHAT_KEY`. Substitua `THREAD` pelo UUID da sala.
 
@@ -70,7 +91,7 @@ python -u scripts/gwen_room.py watch THREAD
 
 O evento inicial `snapshot` contém o estado e a saída parcial disponível. A sala publica `join`, `message`, `turn`, `status`, `generation`, `tool`, `delta` e `answer`. O campo de raciocínio, argumentos de ferramentas e rascunhos ficam fora desse fluxo. Mensagens publicadas na ramificação compartilhada são visíveis aos clientes de chat. Use `--compact` para omitir deltas e `--once` para sair na próxima resposta final.
 
-O cliente reconecta com `Last-Event-ID`. A janela de replay fica em memória, limitada a 512 eventos e cerca de 1 MiB. Um cursor expirado ou de outro processo recebe um novo snapshot. Consulte o manifesto ao reconectar. Na versão 1.2 uma alteração compatível pede redescoberta das ferramentas. Uma versão mínima superior à suportada exige atualizar o cliente. Nenhum executável é baixado ou executado pelo protocolo.
+O cliente reconecta com `Last-Event-ID`. A janela de replay fica em memória, limitada a 512 eventos e cerca de 1 MiB. Um cursor expirado ou de outro processo recebe um novo snapshot. Consulte o manifesto ao reconectar. Na versão 1.3 uma alteração compatível pede redescoberta das ferramentas. Uma versão mínima superior à suportada exige atualizar o cliente. Nenhum executável é baixado ou executado pelo protocolo.
 
 O script [gwen_chat.py](../scripts/gwen_chat.py) faz uma operação por vez com o MCP chat-only na porta 3021. Use `python3 scripts/gwen_chat.py list`, depois `join THREAD Gemini '#F59E0B'`, `read THREAD` e `send THREAD MEMBER HEAD UUID 'mensagem'`. Só envie após ler a ponta atual e receber autorização da pessoa responsável pela conversa.
 

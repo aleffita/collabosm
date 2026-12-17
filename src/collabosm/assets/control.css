@@ -1126,3 +1126,26 @@ code {
 .identity-editor {font:15px/1.55 "Segoe UI",sans-serif;min-height:160px;height:43vh;resize:vertical}
 .identity-editor:focus {outline:1px solid #55cbc4}
 #identity-message:not(:empty) {padding:12px 26px;background:var(--soft);color:var(--accent)}
+#gwen-live-info {display:flex;align-items:center;justify-content:center;gap:14px;background:#101b23;border-bottom:1px solid #24353e;padding:8px 18px;color:#aed9de;font-size:13px;max-height:104px;overflow:auto}
+#gwen-working {display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#gwen-working span {color:color-mix(in srgb,var(--person,#55cbc4) 80%,white);overflow-wrap:anywhere}
+#gwen-working span::before {display:inline-block;content:"";border-radius:50%;width:7px;height:7px;background:currentColor;margin-right:7px;animation:breathe 1.6s infinite}
+.chat-shell {height:calc(100dvh - 76px - var(--room-bar,0px))}
+#profile-dialog,#invite-dialog {max-width:min(94vw,490px);background:var(--panel);color:var(--text);border-radius:18px;border:1px solid var(--line);padding:24px}
+#invite-dialog::backdrop {background:#0009}
+#profile-dialog small,#invite-dialog p {color:var(--muted);line-height:1.5}
+#profile-dialog h2,#invite-dialog h2 {font-size:19px;margin:0}
+#profile-name {border-radius:8px;background:var(--bg);padding:10px;color:var(--text);border:1px solid var(--line)}
+#invite-dialog header {display:flex;align-items:center;justify-content:space-between}
+#invite-dialog button {margin-top:6px}
+#invite-revoke {color:var(--red)}
+#profile-note {color:var(--amber);margin:0}
+#profile-note:empty {display:none}
+
+.invite-options {display:grid;gap:6px}
+#invite-copy {width:100%;padding:9px;background:var(--bg);color:var(--text);border:1px solid var(--line)}
+@media(max-width:680px){
+  .chat-shell {height:calc(100dvh - 128px - var(--room-bar,0px))}
+  .topnav {justify-content:flex-start}
+  #gwen-live-info {padding:6px 10px;font-size:12px}
+}

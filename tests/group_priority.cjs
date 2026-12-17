@@ -92,5 +92,24 @@ test("Input racing an already claimed MCP request rejects it, with no replay",as
   assert.equal(x.sends.length,0);
   x.reply(()=>offer);
   await x.step();
-  assert.deepEqual(x.sends,["[Gemini] hello"]);
+  assert.deepEqual(x.sends,["hello"]);
+});
+
+test("Human labels have no suffix, model identifiers survive, only public fields enter inference",async()=>{
+  const ctx={document:{createElement:()=>({}),head:{append(){}}},
+    zn:{convertDbMessageToApiChatMessageData:async m=>({role:m.role,content:m.content})}};
+  vm.runInNewContext(source.slice(0,source.indexOf("function gwenFloor")),ctx);
+  const node={dataset:{},style:{setProperty(){}},setAttribute(){}};
+  for(const kind of ["human","model"]){
+    const m={role:"user",content:"**hello**",collabosmMember:{
+      name:"Chris",handle:"Chris#508A",kind,color:"#508A77",receipt:"private"}};
+    ctx.gwenLabel(node,m,false);
+    assert.equal(node.dataset.speaker,kind==="human"?"Chris":"Chris#508A");
+    assert.equal(node.dataset.side,kind==="human"?"person":"model");
+    const raw=await ctx.gwenApiMessage(m);
+    assert.equal(raw.content,"**hello**");
+    assert.equal(raw.gwen_speaker.kind,kind);
+    assert.equal(raw.gwen_speaker.color,"#508A77");
+    assert.ok(!JSON.stringify(raw).includes("private"));
+  }
 });

@@ -26,7 +26,7 @@ from collabosm.config import ASSETS_DIR, ICONS_DIR, SHELL_HTML, UPSTREAM_DIR, Se
 from collabosm.control import ControlPlane
 from collabosm.gwen_identity import Notebook, apply_identity
 from collabosm.gwen_mcp import research_mcp
-from collabosm.live_chat import BUNDLE, install_chat, webui_bundle
+from collabosm.live_chat import BUNDLE, attribute_messages, install_chat, webui_bundle
 from collabosm.mcp_server import ControlClient, create_mcp
 
 LOOPBACK_NAMES = ("127.0.0.1", "localhost", "::1", "testserver")
@@ -435,9 +435,10 @@ def create_app(
             try:
                 yield
             finally:
+                await instance.state.guest_tunnel.close()
                 instance.state.upstream = None
 
-    app = FastAPI(title="collabosm", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app = FastAPI(title="Gwen", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.control = control
     app.state.settings = cfg
     # A controller reload must not sign out open tabs. Use a separate
@@ -462,12 +463,15 @@ def create_app(
 
         async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
             tracked = scope["type"] == "http" and scope.get("method") == "POST" and scope.get("path", "").startswith("/v1/")
+            if tracked and scope["path"] in ("/v1/chat/completions", "/v1/responses") and control.recovering():
+                scope["gwen_waiting"] = True
+                tracked = False
             if tracked:
                 control.request_started()
             try:
                 await self.app(scope, receive, send)
             finally:
-                if tracked:
+                if tracked or scope.get("gwen_resumed"):
                     control.request_finished()
 
     app.add_middleware(InFlightRequests)
@@ -525,7 +529,7 @@ def create_app(
             if not secrets.compare_digest(token, control.local_key):
                 return JSONResponse({"ok": False, "code": "unauthorized"}, status_code=401)
         response = await call_next(request)
-        if request.url.path.startswith(("/control/live", "/control/gwen/", "/control/chat", "/control/drafts", "/control/identity")):
+        if request.url.path.startswith(("/control/live", "/control/gwen/", "/control/chat", "/control/drafts", "/control/identity", "/guest")):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -882,6 +886,13 @@ def create_app(
         body: bytes | None = None
         if request.method == "POST":
             body = await request.body()
+            if request.scope.get("gwen_waiting"):
+                while control.recovering():
+                    if await request.is_disconnected():
+                        return Response(status_code=499)
+                    await asyncio.sleep(1)
+                control.request_started()
+                request.scope["gwen_resumed"] = True
             path = request.url.path
             if body and path.endswith(("/chat/completions", "/responses")):
                 with contextlib.suppress(ValueError, TypeError):
@@ -892,6 +903,7 @@ def create_app(
                         if path.endswith("/chat/completions") or (payload.get("model") in (QWEN4_ALIAS, GWEN) and _is_qwen4(model)):
                             if model:
                                 payload["model"] = model
+                            attribute_messages(payload.get("input" if path.endswith("/responses") else "messages"))
                             if _is_qwen4(payload.get("model")) or (model and (status.get("runtime_configuration") or {}).get("ENGINE") == "basalt-qwen4"):
                                 apply_identity(payload, path.endswith("/responses"), notebook.identity()["identity"])
                             control.note_outgoing_model(payload.get("model"))

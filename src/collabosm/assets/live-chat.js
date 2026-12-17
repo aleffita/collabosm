@@ -1,60 +1,55 @@
-// Bound to the reviewed llama-ui build by live_chat.webui_bundle().
-// The UI persists attribution through its own message transaction.
+// Adapter for the pinned upstream WebUI. Receipts stay out of message history.
 let gwenStreamHeaders = () => ({});
 const gwenDisplay = name => /^qwen4(?:$|-)/i.test(name || "") ? "Gwen" : name;
 const gwenHuman = () => {
-  try {
-    const p = JSON.parse(localStorage.getItem("collabosm.profile") || "{}");
-    if (p.name && /^#[0-9a-f]{6}$/i.test(p.color)) return p;
-  } catch {}
-  return {name: "Alefita", color: "#ff1493"};
+  let p;
+  try { p=JSON.parse(localStorage.getItem("collabosm.profile") || "null"); } catch {}
+  if (!p?.name || !/^#[0-9a-f]{6}$/i.test(p.color)) p={name:"Pessoa",color:"#FF1493"};
+  return {kind:"human",local:true,name:p.name,color:p.color,handle:p.name+"#"+p.color.slice(1,5).toUpperCase()};
 };
-function gwenLabel(node, msg, assistant) {
-  const model = gwenDisplay(msg.model || cr.activeModelId || "Gwen");
-  // The two historical self-signed replies predate stored participant IDs.
-  // This cosmetic fallback never grants membership or permission.
-  const signed = !assistant && !msg.collabosmMember && /^Astra here[.,] /.test(msg.content || "");
-  const who = assistant ? {name: model, color: "#2F6F6F"} :
-    msg.collabosmMember || (signed ? {name: "Astra", color: "#a78bfa"} : gwenHuman());
-  node.dataset.speaker = String(who.handle || who.name).slice(0, 48);
-  node.dataset.localHuman = String(!assistant && !msg.collabosmMember && !signed);
-  node.dataset.side = assistant ? "model" : "person";
-  node.style.setProperty("--speaker-color", /^#[0-9a-f]{6}$/i.test(who.color) ? who.color : "#a78bfa");
-  node.setAttribute("aria-label", node.dataset.speaker + (signed ? " (self-signed)" : "") + " · message");
+function gwenIsAgent(msg) {
+  return msg.collabosmMember ? msg.collabosmMember.kind !== "human" : /^Astra here[.,] /.test(msg.content || "");
 }
-const groupStyle = document.createElement("style");
-groupStyle.textContent = `
-  [data-speaker]::before {
-    content: attr(data-speaker);
-    color: var(--speaker-color);
-    font: 700 13px/1.55 system-ui,sans-serif;
-    letter-spacing: .015em;
-    display: block;
-    width: max-content;
-    max-width: 100%;
-    padding: 2px 11px;
-    border-radius: 999px;
-    margin: 0 0 7px;
-    background: color-mix(in srgb, var(--speaker-color) 10%, transparent);
-    border: 1px solid color-mix(in srgb, var(--speaker-color) 26%, transparent);
-    align-self: flex-start;
-  }
-  [data-side="model"]::before { background: var(--speaker-color); color: white; }
-  [data-side="person"]::before { margin-left:auto; align-self:flex-end; }
-`;
-document.head.append(groupStyle);
-window.addEventListener("storage", e => {
-  if (e.key === "collabosm.profile") {
-    const p = gwenHuman();
-    for (const node of document.querySelectorAll('[data-local-human="true"]')) {
-      node.dataset.speaker = p.name;
-      node.style.setProperty("--speaker-color", p.color);
-      node.setAttribute("aria-label", p.name + " · message");
+function gwenClean(msg) {
+  const who=msg.collabosmMember;
+  const content=msg.content || "";
+  if (who && !who.kind && who.member) {
+    for (const label of [who.handle,who.name]) {
+      const signature="["+label+"] ";
+      if (label && content.startsWith(signature)) return content.slice(signature.length);
     }
   }
-});
-// An unsent draft never leaves the tab. Share only the room ID and a short
-// presence lease so a second tab editing the same conversation also has priority.
+  return content;
+}
+async function gwenApiMessage(msg) {
+  const wire=await zn.convertDbMessageToApiChatMessageData({...msg,content:gwenClean(msg)});
+  if (msg.role==="user" && !msg.isSynthetic) {
+    const who=msg.collabosmMember || (gwenIsAgent(msg) ? {name:"Astra",color:"#A78BFA"} : gwenHuman());
+    wire.gwen_speaker={name:who.name,color:who.color,kind:gwenIsAgent(msg)?"model":"human"};
+  }
+  return wire;
+}
+function gwenLabel(node,msg,assistant) {
+  const agent=assistant || gwenIsAgent(msg);
+  const who=assistant ? {name:gwenDisplay(msg.model||cr.activeModelId||"Gwen"),color:"#2F6F6F"} :
+    msg.collabosmMember || (agent ? {name:"Astra",color:"#A78BFA"} : gwenHuman());
+  node.dataset.speaker=String(agent ? who.handle || who.name : who.name).slice(0,48);
+  node.dataset.side=agent?"model":"person";
+  node.style.setProperty("--speaker-color",/^#[0-9a-f]{6}$/i.test(who.color)?who.color:"#A78BFA");
+  node.setAttribute("aria-label",node.dataset.speaker+" · message");
+}
+const groupStyle=document.createElement("style");
+groupStyle.textContent=`
+ [data-speaker]::before {content:attr(data-speaker);font:700 13px/1.55 system-ui,sans-serif;display:block;width:max-content;max-width:100%;padding:2px 11px;border-radius:999px;margin:0 0 7px;align-self:flex-start;color:color-mix(in srgb,var(--speaker-color) 75%,white);background:color-mix(in srgb,var(--speaker-color) 14%,transparent);border:1px solid color-mix(in srgb,var(--speaker-color) 33%,transparent)}
+ [data-side=model].chat-message-user {align-items:flex-start!important; width:100%}
+ [data-side=model].chat-message-user .chat-message-user-bubble {max-width:100%!important;width:100%;padding:0!important;background:transparent!important;backdrop-filter:none!important;overflow:visible!important;border-radius:0!important;box-shadow:none!important}
+ [data-side=model].chat-message-user .markdown-user-content {max-width:100%;white-space:normal}
+ [data-side=model].chat-message-user .justify-end {justify-content:flex-start!important}
+ [data-side=person]::before {margin-left:auto;align-self:flex-end}
+ [data-side=person] .chat-message-user-bubble {background:color-mix(in srgb,var(--speaker-color) 24%,#151820)!important;color:#fff!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--speaker-color) 42%,transparent)}
+`;
+document.head.append(groupStyle);
+// Broadcast only a short presence lease. Drafts go to private storage.
 function gwenFloor(doc, room, bus, now = () => performance.now()) {
   const selector = '[data-slot="input-area"] textarea, [data-slot="input-area"] [contenteditable="true"], .chat-screen-form-wrapper textarea, .chat-screen-form-wrapper [contenteditable="true"]';
   const peers = new Map();
@@ -122,7 +117,7 @@ function gwenFloor(doc, room, bus, now = () => performance.now()) {
     const servers = Qr.getServers();
     if (!servers.some(s => s.id === id || s.url === url) &&
         !localStorage.getItem(id + "-configured")) {
-      Qr.addServer({id, displayName: "CollabOSM · Gwen", url, enabled: true, useProxy: false});
+      Qr.addServer({id, displayName: "Gwen · memória e pesquisa", url, enabled: true, useProxy: false});
       localStorage.setItem(id + "-configured", "1");
     }
     installed = true;
@@ -136,8 +131,10 @@ function gwenFloor(doc, room, bus, now = () => performance.now()) {
       jl.isRunning(thread) || Qr.resources.hasAttachments;
     const tool = Qr.getServers().some(s => s.url === url && s.enabled);
     const user = gt.activeMessages.findLast?.(m => m.role === "user" && !m.isSynthetic);
-    const speaker = user?.collabosmMember?.handle || user?.collabosmMember?.name || (typeof gwenHuman === "function" ? gwenHuman().name : "");
-    return {tab, posted_id:user?.id || "", posted:String(user?.content || "").slice(-16032), speaker,
+    const speaker = (user?.collabosmMember?.kind==="human" ? user.collabosmMember.name : user?.collabosmMember?.handle) || user?.collabosmMember?.name || (typeof gwenHuman === "function" ? gwenHuman().name : "");
+    const owner = typeof gwenHuman === "function" ? gwenHuman() : {};
+    return {tab,owner_name:owner.name,owner_color:owner.color,posted_color:user?.collabosmMember?.color||owner.color,
+      posted_kind:user?.collabosmMember && user.collabosmMember.kind!=="human"?"model":"human", posted_id:user?.id || "", posted:String(user?.content || "").slice(-16032), speaker,
       head: String(last.id), role: typing ? "typing" : last.role, busy, tool,
       text: !busy && last.role === Tr.ASSISTANT ? String(last.content || "").slice(-32000) : ""};
   }
@@ -145,8 +142,8 @@ function gwenFloor(doc, room, bus, now = () => performance.now()) {
     running = true;
     let outcome = "failed";
     try {
-      const identity = {...author, member: turn.member, turn: turn.id};
-      await An.sendMessage("[" + (author.handle || author.name) + "] " + turn.text, [], identity);
+      const identity = {...author, kind:author.kind||"model", turn:turn.id};
+      await An.sendMessage(turn.text, [], identity);
       const last = gt.activeMessages.at(-1);
       if (gt.activeConversation?.id === thread && last?.role === Tr.ASSISTANT &&
           last.content && String(last.id) !== turn.head && !An.errorDialogState)
@@ -171,7 +168,12 @@ function gwenFloor(doc, room, bus, now = () => performance.now()) {
         body: JSON.stringify({...state, ...result}), cache: "no-store"
       });
       if (!r.ok) return;
-      const {turn, author, context_request} = await r.json();
+      const {turn, author, context_request, working=[], owner_color} = await r.json();
+      if(owner_color && /^#[0-9a-f]{6}$/i.test(owner_color) && target===thread && gwenHuman().color===state.owner_color){
+        localStorage.setItem("collabosm.profile",JSON.stringify({name:state.owner_name,color:owner_color}));
+        parent.postMessage({kind:"gwen-profile-color",thread:target},location.origin);
+      }
+      parent.postMessage({kind:"gwen-activity",thread:target,working},location.origin);
       if (context_request && thread === target && snapshot()?.head === state.head && !snapshot()?.busy) {
         const messages = gt.activeMessages.filter(m => !m.isSynthetic && ["user","assistant"].includes(m.role))
           .slice(-8).map(m => ({role:m.role, text:String(m.content || "").replace(/<think>[\s\S]*?<\/think>/gi,"").slice(0,6000)}));

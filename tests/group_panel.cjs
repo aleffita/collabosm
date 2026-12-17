@@ -45,6 +45,6 @@ test("Panel tabs never claim the live thread or overwrite the active iframe", as
   }
   await live.events.click({preventDefault(){},target:{closest:()=>({dataset:{nav:"chat"}})}});
   assert.equal(live.nodes.conversation.frame,first);
-  assert.equal(live.nodes["chat-profile"].textContent,"Alefita");
-  assert.equal(live.nodes["chat-profile"].style.color,"#ff1493");
+  assert.equal(live.nodes["chat-profile"].textContent,"Pessoa ⚙");
+  assert.equal(live.nodes["chat-profile"].style.color,"#FF1493");
 });

@@ -29,7 +29,7 @@ def test_core_routes_and_webui_bridges(make_control) -> None:
     # Shell and embedded WebUI both serve cleanly
     shell = client.get("/")
     assert shell.status_code == 200
-    assert "Control Plane" in shell.text
+    assert "Gwen · Painel" in shell.text
     assert 'id="conversation"' in shell.text and 'class="chat-shell"' in shell.text
 
     embed = client.get("/?embed=1")

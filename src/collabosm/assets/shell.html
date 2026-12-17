@@ -4,22 +4,23 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="color-scheme" content="dark" />
-    <title>collabosm · Control Plane</title>
+    <title>Gwen · Painel</title>
     <link rel="icon" type="image/svg+xml" href="/collabosm-icon.svg" />
     <link rel="stylesheet" href="/control.css?v=gwen-3" />
     <script src="/control.js?v=gwen-3" defer></script>
   </head>
   <body>
     <header class="topbar">
-      <div class="brand"><img src="/collabosm-icon.svg" alt="" />collabosm</div>
+      <div class="brand"><img src="/collabosm-icon.svg" alt="" />Gwen</div>
       <nav class="topnav" aria-label="Navegação principal">
         <a href="/shell?panel=session" data-nav="setup" class="active">Sessão</a>
         <a href="/shell?panel=history" data-nav="history">Atividade</a>
         <a href="/shell?panel=keys" data-nav="keys">Acesso</a>
         <button data-nav="chat">Conversa</button>
         <button id="live-toggle" hidden>Conectar API</button>
+        <button id="invite-open" hidden>Convidar</button>
         <button id="gwen-panel" aria-haspopup="dialog" title="Identidade e memórias da Gwen">Gwen · memória</button>
-        <button id="chat-profile" hidden title="Editar meu nome e cor">Alefita</button>
+        <button id="chat-profile" title="Configurar perfil e continuidade">Meu perfil</button>
       </nav>
       <div class="account">
         <span id="connection-state"><span class="dot"></span>Conectando</span
@@ -30,8 +31,9 @@
       Servidor local indisponível. A alocação pode continuar ativa.
       <button class="quiet" data-action="retry">Tentar novamente</button>
     </div>
+    <div id="gwen-live-info" hidden aria-live="polite"><span id="gwen-service"></span><span id="gwen-working"></span></div>
     <main id="app" class="workspace">
-      <div class="empty">Conectando ao seu control plane…</div>
+      <div class="empty">Conectando à Gwen…</div>
     </main>
     <section
       id="conversation"
@@ -51,11 +53,27 @@
       <div id="identity-message" role="status"></div>
       <div id="identity-content"></div>
     </dialog>
+    <dialog id="invite-dialog">
+      <header><h2>Convidar para a conversa</h2><button id="invite-close" class="quiet">Fechar</button></header>
+      <p>O convidado vê a última troca e acompanha a conversa ao vivo. O histórico completo fica nesta aba.</p>
+      <div class="invite-options">
+        <button class="secondary" id="invite-local">Abrir com outro perfil neste computador</button>
+        <button class="primary" id="invite-cloud">Gerar links pela Cloudflare</button>
+        <button class="secondary" id="invite-watch" hidden>Copiar link · Só assistir</button>
+        <button class="secondary" id="invite-join" hidden>Copiar link · Assistir e participar</button>
+        <input aria-label="Link para copiar" id="invite-copy" readonly hidden>
+      </div>
+      <p id="invite-help" role="status"></p>
+      <button class="quiet" id="invite-revoke">Encerrar acesso dos convidados</button>
+    </dialog>
     <dialog id="profile-dialog">
       <form method="dialog" id="profile-form">
-        <h2>Meu perfil na conversa</h2>
+        <h2>Meu perfil</h2>
         <label>Nome <input id="profile-name" required maxlength="32" autocomplete="off"></label>
         <label>Cor <input id="profile-color" type="color" value="#ff1493"></label>
+        <label>Serviço contínuo <input id="profile-continuous" type="checkbox" class="switch"></label>
+        <small>Com o serviço contínuo, o orçamento e a duração são referências. Se o Colab encerrar a VM, a Gwen solicita outra. A cobrança pode continuar até você parar.</small>
+        <p role="status" id="profile-note"></p>
         <footer><button id="profile-cancel" type="button" class="quiet">Cancelar</button>
         <button class="primary" type="submit">Salvar</button></footer>
       </form>

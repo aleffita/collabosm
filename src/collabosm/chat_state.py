@@ -19,7 +19,7 @@ from collabosm.config import ASSETS_DIR
 
 LIMIT = 96 * 1024 * 1024
 COOKIE = "collabosm-drafts"
-PROTOCOL = "1.2"
+PROTOCOL = "1.3"
 
 
 _revision_lock = threading.Lock()
@@ -52,7 +52,7 @@ def manifest():
         "version": PROTOCOL, "min_client_major": 1, "ui": _ui_revision(),
         "discovery": "/.well-known/collabosm", "mcp": "/control/chat/mcp",
         "sse": "/control/chat/legacy/sse", "transport": "streamable-http",
-        "capabilities": ["chat_claim", "chat_wait", "room_sse", "resume_last_event_id", "drafts", "typing", "turn_receipts", "chat_join", "chat_read", "chat_send"],
+        "capabilities": ["participants", "chat_post", "chat_working", "chat_claim", "chat_wait", "room_sse", "resume_last_event_id", "drafts", "typing", "turn_receipts", "chat_join", "chat_read", "chat_send"],
         "events": "/control/live/{thread}/events",
         "events_auth": "Bearer", "resume_header": "Last-Event-ID", "rpc": "/control/live/{thread}/turns",
         "upgrade": {"compatible": "refresh_tools", "incompatible": "reconnect_and_discover",
@@ -85,6 +85,9 @@ class Storage:
                 CREATE TABLE IF NOT EXISTS receipts(
                     room TEXT, id TEXT, digest TEXT, state TEXT,
                     PRIMARY KEY(room,id));
+                CREATE TABLE IF NOT EXISTS visitors(
+                    room TEXT, member TEXT, PRIMARY KEY(room,member));
+                CREATE TABLE IF NOT EXISTS invitations(room TEXT PRIMARY KEY, token TEXT);
                 CREATE TABLE IF NOT EXISTS claims(
                     room TEXT, session TEXT, member TEXT, PRIMARY KEY(room,session), UNIQUE(room,member));
                 CREATE TABLE IF NOT EXISTS profiles(
@@ -140,10 +143,25 @@ class Storage:
             return {UUID(session): UUID(mid) for session, mid in db.execute(
                 "SELECT session,member FROM claims WHERE room=?", (str(room),))}
 
-    def join(self, room, ident, member, session=None):
+    def visitors(self, room):
+        with self.db() as db:
+            return {UUID(row[0]) for row in db.execute("SELECT member FROM visitors WHERE room=?", (str(room),))}
+
+    def invitation(self, room, action="get"):
+        with self.db() as db:
+            if action == "create":
+                db.execute("INSERT OR IGNORE INTO invitations VALUES(?,?)", (str(room), secrets.token_urlsafe(32)))
+            elif action == "revoke":
+                db.execute("DELETE FROM invitations WHERE room=?", (str(room),))
+            row = db.execute("SELECT token FROM invitations WHERE room=?", (str(room),)).fetchone()
+            return row[0] if row else None
+
+    def join(self, room, ident, member, session=None, *, human=False):
         with self.db() as db:
             db.execute("INSERT INTO profiles VALUES(?,?,?,?)",
                        (str(room), str(ident), member.name, member.color))
+            if human:
+                db.execute("INSERT INTO visitors VALUES(?,?)", (str(room), str(ident)))
             if session:
                 db.execute("INSERT INTO claims VALUES(?,?,?)", (str(room), str(session), str(ident)))
 
