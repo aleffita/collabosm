@@ -75,6 +75,8 @@ a {
   width: 27px;
   height: 27px;
 }
+#draft-state { position:fixed; right:16px; top:78px; z-index:6; pointer-events:none; font-size:11px;
+  background:var(--panel); border:1px solid var(--line); border-radius:16px; color:var(--muted); padding:4px 10px; }
 #profile-dialog { background: var(--panel); color:var(--text); border-radius:18px; border:1px solid var(--line); padding:24px; }
 #profile-dialog::backdrop { background:#0007; }
 #profile-form { display:grid; gap:16px; }

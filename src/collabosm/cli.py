@@ -126,6 +126,7 @@ def _run_server(settings: ServerSettings) -> int:
         asgi,
         host=settings.host,
         port=settings.port,
+        timeout_graceful_shutdown=5,
         log_level="warning",
         access_log=False,
     )

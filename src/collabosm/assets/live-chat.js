@@ -1,5 +1,6 @@
 // Bound to the reviewed llama-ui build by live_chat.webui_bundle().
 // The UI persists attribution through its own message transaction.
+let gwenStreamHeaders = () => ({});
 const gwenDisplay = name => /^qwen4(?:$|-)/i.test(name || "") ? "Gwen" : name;
 const gwenHuman = () => {
   try {
@@ -52,6 +53,41 @@ window.addEventListener("storage", e => {
     }
   }
 });
+// An unsent draft never leaves the tab. Share only the room ID and a short
+// presence lease so a second tab editing the same conversation also has priority.
+function gwenFloor(doc, room, bus, now = () => performance.now()) {
+  const selector = '[data-slot="input-area"] textarea, [data-slot="input-area"] [contenteditable="true"], .chat-screen-form-wrapper textarea, .chat-screen-form-wrapper [contenteditable="true"]';
+  const peers = new Map();
+  let until = 0, composing = null, lastRoom = null;
+  const hasText = el => !!(el.value ?? el.textContent ?? "").replace(/[\u200b\ufeff]/g, "").trim();
+  const local = () => now() < until || !!composing?.isConnected ||
+    !!doc.querySelector('[data-slot="input-area"] .py-5[style*="scroll-padding"]') ||
+    Array.from(doc.querySelectorAll(selector)).some(hasText);
+  function broadcast() {
+    const id = room();
+    const held = id && local();
+    if (lastRoom && (!held || lastRoom !== id))
+      bus?.postMessage({id:lastRoom, held:false});
+    if (held) bus?.postMessage({id, held:true});
+    lastRoom = held ? id : null;
+  }
+  function input(e) {
+    const el = e.target.closest?.(selector);
+    if (!el) return;
+    if (e.type === "compositionstart") composing = el;
+    if (e.type === "compositionend" || e.type === "blur") composing = null;
+    until = now() + 2500;
+    broadcast();
+  }
+  for (const type of ["beforeinput", "input", "paste", "compositionstart", "compositionend", "blur", "drop"])
+    doc.addEventListener(type, input, true);
+  if (bus) bus.onmessage = ({data}) => {
+    if (data?.id !== room()) return;
+    if (data.held) peers.set(data.id, now() + 6500);
+    // Let the lease expire on release. Another tab may still hold the room.
+  };
+  return {broadcast, held: () => local() || now() < (peers.get(room()) || 0)};
+}
 (() => {
   const params = new URLSearchParams(location.search);
   if (params.get("embed") !== "1") return;
@@ -64,8 +100,21 @@ window.addEventListener("storage", e => {
     online = false;
   });
   const tab = crypto.randomUUID();
+  gwenStreamHeaders = id => thread && (id || gt.activeConversation?.id) === thread &&
+    gt.activeConversation?.id === thread ? {"X-CollabOSM-Room":thread,"X-CollabOSM-Tab":tab} : {};
+  let updating = false;
+  window.addEventListener("message", e => {
+    if (e.origin !== location.origin || e.source !== parent || e.data?.kind !== "collabosm-upgrade") return;
+    const room = gt.activeConversation?.id;
+    if (running || An.isEditing() || An.isStreaming() || An.isChatLoadingInternal(room) ||
+        jl.isRunning(room) || Qr.resources.hasAttachments || !gwenDraftsReady() || result.finished) return;
+    updating = true;
+    parent.postMessage({kind:"collabosm-upgrade-ready", room},location.origin);
+  });
   const url = location.origin + "/control/gwen/mcp";
   const id = "collabosm-gwen-local";
+  const floor = gwenFloor(document, () => gt.activeConversation?.id,
+    typeof BroadcastChannel === "function" ? new BroadcastChannel("collabosm-draft-v1") : null);
   let installed = false;
   let running = false;
   let result = {};
@@ -82,10 +131,14 @@ window.addEventListener("storage", e => {
     const c = gt.activeConversation;
     const last = gt.activeMessages.at(-1);
     if (!c || c.id !== thread || !last || location.hash !== "#/chat/" + thread) return;
-    const busy = running || An.isChatLoadingInternal(thread) || An.isEditing() ||
+    const typing = floor.held();
+    const busy = updating || typing || running || An.isChatLoadingInternal(thread) || An.isEditing() ||
       jl.isRunning(thread) || Qr.resources.hasAttachments;
     const tool = Qr.getServers().some(s => s.url === url && s.enabled);
-    return {tab, head: String(last.id), role: last.role, busy, tool,
+    const user = gt.activeMessages.findLast?.(m => m.role === "user" && !m.isSynthetic);
+    const speaker = user?.collabosmMember?.name || (typeof gwenHuman === "function" ? gwenHuman().name : "");
+    return {tab, posted_id:user?.id || "", posted:String(user?.content || "").slice(-16032), speaker,
+      head: String(last.id), role: typing ? "typing" : last.role, busy, tool,
       text: !busy && last.role === Tr.ASSISTANT ? String(last.content || "").slice(-32000) : ""};
   }
   async function run(turn, author) {
@@ -105,7 +158,8 @@ window.addEventListener("storage", e => {
   }
   async function poll() {
     try {
-      parent.postMessage({kind: "collabosm-thread", id: gt.activeConversation?.id, online}, location.origin);
+      floor.broadcast();
+      parent.postMessage({kind: "collabosm-thread", id: gt.activeConversation?.id, online, typing:floor.held()}, location.origin);
       online = false;
       if (!installed) install();
       if (!thread || !/^[a-f0-9-]{36}$/i.test(thread)) return;
@@ -121,8 +175,10 @@ window.addEventListener("storage", e => {
       online = true;
       result = {};
       if (turn) {
+        // Give pending human input events a chance to run before committing.
+        await new Promise(resolve => setTimeout(resolve, 250));
         const current = snapshot();
-        if (!author || thread !== target || !current || current.busy || current.head !== turn.head)
+        if (updating || !author || thread !== target || !current || current.busy || current.head !== turn.head)
           result = {finished: turn.id, outcome: "conflict"};
         else void run(turn, author).catch(() => {});
       }

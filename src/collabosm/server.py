@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import json
 import secrets
 import threading
@@ -12,17 +13,20 @@ import urllib.parse
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 import httpx
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, StrictBool
 
+from collabosm.chat_state import Storage, install_state, manifest, profile_cookie
 from collabosm.commands import VMCommands
 from collabosm.config import ASSETS_DIR, ICONS_DIR, SHELL_HTML, UPSTREAM_DIR, ServerSettings
 from collabosm.control import ControlPlane
 from collabosm.gwen_mcp import research_mcp
 from collabosm.live_chat import BUNDLE, install_chat, webui_bundle
+from collabosm.mcp_server import ControlClient, create_mcp
 
 LOOPBACK_NAMES = ("127.0.0.1", "localhost", "::1", "testserver")
 SSE_PREFILL_KEEPALIVE_S = 15
@@ -423,7 +427,8 @@ def create_app(
 
     @contextlib.asynccontextmanager
     async def lifespan(instance: FastAPI) -> AsyncIterator[None]:
-        async with _inference_client(cfg) as upstream, tools_app.router.lifespan_context(tools_app):
+        async with (_inference_client(cfg) as upstream, tools_app.router.lifespan_context(tools_app),
+                    chat_app.router.lifespan_context(chat_app)):
             instance.state.upstream = upstream
             try:
                 yield
@@ -433,8 +438,18 @@ def create_app(
     app = FastAPI(title="collabosm", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.control = control
     app.state.settings = cfg
-    browser_session = secrets.token_urlsafe(32)
-    install_chat(app, browser_session, control.local_key)
+    # A controller reload must not sign out open tabs. Use a separate
+    # purpose-bound session value, never the operator credential itself.
+    browser_session = hmac.digest(control.local_key.encode(), b"collabosm/browser/v1", "sha256").hex()
+    storage = Storage(control.state_dir)
+    chat_key = hmac.digest(control.local_key.encode(), b"collabosm/chat/v1", "sha256").hex()
+    install_state(app, storage)
+    install_chat(app, browser_session, control.local_key, storage, chat_key)
+    client = ControlClient(f"http://127.0.0.1:{cfg.port}", control.state_dir, httpx.ASGITransport(app=app))
+    chat_sdk = create_mcp(client, chat_only=True)
+    chat_app = chat_sdk.streamable_http_app(stateless_http=True)
+    chat_app.mount("/legacy", chat_sdk.sse_app())
+    app.mount("/control/chat", chat_app)
     app.mount("/control/gwen", tools_app)
 
     class InFlightRequests:
@@ -484,6 +499,10 @@ def create_app(
                     {"error": {"message": "cross-site POST refused", "type": "cross_site_refused"}},
                     status_code=403,
                 )
+        if request.url.path.startswith("/control/chat"):
+            supplied = request.headers.get("authorization", "").encode()
+            if not secrets.compare_digest(supplied, ("Bearer " + chat_key).encode()):
+                return JSONResponse({"error": "unauthorized"}, status_code=401)
         if request.url.path.startswith("/control/gwen"):
             bearer = request.headers.get("authorization", "").encode()
             cookie = request.cookies.get("collabosm-session", "").encode()
@@ -496,7 +515,7 @@ def create_app(
             if not secrets.compare_digest(token, control.local_key):
                 return JSONResponse({"ok": False, "code": "unauthorized"}, status_code=401)
         response = await call_next(request)
-        if request.url.path.startswith(("/control/live/", "/control/gwen/")):
+        if request.url.path.startswith(("/control/live", "/control/gwen/", "/control/chat", "/control/drafts")):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -507,10 +526,16 @@ def create_app(
         return JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
 
     @app.get("/control/status")
-    def control_status() -> JSONResponse:
+    def control_status(request: Request) -> JSONResponse:
         status = control.status()
         status["display_model"] = _display_model(status.get("live_model"))
-        return JSONResponse(status, headers={"Cache-Control": "no-store"})
+        status["ui_revision"] = manifest()["ui"]
+        response = JSONResponse(status, headers={"Cache-Control": "no-store"})
+        if request.headers.get("sec-fetch-site") == "same-origin":
+            if request.cookies.get("collabosm-session") != browser_session:
+                response.set_cookie("collabosm-session", browser_session, httponly=True, samesite="strict")
+            profile_cookie(request, response)
+        return response
 
     @app.post("/control/select")
     def control_select(req: SelectRequest) -> JSONResponse:
@@ -691,10 +716,17 @@ def create_app(
 
         query = f"?{request.url.query}" if request.url.query else ""
         target_url = f"{live}{path}{query}"
+        room = None
+        if browser_ok and path.endswith("/chat/completions"):
+            with contextlib.suppress(ValueError, KeyError):
+                rid = UUID(request.headers["x-collabosm-room"])
+                candidate = app.state.chat_rooms.get(rid)
+                if candidate and candidate.tab == UUID(request.headers["x-collabosm-tab"]):
+                    room = candidate
         fwd_headers: dict[str, str] = {}
         for k, v in request.headers.items():
             kl = k.lower()
-            if kl in ("host", "content-length", "accept-encoding", "connection", "cookie", "authorization"):
+            if kl.startswith("x-collabosm-") or kl in ("host", "content-length", "accept-encoding", "connection", "cookie", "authorization"):
                 continue
             fwd_headers[k] = v
         vm_key = control.api_key()
@@ -738,11 +770,18 @@ def create_app(
         if "text/event-stream" in ctype:
 
             async def stream_sse() -> AsyncIterator[bytes]:
+                if room:
+                    room.feed.preview = ""
+                    room.feed.emit("generation", {"state": "started", "model": GWEN})
                 try:
                     async with contextlib.aclosing(_sse_with_heartbeat(resp, meter)) as events:
                         async for event in events:
+                            if room and time.monotonic() - room.updated < 12:
+                                room.feed.chunk(event)
                             yield _public_event(event) if meter is not None else event
                 finally:
+                    if room:
+                        room.feed.emit("generation", {"state": "ended"})
                     await resp.aclose()
                     if ephemeral:
                         await client.aclose()
@@ -824,11 +863,18 @@ def create_app(
     def integrated_ui() -> Response:
         return Response(webui_bundle(), media_type="text/javascript", headers={"Cache-Control": "no-store"})
 
+    def panel_page(request: Request):
+        html = SHELL_HTML.read_text(encoding="utf-8").replace("<head>", '<head><meta name="collabosm-ui" content="' +
+                                                            manifest()["ui"] + '">')
+        response = Response(html, media_type="text/html", headers={"Cache-Control": "no-store"})
+        profile_cookie(request, response)
+        return response
+
     @app.get("/")
     async def root_page(request: Request) -> Response:
         target = UPSTREAM_DIR / "index.html" if request.query_params.get("embed") == "1" else SHELL_HTML
         if target == SHELL_HTML:
-            response = _safe_file(target, no_store=True)
+            response = panel_page(request)
         else:
             page = target.read_text(encoding="utf-8").replace(BUNDLE, "_app/immutable/collabosm-live.js")
             response = Response(page, media_type="text/html", headers={"Cache-Control": "no-store"})
@@ -837,8 +883,8 @@ def create_app(
 
     @app.get("/shell")
     @app.get("/shell/")
-    async def shell_page() -> Response:
-        response = _safe_file(SHELL_HTML, no_store=True)
+    async def shell_page(request: Request) -> Response:
+        response = panel_page(request)
         response.set_cookie("collabosm-session", browser_session, httponly=True, samesite="strict")
         return response
 

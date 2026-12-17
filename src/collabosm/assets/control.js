@@ -1,7 +1,10 @@
 "use strict";
+const uiRevision = document.querySelector?.('meta[name="collabosm-ui"]')?.content;
+let needsReload = false;
 const panelParams = new URLSearchParams(location.search);
 const panelView = panelParams.get("panel");
 const initialPanel = ["session", "history", "keys"].includes(panelView) ? panelView : null;
+const resumeRoom = /^[a-f0-9-]{36}$/i.test(panelParams.get("room")) ? panelParams.get("room") : null;
 const liveId = !initialPanel && location.pathname === "/" ? panelParams.get("live") : null;
 let sharedThread = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(liveId) ? liveId : null;
 const $ = (id) => document.getElementById(id);
@@ -622,10 +625,11 @@ function render() {
   conversation.hidden = !showChat;
   if ($("live-toggle")) $("live-toggle").hidden = !showChat || !live();
   if ($("chat-profile")) $("chat-profile").hidden = !showChat;
+  if (!showChat && $("draft-state")) $("draft-state").hidden = true;
   if (showChat) {
     if (live() && !conversation.querySelector("iframe")) {
       const frame = document.createElement("iframe");
-      frame.src = sharedThread ? `/?embed=1&live=${sharedThread}#/chat/${sharedThread}` : "/?embed=1";
+      frame.src = sharedThread ? `/?embed=1&live=${sharedThread}#/chat/${sharedThread}` : resumeRoom ? `/?embed=1#/chat/${resumeRoom}` : "/?embed=1";
       frame.title = "Conversa com o modelo ativo";
       frame.allow = "clipboard-write; clipboard-read";
       conversation.replaceChildren(frame);
@@ -659,7 +663,7 @@ async function refresh(force = false) {
         ["requesting", "ready"].includes(next.stage))
     )
       view = "session";
-    if (!state && sharedThread) view = "chat";
+    if (!state && (sharedThread || resumeRoom)) view = "chat";
     else if (!state && initialPanel) view = initialPanel;
     const display = s => typeof s === "string" ? s.replace(/^Qwen4(?=$|[- ])/i, "Gwen") : s;
     next.live_model = next.display_model || display(next.live_model);
@@ -669,6 +673,14 @@ async function refresh(force = false) {
       r.served_id = display(r.served_id);
     }
     state = next;
+    if (uiRevision && next.ui_revision && uiRevision !== next.ui_revision && !busy &&
+        !next.active_requests && !document.querySelector("dialog[open]") &&
+        !["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)) {
+      needsReload = true;
+      const frame = chatFrame();
+      if (frame) frame.postMessage({kind:"collabosm-upgrade"}, location.origin);
+      else location.reload();
+    }
     if (!cfg.model || !cfg.gpu) {
       const initial =
         recipes().find(
@@ -996,12 +1008,29 @@ const toggle = $("live-toggle");
 const chatFrame = () => $("conversation").querySelector("iframe")?.contentWindow;
 let visibleThread;
 window.addEventListener("message", event => {
-  if (!event.source || event.origin !== location.origin || event.source !== chatFrame() ||
-      event.data?.kind !== "collabosm-thread") return;
+  if (!event.source || event.origin !== location.origin || event.source !== chatFrame()) return;
+  if (event.data?.kind === "collabosm-upgrade-ready" && needsReload && !state?.active_requests && !busy) {
+    const url = new URL(location.href);
+    if (view === "chat" && event.data.room && !sharedThread) url.searchParams.set("room",event.data.room);
+    location.replace(url);
+    if (url.href === location.href) location.reload();
+    return;
+  }
+  if (event.data?.kind === "collabosm-draft" && $("draft-state")) {
+    const node = $("draft-state");
+    node.textContent = event.data.status;
+    node.hidden = !event.data.status || view !== "chat";
+    clearTimeout(node.hideTimer);
+    if (["Rascunho salvo","Rascunho recuperado"].includes(event.data.status))
+      node.hideTimer = setTimeout(()=>node.hidden=true,2300);
+    return;
+  }
+  if (event.data?.kind !== "collabosm-thread") return;
   visibleThread = event.data.id;
   const on = sharedThread && sharedThread === visibleThread;
   if (!toggle) return;
-  toggle.textContent = on ? (event.data.online ? "API conectada · desligar" : "API aguardando · desligar") : "Conectar API";
+  toggle.textContent = on && event.data.typing ? "Sua vez · agentes em espera" :
+    on ? (event.data.online ? "API conectada · desligar" : "API aguardando · desligar") : "Conectar API";
   toggle.classList.toggle("active", !!on);
   toggle.disabled = !visibleThread;
 });

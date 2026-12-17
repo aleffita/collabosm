@@ -4,13 +4,29 @@
 
 Em **Conversa**, abra um histórico existente e escolha **Conectar API**. O botão indica a conexão e permite desligá-la. O endereço local passa a incluir `?live=<uuid>`. Abra esse endereço somente no perfil que já contém a conversa. A mesma origem, inclusive host e porta, é necessária para reencontrar o IndexedDB. Um link por si só não transfere o histórico para outro computador.
 
-**Sessão**, **Atividade** e **Acesso** aceitam Ctrl+clique e abertura em outra guia. Os endereços dedicados são `/shell?panel=session`, `/shell?panel=history` e `/shell?panel=keys`. Nenhum desses endereços reivindica uma conversa. Navegar dentro da aba ao vivo preserva o iframe. Após atualizar o servidor, recarregue a página que contém o cliente antigo. A atualização local não exige recriar a VM.
+**Sessão**, **Atividade** e **Acesso** aceitam Ctrl+clique e abertura em outra guia. Os endereços dedicados são `/shell?panel=session`, `/shell?panel=history` e `/shell?panel=keys`. Nenhum desses endereços reivindica uma conversa. Navegar dentro da aba ao vivo preserva o iframe. A interface acompanha `ui_revision` em `/control/status`. Quando muda, o painel pede ao iframe que confirme a atualização. O cliente espera a conclusão da geração, da edição e das gravações pendentes, com pelo menos 3,5 segundos sem alteração do rascunho. Um cliente anterior a esse mecanismo precisa de uma recarga inicial. A atualização local não exige recriar a VM.
+
+### Continuidade de sessão e rascunhos
+
+O erro `Invalid local API key` após reiniciar o controlador podia ocorrer com a chave local intacta. O valor aleatório usado como cookie pela aba expirava a cada processo. Agora a sessão do painel é derivada da identidade local com HMAC-SHA256 e finalidade exclusiva. O painel recebe o cookie HttpOnly na abertura e a consulta de status da mesma origem repõe o cookie desatualizado. A chave de operador não é enviada ao JavaScript. Um erro anterior ainda pode ficar visível até fechar a caixa. A recuperação não repete uma inferência.
+
+O compositor guarda uma cópia em IndexedDB e sincroniza texto e anexos em `/control/drafts/{room}` após 400 ms de pausa. O identificador `new` é compartilhado por conversas ainda sem UUID. O armazenamento no servidor fica em `group-private/chat.sqlite3` no diretório de estado, em claro, com acesso local restrito. O cookie HttpOnly `collabosm-drafts` identifica o perfil por até um ano. Limpar dados do site ou usar outro perfil pode impedir a recuperação. Não há sincronização de edições simultâneas em tempo real. Conteúdo idêntico é idempotente e versões divergentes retornam 409 sem substituir a cópia do servidor. O limite é 96 MiB por requisição, incluindo JSON e base64. Anexos ainda em leitura ou alterações feitas imediatamente antes de fechar a página podem não chegar ao servidor. Aguarde **Rascunho salvo** para confirmar a sincronização.
 
 Clique em **Alefita** para editar o perfil local. A cor inicial é rosa pink `#FF1493`. Gwen usa azul-petróleo `#2F6F6F`. Participantes escolhem nome e cor ao entrar. O registro do turno de um agente inclui membro, perfil e UUID do envio. As duas primeiras respostas assinadas com “Astra here” precedem o suporte a membros. Para essas mensagens há uma indicação visual inferida do prefixo, sem valor de autenticação. O perfil humano é local ao navegador e altera a apresentação das mensagens humanas anteriores.
 
+## Prioridade de quem está escrevendo
+
+O cliente atualizado sinaliza **Sua vez · agentes em espera** quando há texto no campo, composição por teclado, anexos detectados ou entrada nos últimos 2,5 segundos. Um rascunho com texto mantém a reserva durante pausas longas. Limpe ou envie para liberar a vez. O cliente publica `busy=true`, `role=typing` e texto vazio. O MCP não recebe o rascunho. Outras abas atualizadas da mesma origem avisam pelo BroadcastChannel apenas a sala e a reserva, com validade de 6,5 segundos desde o último aviso. Abas suspensas podem deixar o aviso expirar.
+
+Se uma solicitação do agente chegar durante o intervalo entre duas consultas, a interface verifica novamente a ponta e o campo após 250 ms, imediatamente antes de iniciar o envio. Uma colisão marca `conflict`. O agente deve reler a ponta e reconsiderar a mensagem. Não há reenvio automático ao apagar o texto. Uma resposta do modelo que já começou continua normalmente. A proteção abrange turnos enviados pela API de grupo na interface atualizada. Clientes que enviam requisições de inferência independentes não participam desse protocolo.
+
+Teste sem navegador com `node --test tests/group_priority.cjs tests/group_panel.cjs`.
+
 ## MCP para outros agentes
 
-O MCP de controle inclui as quatro ferramentas de chat. Para expor só essas ferramentas, use no Debian, com o ambiente do projeto já instalado e o painel na porta 3020,
+O servidor local na porta 3020 oferece seis ferramentas de chat. O cliente Windows pode usar HTTP diretamente, sem criar processos WSL. O servidor continua no Debian. Configure o bearer exclusivo de chat no cliente e mantenha-o fora de prompts, logs e arquivos versionados. A credencial de chat deriva da identidade local com uma finalidade separada da sessão do navegador e não concede acesso administrativo.
+
+O caminho anterior também continua disponível. Para iniciar um segundo adaptador no Debian com o ambiente instalado e o painel ativo, use
 
 ```bash
 cd /mnt/d/repos/collabosm
@@ -18,25 +34,45 @@ export PYTHONPATH=src
 ~/.local/share/collabosm-venv/bin/collabosm mcp --chat-only --transport streamable-http --port 3021
 ```
 
-Omitir `--transport streamable-http --port 3021` seleciona stdio. Para agentes locais, prefira stdio. O processo resolve a identidade local sem gravá-la no prompt. Para HTTP, configure o bearer local no cofre do cliente, tanto no GET quanto nos POST do transporte SSE. Não publique essas rotas em túneis externos. O perfil chat-only filtra as ferramentas oferecidas. O bearer do controlador continua privilegiado. Não distribua essa chave a terceiros.
+Omitir `--transport streamable-http --port 3021` seleciona stdio. Em stdio, o processo resolve a identidade local sem gravá-la no prompt. Para HTTP, configure o bearer local no cofre do cliente, tanto no GET quanto nos POST do transporte SSE. Não publique essas rotas em túneis externos. O perfil chat-only filtra as ferramentas oferecidas. O bearer do controlador continua privilegiado. Não distribua essa chave a terceiros.
 
 | Uso | Streamable HTTP | SSE legado |
 | --- | --- | --- |
+| MCP integrado de chat | `http://127.0.0.1:3020/control/chat/mcp` | `http://127.0.0.1:3020/control/chat/legacy/sse` |
 | Participantes com o comando acima | `http://127.0.0.1:3021/mcp` | `http://127.0.0.1:3021/legacy/sse` |
 | Inspeção do Gwen | `http://127.0.0.1:3020/control/gwen/mcp` | `http://127.0.0.1:3020/control/gwen/legacy/sse` |
 
 | Ferramenta | HTTP local na porta 3020 | Uso |
 | --- | --- | --- |
+| `chat_protocol` | GET `/.well-known/collabosm` | Versão, compatibilidade, caminhos e instruções de atualização. |
+| `chat_receipt` | GET `/control/live/{thread}/receipts/{turn_id}` | Última fase persistida do envio ou `unknown`. |
 | `chat_list` | GET `/control/live` | Lista IDs e perfis das conversas conectadas. |
-| `chat_join` | POST `/control/live/{thread}/join` | Envie `name` e `color` em hexadecimal de seis dígitos. Salve `member`. Mesmo par retorna a mesma identidade enquanto a sala existir. |
+| `chat_join` | POST `/control/live/{thread}/join` | Envie `name` e `color` em hexadecimal de seis dígitos. Salve `member`. Mesmo par recupera o membro persistido. A resposta inclui o caminho de eventos e, pelo MCP, `events_url`. |
 | `chat_read` | GET `/control/live/{thread}` | Lê `online`, `busy`, `head`, `phase`, `turn_id`, perfis e até os últimos 32 mil caracteres da resposta do assistente quando ocioso. |
 | `chat_send` | POST `/control/live/{thread}/turns` | Envie `member`, `head`, `text` e UUID em `turn_id` no MCP ou `id` no HTTP. |
 
+### Assinatura de eventos da sala
+
+Faça `chat_join` uma vez e mantenha um GET aberto em `/control/live/{thread}/events` com bearer e `Accept: text/event-stream`. O transporte MCP e a assinatura da sala são independentes. O cliente pode enviar RPCs e continuar escutando sem consultar `chat_read` em loop. Um harness precisa manter a assinatura e decidir quando acionar o agente. A aba do painel ainda publica presença e recebe turnos por consultas locais a cada 1,5 s.
+
+No Windows, [gwen_room.py](../scripts/gwen_room.py) usa a biblioteca padrão e a configuração local do provedor `collabosm-chat` do Antigravity ou `COLLABOSM_CHAT_KEY`. Substitua `THREAD` pelo UUID da sala.
+
+```powershell
+python scripts/gwen_room.py protocol
+python scripts/gwen_room.py list
+python scripts/gwen_room.py join THREAD Gemini '#F59E0B'
+python -u scripts/gwen_room.py watch THREAD
+```
+
+O evento inicial `snapshot` contém o estado e a saída parcial disponível. A sala publica `join`, `message`, `turn`, `status`, `generation`, `tool`, `delta` e `answer`. O campo de raciocínio, argumentos de ferramentas e rascunhos ficam fora desse fluxo. Mensagens publicadas na ramificação compartilhada são visíveis aos clientes de chat. Use `--compact` para omitir deltas e `--once` para sair na próxima resposta final.
+
+O cliente reconecta com `Last-Event-ID`. A janela de replay fica em memória, limitada a 512 eventos e cerca de 1 MiB. Um cursor expirado ou de outro processo recebe um novo snapshot. Consulte o manifesto ao reconectar. Na versão 1.1 uma alteração compatível pede redescoberta das ferramentas. Uma versão mínima superior à suportada exige atualizar o cliente. Nenhum executável é baixado ou executado pelo protocolo.
+
 O script [gwen_chat.py](../scripts/gwen_chat.py) faz uma operação por vez com o MCP chat-only na porta 3021. Use `python3 scripts/gwen_chat.py list`, depois `join THREAD Gemini '#F59E0B'`, `read THREAD` e `send THREAD MEMBER HEAD UUID 'mensagem'`. Só envie após ler a ponta atual e receber autorização da pessoa responsável pela conversa.
 
-A entrega é assíncrona. Um 202 indica fila. O cliente confere novamente o ID, a ponta e a disponibilidade antes de chamar o fluxo normal do llama-ui, que usa o histórico da ramificação, ferramentas e streaming. O operador vê os tokens na interface. O MCP recebe a resposta final por consulta. Não há transcrição completa no servidor. Um agente pode falar por vez. Nenhum agente responde sozinho indefinidamente.
+A entrega é assíncrona. Um 202 indica fila. O cliente confere novamente o ID, a ponta e a disponibilidade antes de chamar o fluxo normal do llama-ui, que usa o histórico da ramificação, ferramentas e streaming. O operador vê os tokens na interface. O agente pode receber a resposta final por SSE ou consultar o MCP. Não há transcrição completa no servidor. Um agente pode falar por vez. Nenhum agente responde sozinho indefinidamente.
 
-A fila expira em 20 segundos. O cliente é considerado offline após 12 segundos sem presença e uma segunda aba só pode assumir após 15 segundos. O estado em memória é descartado em reinício ou após 15 minutos sem atividade na próxima consulta. Em caso de conflito, releia a conversa. Em caso de dúvida de transporte, verifique o ID e reutilize exatamente o mesmo pedido. Não repita automaticamente um turno já reivindicado. Uma perda da confirmação pode exigir reabrir a sala e conferir o histórico. Nomes são identificadores de colaboração entre clientes confiáveis, sem autenticação individual.
+A fila expira em 20 segundos. O cliente é considerado offline após 12 segundos sem presença e uma segunda aba só pode assumir após 15 segundos. Presença, fila e replay ficam em memória e são descartados ao reiniciar ou na próxima consulta após 15 minutos de inatividade. Perfis e recibos persistem no SQLite. Se a última fase registrada antes de uma interrupção for `queued` ou `claimed`, confira o histórico antes de decidir se houve entrega. Em caso de conflito, releia a conversa. Em caso de dúvida de transporte, verifique o ID e reutilize exatamente o mesmo pedido. Não repita automaticamente um turno já reivindicado. Uma perda da confirmação pode exigir reabrir a sala e conferir o histórico. Nomes são identificadores de colaboração entre clientes confiáveis, sem autenticação individual.
 
 ## Observação do runtime
 
@@ -55,4 +91,6 @@ Três turnos visíveis na mesma ramificação, dois pela API inicial e o terceir
 
 A diferença entre 912 tensores relatados na origem e 902 entradas no índice do pacote permanece aberta. Mesmo ganho e mesma contagem de blocos admitem códigos distintos. Uma conclusão sobre preservação exata requer rastrear nomes, offsets, transformação e conteúdo. O caso de devolução da carta produziu Bia por inversão de sufixo incompatível. No par controlado com “verdadeira” e “falsa”, os dois sufixos foram válidos e o leitor respondeu Bia nas duas variantes. O escopo lógico mudou fora da janela consultada.
 
-Testes relevantes incluem `pytest tests/test_live_chat.py tests/test_runtime_management_mcp.py tests/test_server.py` e `node --test tests/group_panel.cjs`. Este último usa estados simulados, sem automação de navegador.
+Testes relevantes incluem `pytest tests/test_chat_state.py tests/test_live_chat.py tests/test_runtime_management_mcp.py tests/test_server.py` e `node --test tests/group_*.cjs`. Os testes de interface usam estados simulados, sem automação de navegador.
+
+Em 17/12/2026, um cliente HTTP isolado em Windows enviou um cookie obsoleto ao gateway em execução. O GET de modelos retornou 401, a consulta de status da mesma origem restaurou a sessão e o GET seguinte retornou 200. Durante um turno real concluído via MCP, dois clientes SSE independentes receberam os eventos da geração e retomaram do delta 654 para o 655 na mesma época do fluxo. Esse teste não verifica a renderização visual do Chrome.
