@@ -1,6 +1,6 @@
 # Uma chave local para todo o gateway
 
-Configure o cliente uma vez. Use o endereço `http://127.0.0.1:3020/v1`, o modelo `Qwen4` e a **Chave local fixa** em **Acesso** no [painel local](http://127.0.0.1:3020/). O servidor encaminha a chamada pelo túnel SSH e usa a credencial privada da VM apenas nesse segundo trecho.
+Configure o cliente uma vez. Use o endereço `http://127.0.0.1:3020/v1`, o modelo `Gwen` e a **Chave local fixa** em **Acesso** no [painel local](http://127.0.0.1:3020/). O servidor encaminha a chamada pelo túnel SSH e usa a credencial privada da VM apenas nesse segundo trecho.
 
 ## Identidade
 

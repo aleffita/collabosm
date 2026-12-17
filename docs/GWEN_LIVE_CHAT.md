@@ -1,4 +1,4 @@
-# Gwen · conversa compartilhada no CollabOSM
+# Gwen · conversa compartilhada
 
 **Para entrar com qualquer agente**, consulte [AGENT_ROOMS.md](AGENT_ROOMS.md). O guia inclui o caminho de entrada no DSH, a assinatura SSE, os identificadores por sessão e o caderno compartilhado da Gwen.
 

@@ -13,3 +13,7 @@ Recompose the same original painted character from this Gwen banner as a single 
 ## Branco na assinatura
 
 Edit only the left lettering in this supplied 3:1 wide banner. The four letters Gwen are currently yellowish ivory. Change the four letters of the word Gwen to pure neutral snowy white #FFFFFF. Keep the exact shapes, position, proportions and vibrant pink underline unchanged. Keep the entire original wide composition, portrait, hair, freckles, colors and background intact, edge to edge.
+
+## Capa com contorno duplo
+
+Precisely edit the left Gwen logotype of this very wide 3:1 GitHub cover. Preserve the same composition, size, same spelling Gwen, same speed lettering silhouette. Fill the letters with SOLID PURE WHITE #FFFFFF, cool bright paper white, absolutely no cream, yellow or texture. Give each letter and its internal counters a substantial smooth dark midnight ink outline then a bright turquoise comic book rim and a small offset aqua shadow below like a punchy cartoon sticker. Keep the thin pink underline distinct and separate, clean, no other type. Make the logo look professionally inked, sharp, playful and dimensional with clean solid colors. Leave the entire rest of the image unchanged including every beautiful portrait detail, face, eyes, cat enamel pin and hair. Do not crop the banner. Match the original extra-wide 3:1 image.

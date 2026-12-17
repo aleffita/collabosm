@@ -1,4 +1,4 @@
-# Desenvolvimento do collabosm
+# Desenvolvimento da Gwen
 
 Execute servidor/Colab no WSL Linux com `uv sync --frozen`. D: aparece como
 `/mnt/d/repos/collabosm`. Git/GitHub CLI do Windows pode operar o mesmo checkout.

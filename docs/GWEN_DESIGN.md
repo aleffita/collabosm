@@ -2,7 +2,7 @@
 
 ![Gwen](../src/collabosm/assets/brand/gwen.png)
 
-A assinatura acompanha o gesto da personagem. As letras avançam para a direita, o sublinhado rosa afina até desaparecer e o turquesa das presilhas reaparece no contorno. A trama de fios liga os pontos ao redor do rosto. O pequeno gato no ombro é uma assinatura da ilustração.
+A assinatura acompanha o gesto da personagem. Na capa, o nome branco recebe um contorno de tinta escura e uma segunda borda turquesa. As letras avançam para a direita, o sublinhado rosa afina até desaparecer e o turquesa das presilhas reaparece no contorno. A trama de fios liga os pontos ao redor do rosto. O pequeno gato no ombro é uma assinatura da ilustração.
 
 | Aplicação | Arquivo |
 | --- | --- |

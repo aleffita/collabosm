@@ -5,7 +5,7 @@ build-backend = "uv_build"
 [project]
 name = "collabosm"
 version = "0.2.0"
-description = "Control Plane & OpenAI-compatible gateway for running MoE LLMs on Google Colab GPUs."
+description = "Gwen by Fita Labs. Shared conversations, persistent memory, MCP and inference on Colab GPUs."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.12"
