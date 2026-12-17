@@ -539,6 +539,42 @@ def create_app(
     def identity_panel():
         return {**notebook.identity(), "proposals": notebook.pending()}
 
+    @app.post("/control/identity/edit")
+    def identity_edit(body: dict[str, str]):
+        if set(body) != {"revision", "identity"} or not 1 <= len(body["identity"].strip()) <= 12000 or "\x00" in body["identity"]:
+            return JSONResponse({"error": "Invalid identity"}, status_code=422)
+        try:
+            return notebook.edit(body["revision"], body["identity"])
+        except ValueError:
+            return JSONResponse({"error": "Stale revision"}, status_code=409)
+
+    @app.get("/control/identity/history")
+    def identity_history():
+        return notebook.revisions()
+
+    @app.get("/control/identity/history/{ident}")
+    def identity_version(ident: str):
+        try:
+            return notebook.archived(ident)
+        except ValueError:
+            return JSONResponse({"error": "Unknown revision"}, status_code=404)
+
+    @app.post("/control/identity/notes")
+    def memory_notes(body: dict[str, str], page: int = 0):
+        # Keep private search terms out of URLs, referrers and access logs.
+        query = body.get("query", "").strip()
+        try:
+            return notebook.search(query, 12) if query else notebook.browse(max(0, page))
+        except ValueError:
+            return JSONResponse({"error": "Invalid query"}, status_code=422)
+
+    @app.get("/control/identity/notes/{ident}")
+    def memory_note(ident: str):
+        try:
+            return notebook.read(ident)
+        except ValueError:
+            return JSONResponse({"error": "Unknown note"}, status_code=404)
+
     @app.post("/control/identity/{ident}")
     def identity_decision(ident: UUID, decision: dict[str, StrictBool]):
         if set(decision) != {"approve"}:

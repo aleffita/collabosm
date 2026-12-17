@@ -80,7 +80,18 @@ A fila expira em 20 segundos. O cliente é considerado offline após 12 segundos
 
 ## Observação do runtime
 
-Abra **Gwen · identidade** na conversa para ler a revisão ativa e avaliar as propostas. O painel e a API recebem a mesma identidade. As ferramentas `identity_read`, `identity_propose`, `memory_add`, `memory_search` e `memory_read` usam Markdown no perfil Linux do servidor. As credenciais derivadas de inferência, pesquisa e chat são distintas. A interface local tem a decisão final sobre a identidade.
+Abra **Gwen · memória** no painel. O caderno é local e independe de uma VM alocada. O painel e a API recebem a mesma identidade. As ferramentas `identity_read`, `identity_propose`, `memory_add`, `memory_search` e `memory_read` usam Markdown no perfil Linux do servidor. As credenciais derivadas de inferência, pesquisa e chat são distintas. A interface local tem a decisão final sobre a identidade.
+
+| Aba | Uso |
+| --- | --- |
+| Identidade | Leia o texto em uso ou escolha **Editar identidade**. Salvar exige confirmação e uma revisão atual. Uma colisão entre abas mantém o texto no editor. A identidade tem limite de 12 mil caracteres. |
+| Memórias | Navegue pelas 20 notas mais recentes de cada página, abra o Markdown completo com a fonte ou busque por relevância BM25. A busca retorna até 12 entradas. **Todas** volta à ordem cronológica. |
+| Propostas | Confira o motivo e o texto integral. É possível aprovar ou recusar. Uma sugestão antiga não substitui uma revisão posterior. |
+| Histórico | Veja o original da Gwen e os textos arquivados. **Abrir esta versão no editor** permite adaptar e confirmar uma restauração. |
+
+A mudança vale na próxima solicitação, inclusive em conversas já abertas. Não modifica a resposta em andamento. O histórico conserva versões de conteúdo distintas pelo hash. O rascunho do editor de identidade é local à aba até salvar. O salvamento automático do compositor se aplica apenas ao chat. O caderno e as propostas são exibidos como texto, sem avaliar HTML ou comandos. O MCP de pesquisa pode propor revisões. A edição direta, o histórico e a decisão ficam na interface.
+
+A identidade recomenda usar o sistema de arquivos **disponível na sessão** para perguntas sobre material local e consultar fontes públicas primárias quando a resposta depender de fatos atuais, desconhecidos ou controversos. Ela distingue os dados em disco do processo em execução. Ter apenas acesso a um inspetor de artefatos não implica acesso ao restante do sistema de arquivos. O texto orienta a escolha entre ferramentas já disponíveis, sem conceder novas permissões.
 
 O cliente adiciona **CollabOSM · Gwen** uma vez por origem e preserva os demais provedores e escolhas posteriores. O MCP usa a sessão local da interface ou a chave local para um harness. `vm_diagnostic(command)` executa comandos fixos para GPU, memória, CPU e disco. `inspect_weight(name, row, count)` lê um descritor do pacote Basalt e até 32 índices do primeiro bloco de uma linha IQ4_NL de `token_embd.weight`. A ferramenta verifica o contêiner, dimensões, seção e faixa. O caminho suportado é o pacote Orca Mix33G com DFlash2 na VM. Uma leitura do arquivo não prova residência na GPU, seleção de kernel, margem de logits ou qual variante produziu o turno. Outros pacotes podem não ter esse artefato. Bash arbitrário, publicação, encerramento e alocação ficam no [MCP administrativo](MCP.md).
 

@@ -90,3 +90,33 @@ def test_shared_names_and_stable_sessions(make_control):
         c.get("/")
         c.post(path + "/poll", json=state)
         assert c.post(path + "/join", json=body, headers=headers).json() == first
+
+
+def test_browser_notebook_and_manual_edit(make_control):
+    cp = make_control()
+    book = Notebook()
+    first = book.identity()
+    note = book.add("First note", "Markdown observation", "source A")
+    base = "/control/identity"
+    with TestClient(create_app(cp)) as c:
+        assert c.post(base + "/notes", json={}).status_code == 401
+        page = c.get("/")
+        assert 'data-gwen-view="notes"' in page.text
+        c.headers.update({"Sec-Fetch-Site": "same-origin"})
+        assert c.post(base + "/notes", json={}).json()["total"] == 1
+        hits = c.post(base + "/notes", json={"query":"observation"}).json()["matches"]
+        assert hits[0]["id"] == note["id"]
+        assert "source A" in c.get(base + "/notes/" + note["id"]).json()["markdown"]
+        assert c.get(base + "/notes/unknown").status_code == 404
+        assert c.get(base + "/history/unknown").status_code == 404
+        assert c.post(base + "/edit", json={**first, "identity":" "}).status_code == 422
+        body = {**first, "identity":"New identity"}
+        saved = c.post(base + "/edit", json=body).json()
+        assert saved["revision"] != first["revision"]
+        assert c.post(base + "/edit", json=body).json() == saved
+        assert c.post(base + "/edit", json={**first, "identity":"Other tab"}).status_code == 409
+        history = c.get(base + "/history").json()
+        assert len(history) == 1
+        prior = c.get(base + "/history/" + history[0]["id"]).json()
+        assert prior["identity"] == first["identity"]
+        assert c.post(base + "/edit", json={**saved, **prior}).json() == first

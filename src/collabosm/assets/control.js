@@ -625,7 +625,7 @@ function render() {
   conversation.hidden = !showChat;
   if ($("live-toggle")) $("live-toggle").hidden = !showChat || !live();
   if ($("chat-profile")) $("chat-profile").hidden = !showChat;
-  if ($("gwen-panel")) $("gwen-panel").hidden = !showChat;
+
   if (!showChat && $("draft-state")) $("draft-state").hidden = true;
   if (showChat) {
     if (live() && !conversation.querySelector("iframe")) {
@@ -982,48 +982,199 @@ document.addEventListener("change", (event) => {
   render();
 });
 const identityDialog = $("identity-dialog");
-async function reviewIdentity() {
-  const node = $("identity-content");
-  node.textContent = "Carregando…";
-  try {
-    const r = await fetch("/control/identity", {cache:"no-store"});
-    if (!r.ok) throw Error();
-    const data = await r.json();
-    node.innerHTML = '<p class="identity-meta">Em uso · ' + esc(data.revision.slice(0,10)) +
-      ' · ' + data.proposals.length + ' proposta(s)</p><p>Compartilhada entre o painel e a API. As alterações valem a partir da próxima solicitação.</p>';
-    const block = document.createElement("div");
-    block.className = "identity-text";
-    block.textContent = data.identity;
-    node.append(block);
-    for (const p of data.proposals) {
-      const row = document.createElement("details");
-      row.innerHTML = '<summary>Proposta · ' + esc(p.date.slice(0,10)) + ' · ' + esc(p.reason) +
-        '</summary><div class="identity-text"></div><footer><button class="quiet">Recusar</button>' +
-        '<button class="primary">Aprovar nova identidade</button></footer>';
-      row.querySelector(".identity-text").textContent = p.identity;
-      row.querySelectorAll("button").forEach((button,i)=>{
-        if (i && p.revision !== data.revision) {
-          button.disabled = true;
-          button.textContent = "Versão anterior";
-        }
-        button.onclick = async()=>{
-          if (!window.confirm(i ? "Aplicar esta proposta a todas as instâncias da Gwen?" : "Arquivar sem aplicar?")) return;
-          button.disabled = true;
-          try {
-            const result = await fetch("/control/identity/"+encodeURIComponent(p.id),{
-              method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({approve:!!i})
-            });
-            if (!result.ok) throw Error();
-            await reviewIdentity();
-          } catch {button.disabled=false; toast("Não foi possível confirmar. Confira a versão atual.");}
-        };
-      });
-      node.append(row);
+if (identityDialog) {
+  let generation = 0, editing = null, saving = false, current;
+  const panel = $("identity-content");
+  const say = text => { $("identity-message").textContent = text; };
+  const date = timestamp => new Date(timestamp).toLocaleString("pt-BR", {dateStyle:"medium",timeStyle:"short"});
+  const element = (tag, text, cls) => {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
+  };
+  const action = (label, click, cls="secondary") => {
+    const el = element("button",label,cls);
+    el.type = "button";
+    el.onclick = click;
+    return el;
+  };
+  async function request(path="",body) {
+    const options = {cache:"no-store"};
+    if (body) Object.assign(options,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const result = await fetch("/control/identity"+path,options);
+    if (!result.ok) throw Error(result.status===409 ?
+      "Outra versão foi salva. Seu texto continua no editor. Copie o que quiser manter antes de recarregar." :
+      result.status===422 ? "Confira o tamanho do texto ou use palavras na busca." :
+      "Não foi possível ler ou gravar os dados. Tente novamente.");
+    return result.json();
+  }
+  function leave() {
+    if (saving || (editing && editing.value !== current.identity &&
+        !window.confirm("Descartar as alterações ainda não salvas?"))) return false;
+    editing = null;
+    generation++;
+    return true;
+  }
+  function close() {
+    if (!leave()) return;
+    identityDialog.close();
+    panel.replaceChildren();
+    current = null;
+  }
+  identityDialog.addEventListener("cancel",e=>{e.preventDefault();close();});
+  $("identity-close").onclick = close;
+  window.addEventListener("beforeunload",e=>{
+    if (editing && editing.value !== current.identity) {e.preventDefault();e.returnValue=true;}
+  });
+  async function save(path,body) {
+    if (saving) return;
+    const field = editing;
+    saving=true;
+    if (field) field.readOnly=true;
+    say("Salvando…");
+    try {
+      await request(path,body);
+    } catch(e) {
+      say(e.message);
+      return;
+    } finally {
+      saving=false;
+      if (field) field.readOnly=false;
     }
-  } catch {node.textContent = "Identidade indisponível. Confira a sessão local e tente novamente.";}
+    editing=null;
+    await view("identity");
+    if (current) say(path==="/edit" || body.approve ? "Identidade salva. Vale a partir da próxima solicitação." : "Proposta arquivada.");
+  }
+  function edit(text) {
+    if (saving) return;
+    const field=element("textarea",null,"identity-editor");
+    field.setAttribute("aria-label","Texto da identidade compartilhada");
+    field.maxLength=12000;
+    field.spellcheck=false;
+    field.value=text;
+    editing=field;
+    const count=element("span",null,"identity-meta");
+    const apply=action("Salvar identidade",()=>{
+      if (window.confirm("Aplicar o texto a todas as instâncias da Gwen? A versão anterior ficará no histórico."))
+        void save("/edit",{revision:current.revision,identity:field.value});
+    },"primary");
+    const update=()=>{
+      count.textContent=field.value.length+" / 12.000";
+      apply.disabled=!field.value.trim() || field.value.trim()===current.identity || field.value.length>12000;
+    };
+    field.oninput=update;
+    update();
+    const footer=element("footer");
+    footer.append(count,action("Cancelar",()=>view("identity"),"quiet"),apply);
+    panel.replaceChildren(element("p","Texto compartilhado pelo painel e pela API. Use Markdown.","identity-meta"),field,footer);
+    say("");
+    field.focus();
+  }
+  function showProposals() {
+    if (!current.proposals.length) panel.append(element("p","Nenhuma proposta aguardando sua revisão."));
+    for (const p of current.proposals) {
+      const row=element("details");
+      const footer=element("footer");
+      const decide=approve=>{
+        if (window.confirm(approve ? "Aplicar esta proposta a todas as instâncias?" : "Arquivar sem aplicar?"))
+          void save("/"+encodeURIComponent(p.id),{approve});
+      };
+      footer.append(action("Recusar",()=>decide(false),"quiet"));
+      if (current.revision===p.revision) footer.append(action("Aprovar",()=>decide(true),"primary"));
+      else footer.append(element("span","Proposta para uma versão anterior","identity-meta"));
+      row.append(element("summary",p.date.slice(0,10)+" · "+p.reason),element("div",p.identity,"identity-text"),footer);
+      panel.append(row);
+    }
+  }
+  function expandable(label,path,history=false) {
+    const row=element("details");
+    const body=element("div",null,"identity-text");
+    row.append(label,body);
+    row.ontoggle=async()=>{
+      if (!row.open || row.dataset.loaded) return;
+      body.textContent="Carregando…";
+      try {
+        const data=await request(path);
+        body.textContent=history ? data.identity : data.markdown;
+        if (history) row.append(action("Abrir esta versão no editor",()=>edit(data.identity)));
+        row.dataset.loaded="1";
+      } catch(e) {body.textContent=e.message;}
+    };
+    return row;
+  }
+  function notes(ticket) {
+    const search=element("form",null,"note-search");
+    const field=element("input");
+    field.type="search";
+    field.maxLength=512;
+    field.placeholder="Buscar nas memórias da Gwen";
+    field.setAttribute("aria-label",field.placeholder);
+    const list=element("div");
+    let queryNo=0;
+    const run=async(page=0)=>{
+      const seq=++queryNo;
+      const query=field.value.trim();
+      list.replaceChildren(element("p","Buscando…"));
+      try {
+        const result=await request("/notes?page="+page,{query});
+        if (seq!==queryNo || ticket!==generation) return;
+        list.replaceChildren(element("p",query ? "Resultados por relevância · BM25" :
+          "Mais recentes · "+result.total+" registro(s)","identity-meta"));
+        if (!result.matches.length) list.append(element("p",query?"Nenhuma memória encontrada.":"O caderno ainda está vazio."));
+        for (const item of result.matches) {
+          const label=element("summary",item.title);
+          if (item.modified) label.append(element("small",date(item.modified)));
+          label.append(element("span",item.excerpt,"note-excerpt"));
+          list.append(expandable(label,"/notes/"+item.id));
+        }
+        const footer=element("footer");
+        if (page) footer.append(action("Anteriores",()=>run(page-1)));
+        if ((page+1)*20<result.total) footer.append(action("Próximas",()=>run(page+1)));
+        list.append(footer);
+      } catch(e) {if (seq===queryNo) list.replaceChildren(element("p",e.message));}
+    };
+    search.onsubmit=e=>{e.preventDefault();void run();};
+    field.onsearch=()=>{if (!field.value) void run();};
+    search.append(field,element("button","Buscar","primary"),action("Todas",()=>{field.value="";void run();},"quiet"));
+    panel.append(search,list);
+    void run();
+  }
+  async function view(tab) {
+    if (!leave()) return;
+    const ticket=generation;
+    say("");
+    for (const button of identityDialog.querySelectorAll("[data-gwen-view]"))
+      button.setAttribute("aria-pressed",String(button.dataset.gwenView===tab));
+    panel.replaceChildren();
+    current=null;
+    if (tab==="notes") {notes(ticket);return;}
+    panel.textContent="Carregando…";
+    try {
+      const data=await request();
+      if (ticket!==generation) return;
+      current=data;
+      $("proposal-count").textContent=data.proposals.length ? " ("+data.proposals.length+")" : "";
+      panel.replaceChildren();
+      if (tab==="proposals") {showProposals();return;}
+      if (tab==="history") {
+        const rows=await request("/history");
+        if (ticket!==generation) return;
+        panel.append(element("p","Versões arquivadas. Abra uma delas para revisar e editar antes de aplicar.","identity-meta"));
+        for (const r of rows) panel.append(expandable(element("summary",date(r.modified)+" · "+
+          (r.id.startsWith("gwen-")?"Gwen v0.1 · original":r.id.slice(0,10))),"/history/"+r.id,true));
+        return;
+      }
+      const bar=element("footer");
+      bar.append(element("span","Em uso · "+data.revision.slice(0,10),"identity-meta"),
+                 action("Editar identidade",()=>edit(data.identity)));
+      panel.append(bar,element("div",data.identity,"identity-text"));
+    } catch(e) { if (ticket===generation) panel.textContent=e.message; }
+  }
+  for (const button of identityDialog.querySelectorAll?.("[data-gwen-view]") || [])
+    button.onclick=()=>view(button.dataset.gwenView);
+  $("gwen-panel").onclick=()=>{identityDialog.showModal();void view("identity");};
 }
-$("gwen-panel")?.addEventListener("click",()=>{identityDialog.showModal();void reviewIdentity();});
-$("identity-close")?.addEventListener("click",()=>identityDialog.close());
 const profileDialog = $("profile-dialog");
 function paintProfile() {
   let person = {name: "Alefita", color: "#ff1493"};
@@ -1053,7 +1204,7 @@ const chatFrame = () => $("conversation").querySelector("iframe")?.contentWindow
 let visibleThread;
 window.addEventListener("message", event => {
   if (!event.source || event.origin !== location.origin || event.source !== chatFrame()) return;
-  if (event.data?.kind === "collabosm-upgrade-ready" && needsReload && !state?.active_requests && !busy) {
+  if (event.data?.kind === "collabosm-upgrade-ready" && needsReload && !state?.active_requests && !busy && !document.querySelector("dialog[open]")) {
     const url = new URL(location.href);
     if (view === "chat" && event.data.room && !sharedThread) url.searchParams.set("room",event.data.room);
     location.replace(url);
