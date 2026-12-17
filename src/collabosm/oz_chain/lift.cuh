@@ -79,6 +79,10 @@ void send_bytes(const void* p,size_t n){
     if(std::fwrite(p,1,n,stdout)!=n) throw std::runtime_error("short write");
 }
 
+#ifdef OZ_PEEL
+#include "peel.cuh"
+#endif
+
 void lift_run(const std::vector<Event>& h,const std::vector<int>& ns,int stride) {
     const int streams=int(ns.size()), n=*std::max_element(ns.begin(),ns.end());
     // max ||a-b||^2 = 256*(255^2+31^2). The total mass therefore
@@ -109,6 +113,9 @@ void lift_run(const std::vector<Event>& h,const std::vector<int>& ns,int stride)
     const long long forward=timing(f);
     std::vector<U> end(streams*nc*F);
     state.pull(end);
+#ifdef OZ_PEEL
+    peel_check(h,ns,stride,lanes,channel.x,state.x);
+#endif
     const long long both=timing([&](){f();b();});
     std::vector<U> origin(end.size());
     state.pull(origin);

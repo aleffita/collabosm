@@ -125,10 +125,16 @@ def main() -> None:
     ap.add_argument("capture", type=Path)
     args = ap.parse_args()
     raw = args.capture.read_bytes()
-    output = subprocess.run(
-        [str(args.binary.resolve())], input=raw, capture_output=True, check=True
-    ).stdout
-    print(json.dumps(check(raw, output), sort_keys=True))
+    process = subprocess.run([str(args.binary.resolve())], input=raw, capture_output=True)
+    if process.returncode:
+        raise RuntimeError(process.stderr.decode(errors="replace"))
+    result = check(raw, process.stdout)
+    if process.stderr:
+        extra = json.loads(process.stderr)["endpoint_inverse_gpu"]
+        if extra["compared_symbols"] != result["checked_endpoint_only_host_symbols"]:
+            raise ArithmeticError("inverse coverage mismatch")
+        result["endpoint_inverse_gpu"] = extra
+    print(json.dumps(result, sort_keys=True))
 
 
 if __name__ == "__main__":
