@@ -14,3 +14,4 @@ local-key
 *.log
 .tmp/
 _dev_model/
+/src/collabosm/ozgraft_simd/*.so
