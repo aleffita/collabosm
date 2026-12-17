@@ -21,10 +21,13 @@ from pydantic import BaseModel, StrictBool
 from collabosm.commands import VMCommands
 from collabosm.config import ASSETS_DIR, ICONS_DIR, SHELL_HTML, UPSTREAM_DIR, ServerSettings
 from collabosm.control import ControlPlane
+from collabosm.gwen_mcp import research_mcp
+from collabosm.live_chat import BUNDLE, install_chat, webui_bundle
 
 LOOPBACK_NAMES = ("127.0.0.1", "localhost", "::1", "testserver")
 SSE_PREFILL_KEEPALIVE_S = 15
 QWEN4_ALIAS = "Qwen4"
+GWEN = "Gwen"
 # MultiModalConfig.get_limit_per_prompt in the pinned vLLM build.
 VLLM_DEFAULT_MM_LIMIT = 999
 QWEN4_VLLM_REASONING_EFFORTS = {"off": "none", "low": "low", "high": "high", "xhigh": "xhigh"}
@@ -193,7 +196,32 @@ def app_answers(url: str) -> bool:
 
 
 def _is_qwen4(model: Any) -> bool:
-    return isinstance(model, str) and model.casefold().startswith(QWEN4_ALIAS.casefold())
+    return isinstance(model, str) and (model.casefold().startswith("qwen4") or model.casefold() == "gwen")
+
+
+def _display_model(model: Any) -> Any:
+    return GWEN if _is_qwen4(model) else model
+
+
+def _public_response(data: bytes) -> bytes:
+    """Alias only the envelope. Never rewrite generated text, tool calls or token bytes."""
+    if b'"model"' not in data:
+        return data
+    try:
+        obj = json.loads(data)
+    except (ValueError, UnicodeError):
+        return data
+    if isinstance(obj, dict) and _is_qwen4(obj.get("model")):
+        obj["model"] = GWEN
+        return json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode()
+    return data
+
+
+def _public_event(event: bytes) -> bytes:
+    if b'"model"' not in event:
+        return event
+    return b"\n".join(b"data: " + _public_response(line[5:].lstrip()) if line.startswith(b"data:") else line
+                       for line in event.split(b"\n"))
 
 
 def _enrich_models_payload(raw: bytes, control: ControlPlane) -> bytes:
@@ -313,14 +341,19 @@ def _enrich_models_payload(raw: bytes, control: ControlPlane) -> bytes:
         entries = [entry for entry in seq if isinstance(entry, dict)]
         for entry in entries:
             _enrich_item(entry)
-        if any(entry.get("id") == QWEN4_ALIAS for entry in entries):
+        for entry in entries:
+            if entry.get("id") == QWEN4_ALIAS:
+                entry.update(id=GWEN, name=GWEN)
+                if entry.get("model") == QWEN4_ALIAS:
+                    entry["model"] = GWEN
+        if any(entry.get("id") == GWEN for entry in entries):
             continue
         qwen4 = [entry for entry in entries if _is_qwen4(entry.get("id"))]
         primary = next((entry for entry in qwen4 if entry.get("id") == active_model), None)
         if primary is None and active_model is None and len(qwen4) == 1:
             primary = qwen4[0]
         if primary is not None:
-            seq.append({**primary, "id": QWEN4_ALIAS, "name": QWEN4_ALIAS})
+            seq.append({**primary, "id": GWEN, "name": GWEN})
     return json.dumps(payload).encode("utf-8")
 
 
@@ -383,9 +416,14 @@ def create_app(
     shutdown_fn: Callable[[], None] | None = None,
 ) -> FastAPI:
     cfg = settings or control.settings
+    commands = VMCommands(control)
+    research = research_mcp(commands)
+    tools_app = research.streamable_http_app(stateless_http=True)
+    tools_app.mount("/legacy", research.sse_app())
+
     @contextlib.asynccontextmanager
     async def lifespan(instance: FastAPI) -> AsyncIterator[None]:
-        async with _inference_client(cfg) as upstream:
+        async with _inference_client(cfg) as upstream, tools_app.router.lifespan_context(tools_app):
             instance.state.upstream = upstream
             try:
                 yield
@@ -396,7 +434,8 @@ def create_app(
     app.state.control = control
     app.state.settings = cfg
     browser_session = secrets.token_urlsafe(32)
-    commands = VMCommands(control)
+    install_chat(app, browser_session, control.local_key)
+    app.mount("/control/gwen", tools_app)
 
     class InFlightRequests:
         def __init__(self, app: Any) -> None:
@@ -445,11 +484,21 @@ def create_app(
                     {"error": {"message": "cross-site POST refused", "type": "cross_site_refused"}},
                     status_code=403,
                 )
+        if request.url.path.startswith("/control/gwen"):
+            bearer = request.headers.get("authorization", "").encode()
+            cookie = request.cookies.get("collabosm-session", "").encode()
+            ui = (request.headers.get("sec-fetch-site") == "same-origin" and
+                  secrets.compare_digest(cookie, browser_session.encode()))
+            if not ui and not secrets.compare_digest(bearer, ("Bearer " + control.local_key).encode()):
+                return JSONResponse({"error": "unauthorized"}, status_code=401)
         if request.url.path.startswith("/control/commands"):
             token = request.headers.get("authorization", "").removeprefix("Bearer ")
             if not secrets.compare_digest(token, control.local_key):
                 return JSONResponse({"ok": False, "code": "unauthorized"}, status_code=401)
-        return await call_next(request)
+        response = await call_next(request)
+        if request.url.path.startswith(("/control/live/", "/control/gwen/")):
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
     # ---- Control Plane API ----------------------------------------------- #
 
@@ -459,7 +508,9 @@ def create_app(
 
     @app.get("/control/status")
     def control_status() -> JSONResponse:
-        return JSONResponse(control.status(), headers={"Cache-Control": "no-store"})
+        status = control.status()
+        status["display_model"] = _display_model(status.get("live_model"))
+        return JSONResponse(status, headers={"Cache-Control": "no-store"})
 
     @app.post("/control/select")
     def control_select(req: SelectRequest) -> JSONResponse:
@@ -595,7 +646,7 @@ def create_app(
         server = st.get("server") or {}
         n_ctx = webui_ctx(server, cfg.ctx_default)
         vision = bool((server.get("vision") or {}).get("available"))
-        name = st["live_model"] or "collabosm"
+        name = _display_model(st["live_model"]) or "collabosm"
         return JSONResponse(
             {
                 "model_path": name,
@@ -690,7 +741,7 @@ def create_app(
                 try:
                     async with contextlib.aclosing(_sse_with_heartbeat(resp, meter)) as events:
                         async for event in events:
-                            yield event
+                            yield _public_event(event) if meter is not None else event
                 finally:
                     await resp.aclose()
                     if ephemeral:
@@ -720,6 +771,8 @@ def create_app(
                 control.note_metrics(measured, epoch=request_epoch)
         if request.method == "GET" and path == "/v1/models" and resp.status_code == 200:
             data = _enrich_models_payload(data, control)
+        elif meter is not None:
+            data = _public_response(data)
         return Response(content=data, status_code=resp.status_code, headers=resp_headers)
 
     @app.api_route("/v1/{rest:path}", methods=["GET", "POST"])
@@ -736,7 +789,7 @@ def create_app(
                     if isinstance(payload, dict):
                         status = control.inference_snapshot()
                         model = status["live_model"] if status["stage"] == "ready" else None
-                        if path.endswith("/chat/completions") or (payload.get("model") == QWEN4_ALIAS and _is_qwen4(model)):
+                        if path.endswith("/chat/completions") or (payload.get("model") in (QWEN4_ALIAS, GWEN) and _is_qwen4(model)):
                             if model:
                                 payload["model"] = model
                             control.note_outgoing_model(payload.get("model"))
@@ -767,17 +820,27 @@ def create_app(
         headers = {"Cache-Control": "no-store" if no_store or resolved.suffix == ".html" else "public, max-age=3600"}
         return FileResponse(resolved, headers=headers)
 
+    @app.get("/_app/immutable/collabosm-live.js")
+    def integrated_ui() -> Response:
+        return Response(webui_bundle(), media_type="text/javascript", headers={"Cache-Control": "no-store"})
+
     @app.get("/")
     async def root_page(request: Request) -> Response:
         target = UPSTREAM_DIR / "index.html" if request.query_params.get("embed") == "1" else SHELL_HTML
-        response = _safe_file(target, no_store=True)
+        if target == SHELL_HTML:
+            response = _safe_file(target, no_store=True)
+        else:
+            page = target.read_text(encoding="utf-8").replace(BUNDLE, "_app/immutable/collabosm-live.js")
+            response = Response(page, media_type="text/html", headers={"Cache-Control": "no-store"})
         response.set_cookie("collabosm-session", browser_session, httponly=True, samesite="strict")
         return response
 
     @app.get("/shell")
     @app.get("/shell/")
     async def shell_page() -> Response:
-        return _safe_file(SHELL_HTML, no_store=True)
+        response = _safe_file(SHELL_HTML, no_store=True)
+        response.set_cookie("collabosm-session", browser_session, httponly=True, samesite="strict")
+        return response
 
     @app.get("/collabosm-icon.svg")
     async def icon_svg() -> Response:

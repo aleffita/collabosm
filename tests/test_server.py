@@ -207,7 +207,7 @@ def test_models_payload_enrichment_for_qwen4(make_control) -> None:
     assert "reasoning_effort" in item["supported_parameters"]
     assert item["architecture"]["input_modalities"] == ["text", "image"]
     assert item["input"] == ["text", "image"]
-    assert out["data"][1] == {**item, "id": "Qwen4", "name": "Qwen4"}
+    assert out["data"][1] == {**item, "id": "Gwen", "name": "Gwen"}
 
 
 def test_basalt_alias_reports_effective_window_vision_and_reasoning(make_control) -> None:
@@ -225,7 +225,7 @@ def test_basalt_alias_reports_effective_window_vision_and_reasoning(make_control
     out = json.loads(_enrich_models_payload(json.dumps({"data": upstream, "models": upstream}).encode(), cp))
     for name in ("data", "models"):
         item, = out[name]
-        assert item["id"] == "Qwen4"
+        assert item["id"] == "Gwen"
         assert item["context_length"] == item["context_window"] == 820000
         assert item["architecture"]["input_modalities"] == ["text", "image"]
         assert item["reasoningEfforts"] == {"off": "off", "low": "low", "high": "high", "xhigh": "xhigh"}
@@ -279,7 +279,7 @@ def test_qwen4_alias_serves_models_and_responses(make_control, monkeypatch, mult
             assert response.status_code == 200
             canonical, alias = response.json()["data"]
             assert canonical["id"] == model
-            assert alias["id"] == "Qwen4"
+            assert alias["id"] == "Gwen"
             assert alias["context_window"] == 1048576
             assert alias["input"] == ["text", "image"]
             assert alias["max_images_per_prompt"] == canonical["max_images_per_prompt"] == expected_limit

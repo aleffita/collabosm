@@ -1,4 +1,9 @@
 "use strict";
+const panelParams = new URLSearchParams(location.search);
+const panelView = panelParams.get("panel");
+const initialPanel = ["session", "history", "keys"].includes(panelView) ? panelView : null;
+const liveId = !initialPanel && location.pathname === "/" ? panelParams.get("live") : null;
+let sharedThread = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(liveId) ? liveId : null;
 const $ = (id) => document.getElementById(id);
 const esc = (value) =>
   String(value ?? "").replace(
@@ -276,7 +281,7 @@ function modelPicker(gpu) {
       .join("");
   const featured = models.filter((m) => m.wizard_profile);
   const others = models.filter((m) => !m.wizard_profile);
-  return `<h1>Escolha seu modelo</h1><p class="intro">Qwen4 em destaque. O catálogo mostra as combinações que podem ser iniciadas pelo Colab.</p>
+  return `<h1>Escolha seu modelo</h1><p class="intro">Gwen em destaque. O catálogo mostra as combinações que podem ser iniciadas pelo Colab.</p>
     <div class="option-grid">${choices(featured)}</div>
     ${others.length ? `<details ${model() && !profile() ? "open" : ""}><summary>Mais modelos · ${others.length}</summary><div class="option-grid" style="margin-top:16px">${choices(others)}</div></details>` : ""}`;
 }
@@ -572,7 +577,7 @@ function session() {
 function connection(label, value, kind) {
   return `<div class="connection-row"><span class="muted">${label}</span><span><code>${esc(value)}</code><button class="copy" data-action="copy" data-kind="${kind}" aria-label="Copiar ${label}">Copiar</button></span></div>`;
 }
-function history() {
+function activityPage() {
   const rows = state.ledger || [];
   return `<div class="page-heading"><div><div class="eyebrow">CONTINUIDADE</div><h1>Histórico e diagnóstico.</h1></div>${badge(`${rows.length} sessões no histórico`)}</div><section class="surface"><div class="surface-head"><h2>Alocações contabilizadas</h2><span class="muted" style="font-size:11px">Estimativas e observações do aplicativo</span></div>${
     rows.length
@@ -615,10 +620,12 @@ function render() {
   const showChat = view === "chat";
   app.hidden = showChat;
   conversation.hidden = !showChat;
+  if ($("live-toggle")) $("live-toggle").hidden = !showChat || !live();
+  if ($("chat-profile")) $("chat-profile").hidden = !showChat;
   if (showChat) {
     if (live() && !conversation.querySelector("iframe")) {
       const frame = document.createElement("iframe");
-      frame.src = "/?embed=1";
+      frame.src = sharedThread ? `/?embed=1&live=${sharedThread}#/chat/${sharedThread}` : "/?embed=1";
       frame.title = "Conversa com o modelo ativo";
       frame.allow = "clipboard-write; clipboard-read";
       conversation.replaceChildren(frame);
@@ -630,7 +637,7 @@ function render() {
   }
   app.innerHTML =
     view === "history"
-      ? history()
+      ? activityPage()
       : view === "keys"
         ? credentials()
         : view === "session" || (isActive() && view !== "setup")
@@ -652,6 +659,15 @@ async function refresh(force = false) {
         ["requesting", "ready"].includes(next.stage))
     )
       view = "session";
+    if (!state && sharedThread) view = "chat";
+    else if (!state && initialPanel) view = initialPanel;
+    const display = s => typeof s === "string" ? s.replace(/^Qwen4(?=$|[- ])/i, "Gwen") : s;
+    next.live_model = next.display_model || display(next.live_model);
+    for (const m of next.models || []) m.name = display(m.name);
+    for (const r of next.recipes || []) {
+      r.model = display(r.model);
+      r.served_id = display(r.served_id);
+    }
     state = next;
     if (!cfg.model || !cfg.gpu) {
       const initial =
@@ -767,8 +783,13 @@ async function savePolicies() {
 document.addEventListener("click", async (event) => {
   const nav = event.target.closest("[data-nav]");
   if (nav) {
+    if (nav.tagName === "A" && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return;
+    event.preventDefault();
     view = nav.dataset.nav;
     if (view === "setup" && isActive()) view = "session";
+    if (!sharedThread && view !== "chat") {
+      window.history.replaceState(null, "", view === "setup" ? "/" : "/shell?panel=" + view);
+    }
     render();
     return;
   }
@@ -947,5 +968,56 @@ document.addEventListener("change", (event) => {
   save();
   render();
 });
+const profileDialog = $("profile-dialog");
+function paintProfile() {
+  let person = {name: "Alefita", color: "#ff1493"};
+  try {
+    const saved = JSON.parse(localStorage.getItem("collabosm.profile") || "{}");
+    if (saved.name && /^#[0-9a-f]{6}$/i.test(saved.color)) person = saved;
+  } catch {}
+  $("chat-profile").textContent = person.name;
+  $("chat-profile").style.color = person.color;
+  $("profile-name").value = person.name;
+  $("profile-color").value = person.color;
+}
+if (profileDialog) {
+  paintProfile();
+  $("chat-profile").addEventListener("click", () => { paintProfile(); profileDialog.showModal(); });
+  $("profile-form").addEventListener("submit", event => {
+    const name = $("profile-name").value.trim();
+    if (!name) { event.preventDefault(); return; }
+    localStorage.setItem("collabosm.profile", JSON.stringify({name, color: $("profile-color").value}));
+    paintProfile();
+  });
+  $("profile-cancel").addEventListener("click", () => profileDialog.close());
+  window.addEventListener("storage", e => { if (e.key === "collabosm.profile") paintProfile(); });
+}
+const toggle = $("live-toggle");
+const chatFrame = () => $("conversation").querySelector("iframe")?.contentWindow;
+let visibleThread;
+window.addEventListener("message", event => {
+  if (!event.source || event.origin !== location.origin || event.source !== chatFrame() ||
+      event.data?.kind !== "collabosm-thread") return;
+  visibleThread = event.data.id;
+  const on = sharedThread && sharedThread === visibleThread;
+  if (!toggle) return;
+  toggle.textContent = on ? (event.data.online ? "API conectada · desligar" : "API aguardando · desligar") : "Conectar API";
+  toggle.classList.toggle("active", !!on);
+  toggle.disabled = !visibleThread;
+});
+toggle?.addEventListener("click", () => {
+  if (!visibleThread) return;
+  sharedThread = sharedThread === visibleThread ? null : visibleThread;
+  const url = new URL("/", location.origin);
+  if (sharedThread) url.searchParams.set("live", sharedThread);
+  else url.searchParams.delete("live");
+  window.history.replaceState(null, "", url);
+  chatFrame()?.postMessage({kind: "collabosm-share", id: sharedThread}, location.origin);
+});
 refresh(true);
-setInterval(refresh, 2000);
+let pendingRefresh = false;
+setInterval(async () => {
+  if (pendingRefresh) return;
+  pendingRefresh = true;
+  try { await refresh(); } finally { pendingRefresh = false; }
+}, 2000);

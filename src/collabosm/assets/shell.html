@@ -6,17 +6,19 @@
     <meta name="color-scheme" content="dark" />
     <title>collabosm · Control Plane</title>
     <link rel="icon" type="image/svg+xml" href="/collabosm-icon.svg" />
-    <link rel="stylesheet" href="/control.css?v=reconstruction-4" />
-    <script src="/control.js?v=reconstruction-4" defer></script>
+    <link rel="stylesheet" href="/control.css?v=gwen-3" />
+    <script src="/control.js?v=gwen-3" defer></script>
   </head>
   <body>
     <header class="topbar">
       <div class="brand"><img src="/collabosm-icon.svg" alt="" />collabosm</div>
       <nav class="topnav" aria-label="Navegação principal">
-        <button data-nav="setup" class="active">Sessão</button>
-        <button data-nav="history">Atividade</button>
-        <button data-nav="keys">Acesso</button>
+        <a href="/shell?panel=session" data-nav="setup" class="active">Sessão</a>
+        <a href="/shell?panel=history" data-nav="history">Atividade</a>
+        <a href="/shell?panel=keys" data-nav="keys">Acesso</a>
         <button data-nav="chat">Conversa</button>
+        <button id="live-toggle" hidden>Conectar API</button>
+        <button id="chat-profile" hidden title="Editar meu nome e cor">Alefita</button>
       </nav>
       <div class="account">
         <span id="connection-state"><span class="dot"></span>Conectando</span
@@ -36,6 +38,15 @@
       aria-label="Conversa"
       hidden
     ></section>
+    <dialog id="profile-dialog">
+      <form method="dialog" id="profile-form">
+        <h2>Meu perfil na conversa</h2>
+        <label>Nome <input id="profile-name" required maxlength="32" autocomplete="off"></label>
+        <label>Cor <input id="profile-color" type="color" value="#ff1493"></label>
+        <footer><button id="profile-cancel" type="button" class="quiet">Cancelar</button>
+        <button class="primary" type="submit">Salvar</button></footer>
+      </form>
+    </dialog>
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   </body>
 </html>

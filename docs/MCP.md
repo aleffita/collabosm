@@ -4,6 +4,8 @@ O adaptador usa **o SDK oficial Python MCP 2.3.0**, `MCPServer`, schemas de entr
 e annotations de ferramentas. Ele conversa com a instância existente do Control Plane;
 não cria outro orquestrador nem abre uma segunda sessão Colab.
 
+Para entrar em um histórico aberto, veja [Gwen e o MCP de conversa](GWEN_LIVE_CHAT.md). O perfil `--chat-only` oferece apenas as quatro ferramentas de participação.
+
 ## Conectar o harness
 
 No WSL, com `collabosm serve` em execução:

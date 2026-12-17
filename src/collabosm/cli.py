@@ -71,6 +71,7 @@ def mcp_command(
     transport: Annotated[str, typer.Option(help="stdio or streamable-http (loopback + bearer)")] = "stdio",
     control_url: Annotated[str, typer.Option(help="Existing local Control Plane")] = "http://127.0.0.1:3020",
     port: Annotated[int, typer.Option(min=1, max=65535)] = 3021,
+    chat_only: Annotated[bool, typer.Option("--chat-only", help="Expose only group chat tools.")] = False,
 ) -> None:
     """Expose runtime management and VM Bash through the official MCP SDK v2."""
     import logging
@@ -79,12 +80,13 @@ def mcp_command(
 
     logging.getLogger("httpx").setLevel(logging.WARNING)
     client = ControlClient(control_url, default_state_dir())
-    server = create_mcp(client)
+    server = create_mcp(client, chat_only=chat_only)
     if transport == "stdio":
         server.run(transport="stdio")
     elif transport == "streamable-http":
         asgi = server.streamable_http_app(host="127.0.0.1", stateless_http=True, json_response=True)
-        uvicorn.run(LocalBearerGate(asgi, client), host="127.0.0.1", port=port, log_level="warning")
+        asgi.mount("/legacy", server.sse_app())
+        uvicorn.run(LocalBearerGate(asgi, client), host="127.0.0.1", port=port, log_level="warning", access_log=False)
     else:
         raise typer.BadParameter("transport must be stdio or streamable-http")
 

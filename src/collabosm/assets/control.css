@@ -75,11 +75,24 @@ a {
   width: 27px;
   height: 27px;
 }
+#profile-dialog { background: var(--panel); color:var(--text); border-radius:18px; border:1px solid var(--line); padding:24px; }
+#profile-dialog::backdrop { background:#0007; }
+#profile-form { display:grid; gap:16px; }
+#profile-form label, #profile-form footer { display:flex; align-items:center; gap:18px; justify-content:space-between; }
+#profile-color { width:72px; height:38px; padding:3px; }
+#chat-profile { font-weight:700; }
 .topnav {
+  overflow-x: auto;
+  white-space: nowrap;
   display: flex;
   gap: 5px;
 }
-.topnav button,
+.topnav a {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.topnav :is(button, a),
 .quiet {
   border: 0;
   background: none;
@@ -87,7 +100,7 @@ a {
   padding: 10px 14px;
   border-radius: 8px;
 }
-.topnav button.active {
+.topnav :is(button, a).active {
   color: var(--text);
   background: var(--soft);
 }
@@ -941,7 +954,7 @@ code {
     border-top: 1px solid var(--line);
     z-index: 10;
   }
-  .topnav button {
+  .topnav :is(button, a) {
     padding: 10px 20px;
     font-size: 12px;
   }
