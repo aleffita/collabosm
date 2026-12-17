@@ -183,3 +183,47 @@ def test_reused_cli_label_cannot_retarget_shutdown(make_control):
     cp.known_endpoint = "changed"
     assert not cp._run_down()
     assert not cp._client.stopped and cp.ledger.has_open
+
+
+def test_continuous_renewal_preserves_profile_and_ignores_advisory_limits(make_control, monkeypatch):
+    cp = make_control()
+    ready(cp)
+    cp.allocation["owned"] = True
+    cp.state["runtime_configuration"].update(BASALT_CONTEXT=1048576, BASALT_DISK_CACHE_MIB=20480,
+                                            BASALT_MAX_RUNNING=4, BASALT_SPEC=8)
+    cp.preferences({"continuous": True, "max_session_h": 1, "budget_cu": 1})
+    cp.charge_started -= 7600
+    cp.ledger.data["closed_cu"] = 5
+    cp.last_activity -= 7200
+    ticks = iter([False, True])
+    monkeypatch.setattr(cp._stop_event, "wait", lambda _: next(ticks))
+    monkeypatch.setattr(cp, "stop", lambda *a, **kw: pytest.fail("unexpected release"))
+    cp._watch()
+    cp.absent_since = time.time() - 85
+    cp.couple("rediscover")
+    assert cp.renewal["settings"] == ARGS
+    assert cp.renewal["recipe"] == RID
+    jobs = []
+    monkeypatch.setattr(cp, "_start_job", jobs.append)
+    cp._recover()
+    cp._recover()
+    assert len(jobs) == 1 and jobs[0]["requested_settings"] == ARGS
+    assert not cp._client.stopped
+
+
+def test_continuous_manual_stop_and_ambiguous_inventory(make_control):
+    cp = make_control()
+    ready(cp)
+    cp.allocation["owned"] = True
+    cp.preferences({"continuous": True})
+    cp.couple("rediscover")
+    assert not cp.renewal and cp.allocation
+    cp.absent_since = time.time() - 90
+    cp.couple("rediscover")
+    assert cp.renewal
+    cp._client.sessions = [{"name":"other","endpoint":"unrelated"}]
+    cp._recover()
+    assert cp.renewal["phase"] == "reconcile"
+    cp.stop()
+    assert not cp.renewal and not cp.renew_path.exists()
+    assert not cp._client.stopped

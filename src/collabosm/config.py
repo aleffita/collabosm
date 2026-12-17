@@ -47,6 +47,7 @@ class ServerSettings(BaseModel):
     budget_start_balance_cu: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     idle_stop_min: int = Field(default=20, ge=1)
     keep_warm: bool = Field(default=False, strict=True)
+    continuous: bool = Field(default=False, strict=True)
     max_session_h: float = Field(default=6.0, gt=0)
     state_dir: Path = Field(default_factory=default_state_dir)
     recipes_file: Path = Field(default_factory=resolve_recipes_path)

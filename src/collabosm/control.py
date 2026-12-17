@@ -401,6 +401,9 @@ class ControlPlane:
         self.journal = OperationJournal(self.state_dir)
         self._ssh = SSHTransport(self.state_dir)
         self._recover_stale_ssh = self.settings.recover_stale_ssh
+        self.renew_path = self.state_dir / "renewal.json"
+        self.renewal = json.loads(self.renew_path.read_text()) if self.renew_path.is_file() else None
+        self.renew_busy = False
         self.worker_ready = False
         self.active_requests = 0
         self.budget_cu = float(self.settings.budget_cu)
@@ -504,6 +507,7 @@ class ControlPlane:
             "transport": self.settings.transport,
             "public_tunnel": self.settings.public_tunnel,
             "keep_warm": self.settings.keep_warm,
+            "continuous": self.settings.continuous,
         }
         self._refresh_money()
 
@@ -547,7 +551,7 @@ class ControlPlane:
                 return {"ok": False, "code": "busy"}
             allowed = {
                 "on_start_failure", "transport", "public_tunnel", "idle_stop_min", "max_session_h",
-                "budget_cu", "budget_start_balance_cu", "keep_warm",
+                "budget_cu", "budget_start_balance_cu", "keep_warm", "continuous",
             }
             update = {k: v for k, v in values.items() if k in allowed}
             candidate = ServerSettings.model_validate({**self.settings.model_dump(), **update})
@@ -556,6 +560,8 @@ class ControlPlane:
             temp.write_text(json.dumps({k: getattr(candidate, k) for k in allowed}), encoding="utf-8")
             os.replace(temp, path)
             self.settings = candidate
+            if not candidate.continuous:
+                self._cancel_renewal()
             self.idle_stop_min, self.max_session_h = candidate.idle_stop_min, candidate.max_session_h
             self.budget_cu = candidate.budget_cu
             self.ledger.budget_cu = candidate.budget_cu
@@ -656,9 +662,8 @@ class ControlPlane:
     # ---- public API contract --------------------------------------------- #
 
     def _idle_now(self, now: float) -> float | None:
-        # Only skip local idle reclamation. Allocation cost and duration
-        # remain bounded, and idle time never becomes synthetic activity.
-        if self.settings.keep_warm:
+        # Continuous service treats local limits as estimates. Do not synthesize activity.
+        if self.settings.keep_warm or self.settings.continuous:
             return None
         if self.active_requests:
             return 0.0
@@ -688,6 +693,8 @@ class ControlPlane:
                     None if idle is None else int(max(0, self.idle_stop_min * 60 - idle))
                 )
             st = json.loads(json.dumps(self.state))
+            st["renewal"] = ({k: self.renewal[k] for k in ("attempt", "retry_at", "phase", "recipe")}
+                             if self.renewal else None)
             st["ledger_open"] = op is not None
             st["coupling"] = self.coupling
             st["downing"] = self.downing
@@ -755,6 +762,7 @@ class ControlPlane:
         overrides: dict[str, Any] | None = None,
         replace_endpoint: str | None = None,
         force_restart: bool = False,
+        _renew: dict | None = None,
     ) -> dict[str, Any]:
         base_recipe = next((r for r in self.recipes if r["id"] == recipe_id), None)
         if base_recipe is None:
@@ -770,9 +778,12 @@ class ControlPlane:
             # explicit defaults to the worker if its environment could shadow them.
             env_overrides = registry.normalize_overrides(base_recipe, overrides, inherited=dict(os.environ))
         recipe["overrides"] = env_overrides
+        recipe["requested_settings"] = dict(overrides or {})
 
         colab = self.colab.settled(15)
         with self.lock:
+            if _renew is not None and (self.renewal is not _renew or not self.settings.continuous or self._stop_event.is_set()):
+                return {"ok": False, "code": "cancelled"}
             stage = self.state["stage"]
             if stage == "attached":
                 return {"ok": False, "code": "attached", "base": self.external}
@@ -855,6 +866,10 @@ class ControlPlane:
 
             bal = self.state.get("balance") or {}
             ledger_left = self._cu_totals()["cu_left"]
+            if self.settings.continuous:
+                ledger_left = bal.get("cu")
+                if ledger_left is None and not new_allocation:
+                    ledger_left = self.budget_cu
             if ledger_left is None:
                 return {"ok": False, "code": "budget_balance_pending"}
             left = min(float(bal["cu"]), ledger_left) if bal.get("cu") is not None else ledger_left
@@ -915,6 +930,8 @@ class ControlPlane:
                 threading.Thread(target=self._do_stop, args=("replace_gpu", 0.0, recipe), daemon=True).start()
                 return {"ok": True, "code": "replacing_allocation", "recipe": recipe["id"]}
             # Publish operation identity before another HTTP request can race us.
+            if _renew is None:
+                self._cancel_renewal()
             self.state.update(stage="requesting", confirm=None)
             self._start_job(recipe)
         return {"ok": True, "code": "started", "recipe": recipe["id"]}
@@ -947,6 +964,11 @@ class ControlPlane:
                 return {"ok": True, "code": "already_stopping"}
             if reason == "manual" and self.active_requests:
                 return {"ok": False, "code": "busy", "active_requests": self.active_requests}
+            if reason == "manual":
+                self._cancel_renewal()
+                if self.allocation:
+                    self.allocation["manual_pause"] = True
+                    save_allocation(self.state_dir, self.allocation)
             open_entry = self.ledger.has_open
             ours_live = any(s.get("ours") for s in self.state["billing"].get("sessions") or [])
             if stage in ("idle", "stopped") and not (open_entry or ours_live):
@@ -1009,6 +1031,9 @@ class ControlPlane:
                 return {"ok": False, "code": "busy"}
             self.epoch += 1
             token = self.epoch
+            self._cancel_renewal()
+            self.allocation["manual_pause"] = True
+            save_allocation(self.state_dir, self.allocation)
             self.state.update(stage="runtime_stopping", note=_note("runtime.stopping"),
                               endpoint=dict(NO_ENDPOINT), live_model=None)
         threading.Thread(target=self._pause_runtime, args=(token,), daemon=True).start()
@@ -1025,6 +1050,12 @@ class ControlPlane:
         self.journal.record(self.operation_id, "runtime_paused", ok=ok, session=self.session)
 
     # ---- HTTP layer helpers ---------------------------------------------- #
+
+    def recovering(self) -> bool:
+        with self.lock:
+            return bool(self.settings.continuous and not self._stop_event.is_set() and not self.stop_wanted
+                        and (self.renewal or (self.state["stage"] == "ready" and self.allocation
+                                              and self.state["link"].get("ok") is False)))
 
     def backend_base(self) -> str | None:
         with self.lock:
@@ -1101,6 +1132,8 @@ class ControlPlane:
 
     def _start_job(self, recipe: dict[str, Any]) -> None:
         with self.lock:
+            if self.allocation and self.allocation.pop("manual_pause", False):
+                save_allocation(self.state_dir, self.allocation)
             self.operation_id = uuid.uuid4().hex
             self.operation_created_endpoint = None
             self.worker_ready = False
@@ -1326,8 +1359,14 @@ else:
         with self.lock:
             if token is not None and token != self.epoch:
                 return
-        cu = self.ledger.close_session("vm_gone")
-        with self.lock:
+            if self.state["stage"] == "stopping":
+                return
+            if (self.settings.continuous and self.allocation and self.allocation.get("owned")
+                    and not self.stop_wanted and not self.allocation.get("manual_pause")
+                    and self.state["stage"] not in ("runtime_stopping", "runtime_stopped")):
+                self._queue_renewal()
+            self.absent_since = None
+            cu = self.ledger.close_session("vm_gone")
             self.allocation = None
             self.session = ""
             self.known_endpoint = None
@@ -1536,6 +1575,9 @@ else:
         with self.lock:
             if token is not None and token != self.epoch:
                 return False
+            if self.renewal:
+                self.state["restored_at"] = now
+                self._cancel_renewal()
             old = self.state["endpoint"].get("base")
             adopted = not self.started_here
             moved = bool(old) and old != url + "/v1"
@@ -1667,6 +1709,8 @@ else:
                 event["owned"] = bool(event.get("created") or self.journal.owns_endpoint(event["endpoint"]))
                 if (self.job_recipe or {}).get("profile_id"):
                     event["requested_profile"] = self.job_recipe["profile_id"]
+                    event["requested_settings"] = self.job_recipe.get("requested_settings", {})
+                self.absent_since = None
                 self.allocation = event
                 self.session = event["session"]
                 save_allocation(self.state_dir, event)
@@ -1854,6 +1898,82 @@ else:
                            during_start=False)
             threading.Thread(target=self.couple, args=("rediscover",), daemon=True).start()
 
+    def _cancel_renewal(self):
+        self.renewal = None
+        self.renew_path.unlink(missing_ok=True)
+
+    def _save_renewal(self):
+        tmp = self.renew_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.renewal))
+        os.replace(tmp, self.renew_path)
+
+    def _queue_renewal(self):
+        allocation = self.allocation or {}
+        settings = allocation.get("requested_settings")
+        runtime = self.state.get("runtime_configuration") or {}
+        if settings is None and runtime.get("ENGINE") == "basalt-qwen4":
+            settings = {field: int(runtime[key]) for field, key in (
+                ("context", "BASALT_CONTEXT"), ("spec", "BASALT_SPEC"),
+                ("disk_cache_mib", "BASALT_DISK_CACHE_MIB"), ("max_running", "BASALT_MAX_RUNNING"))
+                if str(runtime.get(key, "")).isdecimal()}
+        recipe_id = allocation.get("recipe") or self.state.get("selected")
+        if not recipe_id:
+            return
+        self.renewal = {"recipe": recipe_id, "settings": settings or {},
+                        "lost": allocation["endpoint"], "attempt": 0, "retry_at": time.time(), "phase": "lost"}
+        self._save_renewal()
+
+    def _recover(self):
+        with self.lock:
+            plan = self.renewal
+            if (not plan or self.renew_busy or not self.settings.continuous or self.external
+                    or self._job or self.downing or self.coupling or self.active_requests
+                    or self.state["stage"] not in ("stopped", "failed", "idle")
+                    or time.time() < plan["retry_at"] or self._stop_event.is_set()):
+                return
+            self.renew_busy = True
+            plan["attempt"] += 1
+            plan.update(phase="checking", retry_at=time.time()+min(300, 15*2**min(5,plan["attempt"]-1)))
+            self._save_renewal()
+        code = "retry"
+        try:
+            if not self.colab.ready():
+                code = "colab_setup"
+                return
+            sessions = self._probe_sessions()
+            if sessions is None or any(row.get("endpoint") == plan["lost"] for row in sessions):
+                code = "checking"
+                return
+            if self.allocation:
+                # Continue only the same replacement VM, never spend twice on a bootstrap error.
+                if not any(row.get("ours") for row in sessions):
+                    self.couple("probe")
+                    return
+                if self.couple("probe").get("code") == "coupled":
+                    return
+            elif sessions or self.ledger.has_open:
+                code = "reconcile"
+                return
+            if not self.allocation:
+                self._probe_balance()
+                balance = self.state.get("balance") or {}
+                if balance.get("cu") is None or time.time() - (balance.get("checked_at") or 0) > 180:
+                    code = "budget_balance_pending"
+                    return
+                if balance.get("assignments"):
+                    code = "reconcile"
+                    return
+            outcome = self.select(plan["recipe"], True, plan["settings"], _renew=plan)
+            code = outcome["code"]
+        except Exception as exc:
+            self._log(f"[Gwen] renewal delayed ({type(exc).__name__})")
+        finally:
+            with self.lock:
+                self.renew_busy = False
+                if self.renewal is plan:
+                    plan["phase"] = code
+                    self._save_renewal()
+
     def _watch(self) -> None:
         last_probe = time.time()
         last_balance = time.time()
@@ -1880,12 +2000,15 @@ else:
                 beat_due = self._beat_due(now, holding)
                 in_charge_h = (now - self.charge_started) / 3600.0 if self.charge_started else 0.0
                 busy = self.coupling
+            if self.renewal and not self.renew_busy and now >= self.renewal["retry_at"] and stage in ("idle", "stopped", "failed"):
+                threading.Thread(target=self._recover, daemon=True).start()
+                continue
             if op:
                 self.ledger.touch_seen(60.0)
             if stage in ("requesting", "uploading", "bootstrapping", "loading", "ready", "failed", "runtime_stopped", "runtime_stopping") and op:
                 with self.lock:
                     cu_left = self._cu_totals()["cu_left"]
-                    if cu_left is not None and cu_left <= 0:
+                    if not self.settings.continuous and cu_left is not None and cu_left <= 0:
                         self._log("[fe] configured compute-unit budget exhausted -- releasing the allocation")
                         self.stop("budget", expected_endpoint=self.known_endpoint)
                         continue
@@ -1895,7 +2018,7 @@ else:
                         if fresh is not None and fresh > self.idle_stop_min * 60 and self.state["stage"] == stage:
                             self._log(f"[fe] idle for {int(fresh / 60)} min -- stopping the VM")
                             self.stop("idle", expected_endpoint=self.known_endpoint)
-                elif in_charge_h > self.max_session_h:
+                elif not self.settings.continuous and in_charge_h > self.max_session_h:
                     with self.lock:
                         if self.charge_started and time.time() - self.charge_started > self.max_session_h * 3600:
                             self._log(f"[fe] in charge for {in_charge_h:.1f} h -- stopping the VM")
