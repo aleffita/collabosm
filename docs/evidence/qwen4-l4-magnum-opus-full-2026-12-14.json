@@ -1,0 +1,118 @@
+{
+  "concurrency": {
+    "C1": {
+      "concurrency": 1,
+      "wall_s": 7.124,
+      "total_tokens": 128,
+      "agg_tok_s": 17.97,
+      "per_req_tok_s": 17.97,
+      "ttft_p50_s": 4.12,
+      "ttft_p95_s": 4.12
+    },
+    "C4": {
+      "concurrency": 4,
+      "wall_s": 16.833,
+      "total_tokens": 512,
+      "agg_tok_s": 30.42,
+      "per_req_tok_s": 7.6,
+      "ttft_p50_s": 10.522,
+      "ttft_p95_s": 10.523
+    },
+    "C8": {
+      "concurrency": 8,
+      "wall_s": 27.154,
+      "total_tokens": 1023,
+      "agg_tok_s": 37.67,
+      "per_req_tok_s": 4.71,
+      "ttft_p50_s": 16.562,
+      "ttft_p95_s": 16.564
+    },
+    "C16": {
+      "concurrency": 16,
+      "wall_s": 50.675,
+      "total_tokens": 2044,
+      "agg_tok_s": 40.34,
+      "per_req_tok_s": 2.52,
+      "ttft_p50_s": 33.263,
+      "ttft_p95_s": 33.266
+    },
+    "C32": {
+      "concurrency": 32,
+      "wall_s": 98.693,
+      "total_tokens": 4094,
+      "agg_tok_s": 41.48,
+      "per_req_tok_s": 1.3,
+      "ttft_p50_s": 67.569,
+      "ttft_p95_s": 67.574
+    }
+  },
+  "niah": [
+    {
+      "ctx_tokens": 65536,
+      "mode": "niah",
+      "pass": true,
+      "ttft_s": 32.549,
+      "total_s": 32.993,
+      "out": "OZGRAFT-65536-9421"
+    },
+    {
+      "ctx_tokens": 262144,
+      "mode": "niah",
+      "pass": true,
+      "ttft_s": 128.31,
+      "total_s": 129.017,
+      "out": "OZGRAFT-262144-9421"
+    },
+    {
+      "ctx_tokens": 524288,
+      "mode": "niah",
+      "pass": false,
+      "ttft_s": 262.344,
+      "total_s": 262.784,
+      "out": "OZGRAFT-524288-942"
+    },
+    {
+      "ctx_tokens": 1048514,
+      "mode": "niah",
+      "pass": false,
+      "ttft_s": 563.017,
+      "total_s": 563.563,
+      "out": "OZGRAFT-1048514-94"
+    }
+  ],
+  "hitn": [
+    {
+      "ctx_tokens": 65536,
+      "mode": "hitn",
+      "pass": false,
+      "ttft_s": 32.129,
+      "total_s": 32.505,
+      "out": "The secret verification code for sector-65536 is **O"
+    },
+    {
+      "ctx_tokens": 262144,
+      "mode": "hitn",
+      "pass": false,
+      "ttft_s": 124.211,
+      "total_s": 124.598,
+      "out": "The secret verification code for sector-262144 is **"
+    },
+    {
+      "ctx_tokens": 524288,
+      "mode": "hitn",
+      "pass": false,
+      "ttft_s": 249.541,
+      "total_s": 249.976,
+      "out": "OZGRAFT-524288-942"
+    },
+    {
+      "ctx_tokens": 1048514,
+      "mode": "hitn",
+      "pass": false,
+      "ttft_s": 545.384,
+      "total_s": 545.891,
+      "out": "OZGRAFT-1048514-94"
+    }
+  ],
+  "aime_humaneval": []
+}

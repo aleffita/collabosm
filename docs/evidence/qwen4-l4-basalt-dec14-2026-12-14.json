@@ -1,0 +1,101 @@
+{
+  "date": "2026-12-14",
+  "gpu": "NVIDIA L4 (23034 MiB)",
+  "runtime": {
+    "repo": "KurrynDev13/Basalt-Ada",
+    "commit": "b9ea827aa",
+    "cuda_arch": "sm_89",
+    "patches": [
+      "basalt-ada-lone-prefill-rebased-2026-12-14.patch",
+      "basalt-ada-async-restore-rebased-2026-12-14.patch",
+      "basalt-ada-async-restore-control-reply-rebased-2026-12-14.patch",
+      "basalt-ada-async-restore-ram-reservation-rebased-2026-12-14.patch"
+    ],
+    "flags": "--max-context 1048576 --max-running 8 --kv k8v5 --kv-pool 1500000 --vision dynamic --drafter dflash2 --spec 8 --short-read 0 --ple-io ram --expert-cache auto --vram-reserve-mib 1536 --conversation-cache-disk-mib 20480 --expert-profile /content/orca-expert-profile.bin",
+    "dflash2_acceptance": "54%-100% (dl=2.3-4.0)"
+  },
+  "cu": {
+    "spent": 3.57
+  },
+  "benchmarks": {
+    "mode_a_k8v5_4slots": {
+      "c1_warm_tps": [
+        49.6,
+        51.56
+      ],
+      "c1_ttft_s": 0.732,
+      "c4_agg_tps": [
+        47.62,
+        48.53
+      ],
+      "c4_avg_ttft_s": [
+        2.075,
+        2.292
+      ],
+      "transition_1_4_1": "49.6 -> 48.53 -> 49.91"
+    },
+    "mode_b_k8v4_resident20480": {
+      "c1_warm_tps": [
+        27.29,
+        27.4
+      ],
+      "c1_ttft_s": [
+        4.57,
+        7.293
+      ],
+      "c4_agg_tps": [
+        9.35,
+        15.81
+      ],
+      "c4_avg_ttft_s": [
+        10.212,
+        29.0
+      ],
+      "transition_1_4_1": "27.29 -> 15.81 -> 27.4"
+    },
+    "mode_a_k8v5_8slots_winner": {
+      "c1_warm_tps": [
+        56.58,
+        59.98
+      ],
+      "c1_ttft_s": [
+        0.721,
+        0.795
+      ],
+      "c4_agg_tps": [
+        50.94,
+        53.45
+      ],
+      "c8_agg_tps": 57.87,
+      "c8_wall_s": 17.696,
+      "transition_1_4_1": "56.58 -> 50.94 -> 59.98"
+    }
+  },
+  "async_disk_restore_1m": {
+    "short_7s_ttft_s": 1.473,
+    "short_14s_ttft_s": 1.089,
+    "baseline_dec10_7s_s": 32.62,
+    "baseline_dec10_14s_s": 25.62,
+    "mem_available_kb": 19267372
+  },
+  "quality_gate": {
+    "v1_models": "Qwen4 loaded 1048576",
+    "v1_chat_completions": "pass",
+    "v1_responses": "completed",
+    "vision_8_plus_1_canary": "pass (green, 100)"
+  },
+  "artifacts": {
+    "tarball": {
+      "path": "/content/basalt-ada-b9ea827-sm89-qwen4.tar.gz",
+      "bytes": 75258321,
+      "sha256": "381f1dab61d7b5ab8e50c9b57165b38d6d69260404b04f35"
+    },
+    "expert_profile": {
+      "path": "/content/orca-expert-profile.bin",
+      "bytes": 81940,
+      "sha256": "ac2ea85465dc54f66cd829cc1d9bbfb322978048c5c14a6d506136bb38c5a40b",
+      "hf_repo": "Alefita/Qwen4-35B-A3B-Orca-Mix33G-Basalt",
+      "hf_commit": "494cabff7b75192106fb00694dbd9deed82d827b"
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "campaign": "OzGRAFT-MoR",
+  "date": "2026-12-14",
+  "gpu": "NVIDIA L4 (SM89, 24 GB)",
+  "repo_commit": "KurrynDev13/Basalt-Ada@b9ea827aa",
+  "patches": [
+    "basalt-ada-lone-prefill-rebased-2026-12-14.patch",
+    "basalt-ada-async-restore-rebased-2026-12-14.patch",
+    "basalt-ada-async-restore-control-reply-rebased-2026-12-14.patch",
+    "basalt-ada-async-restore-ram-reservation-rebased-2026-12-14.patch",
+    "basalt-ada-ozgraft-mor-2026-12-14.patch"
+  ],
+  "pack": {
+    "source_gguf": "/content/qwen4-orca/Qwen4-35B-A3B-abliterated-Mix-33G.gguf",
+    "source_bytes": 33102024960,
+    "output_basalt": "/content/qwen4-orca/Orca-OzGRAFT.basalt",
+    "output_bytes": 33707339967,
+    "output_gib": 31.392,
+    "sections": 12,
+    "conversion_seconds": 228.6
+  },
+  "runtime": {
+    "port": 8081,
+    "vram_expert_slots": 9038,
+    "kv_pool_tokens": 1500000,
+    "ple_io": "ram",
+    "conversation_cache_disk_mib": 20480,
+    "c1_tok_s": 35.37,
+    "c4_tok_s": 63.68,
+    "c8_tok_s": 64.59
+  }
+}

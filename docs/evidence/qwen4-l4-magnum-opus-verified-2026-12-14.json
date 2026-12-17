@@ -1,0 +1,42 @@
+{
+  "campaign": "OzGRAFT-MoR + Gauge-DFlash + Qwenputer-Norma9",
+  "date": "2026-12-14",
+  "gpu": "NVIDIA L4 (SM89, 23034 MiB)",
+  "cu_spent_total": 17.69,
+  "ozgraft_mor_basalt": {
+    "repo_commit": "KurrynDev13/Basalt-Ada@b9ea827aa",
+    "patch": "docs/evidence/basalt-ada-ozgraft-mor-2026-12-14.patch",
+    "pack_path_on_vm": "/content/qwen4-orca/Orca-OzGRAFT-Hybrid.basalt",
+    "pack_gib": 29.549,
+    "experts_section_gib": 15.156,
+    "vram_placed_gib": 17.4,
+    "ram_experts_gib": 15.3,
+    "sanity_17x23": "17 \u00d7 23 = 391.",
+    "c1_256tok_s": 1.24,
+    "c1_256tok_wall_s": 206.036,
+    "bottleneck": "Scalar val % 3u / val /= 3u loop in ozgraft_dot_q8_1 (needs 256-entry LUT or 2-bit __dp4a)"
+  },
+  "standalone_sm89_microbenchmarks": {
+    "zero_fp_sass": true,
+    "cublas_fp16_us": 149.57,
+    "ozgraft_5trit_k2_h128_us": 87.78,
+    "ozgraft_k2_snr_db": "15.41-15.77",
+    "ozgraft_k3_snr_db": "24.36-24.76"
+  },
+  "gauge_dflash": {
+    "source": "RadixArk/Qwen4-35B-A3B-Dflash2",
+    "bf16_mb": 753.71,
+    "gauge_ternary_mb": 325.14,
+    "compression": "2.32x",
+    "zero_fp_sass": true,
+    "step_ms": 0.0222
+  },
+  "qwenputer_norma9": {
+    "zero_fp_sass": true,
+    "vram_overhead_mb": 2.06,
+    "cycles_per_sec": 33511,
+    "bit_exact_128bit_add": true,
+    "timing_scope": "PyTorch tensor write pairs per second. Host carry control. CUDA kernel throughput unmeasured."
+  },
+  "huggingface_upload_status": "Blocked by HF 403 Forbidden"
+}

@@ -1,0 +1,31 @@
+{
+  "select": {
+    "recipe": "l4/qwen4-35b-a3b-orca-33g-basalt",
+    "overrides": {
+      "context": 1048576,
+      "disk_cache_mib": 20480,
+      "max_running": 4,
+      "spec": 8
+    }
+  },
+  "model_id": "Gwen",
+  "runtime": {
+    "ENGINE": "basalt-qwen4",
+    "MODEL_REPO": "Alefita/Qwen4-35B-A3B-Orca-Mix33G-Basalt",
+    "MODEL_REVISION": "159226e3013b97f8d253ed12e81953cfa95db83a",
+    "BASALT_RUNTIME": "basalt-ada-06fd7ec-sm89-qwen4",
+    "BASALT_MODEL_FILE": "Qwen4-35B-A3B-Orca-Mix33G-vision-DFlash2.basalt",
+    "BASALT_MODEL_SHA256": "8f7999db6cc4e21f10c2a3f8dadfce90be759dff8082f2156ba99e6a8a9f1791",
+    "OZ_WINDOW_MODE": ""
+  },
+  "model_size_bytes": 35169052635,
+  "basalt_process_sha256": "e8c8e73e09183076078c1ca8f7bed94a3c169f7231a075b9417cc9a4daff85df",
+  "build_source_revision": "06fd7ec4c433a9f60340a9c4ed7046c27b28e1ca",
+  "build_patch_sha256": "2bdddbcd6937760d6194d5ba22346591d8a294ce2a102352a9a4b689b06cdd57",
+  "serve_files_checked": 200,
+  "serve_files_mismatched": 0,
+  "engine": "0.7.2",
+  "cache_max_tokens": 1048576,
+  "serving": 4,
+  "vision_available": true
+}

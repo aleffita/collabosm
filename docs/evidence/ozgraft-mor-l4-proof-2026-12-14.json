@@ -1,0 +1,132 @@
+{
+  "timestamp_utc": "2026-12-14T17:27:37Z",
+  "gpu": "NVIDIA L4 (23034 MiB, SM 8.9)",
+  "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz (12 vCPUs)",
+  "model_artifact": "orcarouter/Qwen4-35B-A3B-abliterated-GGUF/Qwen4-35B-A3B-abliterated-Mix-33G.gguf",
+  "experiment_1_qwen4_tensor_audit": {
+    "blk.0.ffn_gate_exps.weight": {
+      "gguf_type": "IQ4_XS",
+      "shape_eval": [
+        512,
+        2048
+      ],
+      "bonsai2_k1": {
+        "snr_db": 7.232,
+        "rel_frob_err": 0.43492,
+        "out_cos_sim": 0.901695,
+        "bpw": 1.71,
+        "sparsity_f0": 0.4491
+      },
+      "ozgraft_k2": {
+        "snr_db": 13.638,
+        "rel_frob_err": 0.20802,
+        "out_cos_sim": 0.978649,
+        "bpw": 3.45,
+        "sparsity_fibers": [
+          0.4491,
+          0.408
+        ]
+      },
+      "ozgraft_k3": {
+        "snr_db": 17.929,
+        "rel_frob_err": 0.12693,
+        "out_cos_sim": 0.992314,
+        "bpw": 5.175,
+        "sparsity_fibers": [
+          0.4491,
+          0.408,
+          0.4515
+        ]
+      },
+      "ozgraft_k4": {
+        "snr_db": 19.957,
+        "rel_frob_err": 0.1005,
+        "out_cos_sim": 0.995268,
+        "bpw": 6.9,
+        "sparsity_fibers": [
+          0.4491,
+          0.408,
+          0.4515,
+          0.5047
+        ]
+      }
+    },
+    "blk.0.ffn_gate_shexp.weight": {
+      "gguf_type": "Q8_0",
+      "shape_eval": [
+        512,
+        2048
+      ],
+      "bonsai2_k1": {
+        "snr_db": 7.299,
+        "rel_frob_err": 0.43157,
+        "out_cos_sim": 0.900188,
+        "bpw": 1.71,
+        "sparsity_f0": 0.4482
+      },
+      "ozgraft_k2": {
+        "snr_db": 13.822,
+        "rel_frob_err": 0.20365,
+        "out_cos_sim": 0.979333,
+        "bpw": 3.45,
+        "sparsity_fibers": [
+          0.4482,
+          0.4078
+        ]
+      },
+      "ozgraft_k3": {
+        "snr_db": 18.212,
+        "rel_frob_err": 0.12286,
+        "out_cos_sim": 0.992869,
+        "bpw": 5.175,
+        "sparsity_fibers": [
+          0.4482,
+          0.4078,
+          0.4512
+        ]
+      },
+      "ozgraft_k4": {
+        "snr_db": 20.288,
+        "rel_frob_err": 0.09673,
+        "out_cos_sim": 0.995644,
+        "bpw": 6.9,
+        "sparsity_fibers": [
+          0.4482,
+          0.4078,
+          0.4512,
+          0.503
+        ]
+      }
+    }
+  },
+  "experiment_2_zero_float_cpu": {
+    "compiler": "g++ -O3 -std=c++20 -march=native -mno-80387",
+    "fp_instructions_in_obj": 0,
+    "gemv_512x2048_ms": 0.7837,
+    "gemv_gops": 2.676,
+    "components_verified": [
+      "256-entry Light-JIT 4-trit LUT",
+      "Q12/Q16/Q15/Q24 ABI",
+      "I-RMSNorm Q16 LUT+Newton",
+      "Julia incremental I-RMSNorm",
+      "Birkhoff B4 mixer"
+    ]
+  },
+  "experiment_3_cuda_sm89_l4": {
+    "compiler": "nvcc -O3 -arch=sm_89",
+    "dense_4096x2048_ms": {
+      "cublas_fp16": 0.0137,
+      "bonsai2_k1": 0.0359,
+      "ozgraft_k2": 0.0698,
+      "ozgraft_k3": 0.1038,
+      "ozgraft_k4": 0.1377
+    },
+    "moe_top8_1024x2048_ms": {
+      "bonsai2_k1": 0.2872,
+      "ozgraft_k2": 0.5586,
+      "ozgraft_k3": 0.8299,
+      "ozgraft_k4": 1.1013,
+      "ozgraft_mor_keff_2_0": 0.5586
+    }
+  }
+}
