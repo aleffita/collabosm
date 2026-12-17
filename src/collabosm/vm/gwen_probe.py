@@ -27,6 +27,15 @@ def inspect_pack(path, name, row, count):
             raise ValueError("Metadata too large")
         f.seek(pos)
         tensors = json.loads(f.read(size))["tensors"]
+        if name not in tensors:
+            # A miss in this index says nothing about the other container sections.
+            parts = name.split(".", 2)
+            candidates = []
+            if len(parts) == 3 and parts[0] == "blk" and parts[1].isdigit():
+                candidates = [n for n in tensors if n.startswith("blk.") and n.endswith("." + parts[2])]
+            return dict(source="disk artifact, meta.tensors only", name=name, tensors=len(tensors),
+                        status="absent_from_index", same_suffix=candidates[:12],
+                        interpretation="Unknown in other sections. No conclusion about conversion loss.")
         t = tensors[name]
         result = dict(source="disk artifact, not device memory", pack_bytes=total,
                       tensors=len(tensors), name=name, dtype=t["type"], shape=t["shape"],
