@@ -238,6 +238,10 @@ template<class Call> long long timing(Call f) {
 #include "lift.cuh"
 #endif
 
+#ifdef OZ_ORDER
+#include "order.cuh"
+#endif
+
 template<U P> void run(const std::vector<Event>& h, const std::vector<int>& counts, int stride) {
     using R=Ring<P>;
     const int streams=counts.size(), size=streams*stride;
@@ -325,7 +329,10 @@ void main_run(bool dual) {
         }
     }
     if(std::fgetc(stdin)!=EOF) throw std::runtime_error("bad EOF");
-#ifdef OZ_LIFT
+#ifdef OZ_ORDER
+    if(dual) throw std::runtime_error("OZ_ORDER uses native signed arithmetic");
+    order_run(h,counts,max_rows);
+#elif defined(OZ_LIFT)
     if(dual) throw std::runtime_error("OZ_LIFT already includes both controls");
     lift_run(h,counts,max_rows);
 #else
