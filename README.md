@@ -77,6 +77,11 @@ fatura oficial da conta. Uma taxa agregada com várias VMs não é atribuída a 
 
 ## Evidência e limites
 
+A [campanha Mix33G, H32 e scheduler na L4](docs/QWEN4_H32_HANDOFF.md) separa
+os resultados do modelo servido, os controles experimentais e os testes de
+[atenção por cadeias e prefixos](docs/QWEN4_CHAIN_PREFIX.md). Nenhuma variante
+experimental é habilitada pelo perfil padrão.
+
 O [relatório da campanha Qwen4](docs/QWEN4_CAMPAIGN_REPORT.md) reúne a reconstrução,
 as comparações de runtimes, a regressão de qualidade e os resultados na L4.
 A reconstrução e os critérios estão em [RECONSTRUCTION.md](docs/RECONSTRUCTION.md).

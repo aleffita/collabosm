@@ -1,0 +1,55 @@
+{
+  "scope": "Single owned Google Colab L4 via CollabOSM in WSL. All times UTC.",
+  "session": "dcd633",
+  "endpoint": "gpu-l4-s-ut-ass1a1-528ij7s8y3r1",
+  "requested_limit_cu": 20,
+  "window_begin_utc": "2026-12-16T21:41:08Z",
+  "stop_requested_utc": "2026-12-17T00:04:25.248494Z",
+  "confirmed_absent_utc": "2026-12-17T00:04:52Z",
+  "control_stop": "POST /control/stop with exact expected_endpoint, status stopped, zero active_requests at submission",
+  "rate_cu_per_hour_live": 2.73,
+  "overinclusive_seconds": 8624,
+  "overinclusive_cu": 6.539866666666667,
+  "guard": {
+    "deadline_utc": "2026-12-17T00:55:08Z",
+    "account_balance_drop_limit_cu": 12,
+    "rate_trip_cu_per_hour": 4.9,
+    "control_budget_cu": 13,
+    "control_hours": 3.3,
+    "idle_minutes": 17
+  },
+  "checks": "Colab CLI sessions and /tun/m/ccu-info via existing provider client. Balances omitted from source control. Deltas may lag settlement.",
+  "post_release": [
+    {
+      "utc": "2026-12-17T00:04:52Z",
+      "cli_sessions": 0,
+      "assignments": 0,
+      "rate": 0,
+      "balance_debit_cu": 6.285006805493
+    },
+    {
+      "utc": "2026-12-17T00:06:01Z",
+      "cli_sessions": 0,
+      "assignments": 0,
+      "rate": 0,
+      "balance_debit_cu": 6.285006805493
+    },
+    {
+      "utc": "2026-12-17T00:06:16Z",
+      "cli_sessions": 0,
+      "assignments": 0,
+      "rate": 0,
+      "balance_debit_cu": 6.285006805493
+    },
+    {
+      "utc": "2026-12-17T00:06:49Z",
+      "cli_sessions": 0,
+      "assignments": 0,
+      "rate": 0,
+      "balance_debit_cu": 6.285006805493
+    }
+  ],
+  "watchdog_exit": 0,
+  "control_exit": 0,
+  "session_scoped_override_removed": true
+}
